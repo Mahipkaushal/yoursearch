@@ -1,0 +1,35 @@
+{
+  "name": "yoursearch-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "YourSearch monorepo: self-hosted, static-first search for developer content.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -b packages/core/tsconfig.build.json",
+    "typecheck": "pnpm build && pnpm -r --if-present typecheck && tsc -p tsconfig.json --noEmit",
+    "lint": "pnpm build && eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check-deps": "node scripts/check-deps.ts",
+    "determinism": "pnpm build && node scripts/determinism-report.ts determinism-local.json",
+    "golden:review": "pnpm build && node scripts/golden-review.ts",
+    "bench:core": "pnpm build && node --expose-gc benchmarks/src/run-core.ts",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check-deps && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
+    "@yoursearch/core": "workspace:*",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

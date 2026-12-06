@@ -1,0 +1,27 @@
+{
+  "name": "@yoursearch/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Framework-independent search core for YourSearch: analyzer, index build/open, query pipeline, snippets.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "minisearch": "~7.2.0"
+  }
+}

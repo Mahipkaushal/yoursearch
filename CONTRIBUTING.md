@@ -1,0 +1,38 @@
+# Contributing to YourSearch
+
+## Prerequisites
+
+- **Node.js 22.18 or later.** CI runs Node 22 and Node 24 on Linux, macOS, and Windows.
+- **pnpm**, at the exact version in the `packageManager` field of `package.json`.
+  - With Corepack (bundled with Node.js 22 and 24): `corepack enable`, then use `pnpm` normally. Or run `corepack pnpm <command>` without enabling it.
+  - Without Corepack (Node.js 25 and later no longer bundle it): install the pinned version with `npm install --global pnpm@<version>`.
+- **A file system that supports symbolic links** (NTFS, ReFS, APFS, ext4, …). pnpm links workspace packages with symlinks, which **exFAT and FAT32 drives do not support**: installation fails there even with `node-linker=hoisted`. Clone the repository onto a supported drive.
+
+## Everyday commands
+
+| Command                             | What it does                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm install`                      | Install dependencies (CI uses `--frozen-lockfile`)                      |
+| `pnpm build`                        | Compile `@yoursearch/core` to `packages/core/dist`                      |
+| `pnpm test`                         | Run all Vitest suites                                                   |
+| `pnpm lint`                         | ESLint with type-aware rules                                            |
+| `pnpm format` / `pnpm format:check` | Prettier                                                                |
+| `pnpm typecheck`                    | Build, then type-check every package, script, and fixture               |
+| `pnpm check-deps`                   | Enforce the dependency boundaries in `docs/ARCHITECTURE.md` section 3.1 |
+| `pnpm run verify`                   | Everything CI checks, in order                                          |
+| `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)    |
+| `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`          |
+
+Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
+
+## Rules that CI enforces
+
+- **Core stays portable (invariant I1).** `packages/core/src` must not import Node.js built-ins or UI frameworks, or use `window`, `document`, `fetch`, or `process`. ESLint and `scripts/check-deps.ts` both check this.
+- **Determinism.** Artifact hashes for the fixture corpora are committed as Vitest snapshots (`packages/core/test/__snapshots__`). Every OS and Node version in CI must reproduce them byte for byte. A change that intentionally alters artifacts must update the snapshot and explain why in the pull request.
+- **Golden relevance suite.** `fixtures/corpus-dev/golden.ts` pins down expected ranking. A change that breaks an expectation needs either a fix or a reviewed update to the expectation, with a rationale (see `fixtures/corpus-dev/README.md`).
+- **No new runtime dependencies** without an entry in `docs/TECHNICAL_DECISIONS.md` (dependency admission policy).
+- **Milestone scope.** Work follows `docs/IMPLEMENTATION_ROADMAP.md`. Don't add packages, options, or placeholder APIs for features scheduled in later milestones.
+
+## Updating dependencies
+
+`pnpm-workspace.yaml` sets `minimumReleaseAge` to 7 days, so newly published versions are not installed straight away. Pin exact versions for tools. TypeScript is held at 6.0.x until `typescript-eslint` supports TypeScript 7 (see `docs/TECHNICAL_DECISIONS.md`, TD-01).
