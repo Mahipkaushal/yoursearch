@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+  - benchmarks
+  - examples/*
+
+# Supply-chain settings (docs/TECHNICAL_DECISIONS.md TD-02).
+# Do not install versions published less than 7 days ago (value in minutes).
+minimumReleaseAge: 10080
+# Fail on unmet or incompatible peer dependencies.
+strictPeerDependencies: true

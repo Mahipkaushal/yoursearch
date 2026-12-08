@@ -1,0 +1,14 @@
+{
+  "name": "@yoursearch/benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Core algorithm benchmarks (M1). Browser loading and memory benchmarks are separate (M5).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@yoursearch/core": "workspace:*"
+  }
+}

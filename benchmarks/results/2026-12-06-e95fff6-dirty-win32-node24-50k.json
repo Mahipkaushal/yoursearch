@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 3,
+  "kind": "core-algorithms-node",
+  "note": "Core algorithm benchmark in Node.js. Not a browser loading or memory benchmark (M5); do not compare these numbers directly with browser results. Not a capacity claim.",
+  "generatedAt": "2026-12-06T16:39:58.583Z",
+  "gitSha": "e95fff6-dirty",
+  "generatorVersion": 1,
+  "settings": {
+    "filters": [
+      "type",
+      "tags",
+      "source",
+      "authors"
+    ]
+  },
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i7-10510U CPU @ 1.80GHz",
+    "cpuSpeedMhz": 2304,
+    "logicalCores": 8,
+    "totalMemGb": 15.8,
+    "node": "v24.23.0",
+    "v8": "13.6.233.17-node.66",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "execArgv": [
+      "--expose-gc",
+      "--max-old-space-size=8192"
+    ],
+    "heapLimitMb": 8384,
+    "gcExposed": true
+  },
+  "method": {
+    "warmupPasses": 1,
+    "measuredPasses": 2,
+    "openRuns": 5,
+    "cold": "first execution of each query on a freshly opened index (JIT already warm from earlier work)",
+    "keystroke": "search(q) then suggest(q) for each prefix of 10 mid-frequency words",
+    "memory": "heapUsed after two forced GCs; deltas between stages",
+    "budgets": {
+      "indexRawBytes": 26214400,
+      "indexTransferGzipBytes": 5242880
+    }
+  },
+  "results": [
+    {
+      "documents": 50000,
+      "corpusHash": "48bf5622b345f82f5656601329dc671f7fba8bec5962c1ca3297ff34f603fd94",
+      "querySetHash": "3830cc47c5fafe7c04d27ac08faf6191cea2be50f5a0e24aa7f29721b6bdeb69",
+      "queryCount": 425,
+      "buildMs": 81957.79,
+      "sizes": {
+        "indexRawBytes": 152225312,
+        "indexGzipBytes": 42100659,
+        "indexBrotliBytes": 23710519,
+        "docStoreRawBytes": 209535861,
+        "docStoreGzipBytes": 54460692,
+        "docStoreChunks": 810,
+        "largestChunkRawBytes": 262127,
+        "completionTerms": 22020
+      },
+      "budgets": {
+        "indexRawBytes": {
+          "limit": 26214400,
+          "value": 152225312,
+          "within": false
+        },
+        "indexTransferGzipBytes": {
+          "limit": 5242880,
+          "value": 42100659,
+          "within": false
+        }
+      },
+      "nodeParse": {
+        "count": 5,
+        "meanMs": 1594.331,
+        "p50Ms": 1567.114,
+        "p95Ms": 1898.177,
+        "p99Ms": 1898.177,
+        "maxMs": 1898.177
+      },
+      "nodeOpen": {
+        "count": 5,
+        "meanMs": 4673.705,
+        "p50Ms": 4124.095,
+        "p95Ms": 5908.09,
+        "p99Ms": 5908.09,
+        "maxMs": 5908.09
+      },
+      "memoryAfterGcMb": {
+        "baseline": 251.7,
+        "buildRetainedDelta": 345.54,
+        "openIndexDelta": 620.25,
+        "afterQueriesDelta": 3.57
+      },
+      "meanMatchesPerQuery": {
+        "common-single": 36252.575,
+        "rare-single": 3029.9,
+        "multi-term": 10471.175,
+        "code-identifier": 1742.8,
+        "typo": 17692.225,
+        "filter-heavy": 660.7,
+        "broad-facets": 48837.8,
+        "broad-no-facets": 48837.8,
+        "zero-result": 0,
+        "type-ahead": 15250.523
+      },
+      "cold": {
+        "common-single": {
+          "count": 40,
+          "meanMs": 169.752,
+          "p50Ms": 153.226,
+          "p95Ms": 257.023,
+          "p99Ms": 297.024,
+          "maxMs": 297.024
+        },
+        "search-all": {
+          "count": 425,
+          "meanMs": 145.53,
+          "p50Ms": 71.094,
+          "p95Ms": 407.493,
+          "p99Ms": 1453.507,
+          "maxMs": 3092.567
+        },
+        "rare-single": {
+          "count": 40,
+          "meanMs": 17.831,
+          "p50Ms": 9.531,
+          "p95Ms": 49.69,
+          "p99Ms": 195.999,
+          "maxMs": 195.999
+        },
+        "multi-term": {
+          "count": 40,
+          "meanMs": 114.252,
+          "p50Ms": 74.195,
+          "p95Ms": 329.328,
+          "p99Ms": 416.432,
+          "maxMs": 416.432
+        },
+        "code-identifier": {
+          "count": 40,
+          "meanMs": 11.337,
+          "p50Ms": 7.814,
+          "p95Ms": 24.684,
+          "p99Ms": 36.627,
+          "maxMs": 36.627
+        },
+        "typo": {
+          "count": 40,
+          "meanMs": 103.259,
+          "p50Ms": 36.13,
+          "p95Ms": 280.473,
+          "p99Ms": 1096.604,
+          "maxMs": 1096.604
+        },
+        "filter-heavy": {
+          "count": 40,
+          "meanMs": 96.087,
+          "p50Ms": 77.374,
+          "p95Ms": 185.658,
+          "p99Ms": 340.577,
+          "maxMs": 340.577
+        },
+        "broad-facets": {
+          "count": 40,
+          "meanMs": 312.578,
+          "p50Ms": 304.346,
+          "p95Ms": 430.039,
+          "p99Ms": 632.131,
+          "maxMs": 632.131
+        },
+        "broad-no-facets": {
+          "count": 40,
+          "meanMs": 340.968,
+          "p50Ms": 281.39,
+          "p95Ms": 459.798,
+          "p99Ms": 1876.892,
+          "maxMs": 1876.892
+        },
+        "zero-result": {
+          "count": 40,
+          "meanMs": 0.46,
+          "p50Ms": 0.253,
+          "p95Ms": 0.659,
+          "p99Ms": 6.909,
+          "maxMs": 6.909
+        },
+        "type-ahead": {
+          "count": 65,
+          "meanMs": 233.678,
+          "p50Ms": 82.446,
+          "p95Ms": 1453.507,
+          "p99Ms": 3092.567,
+          "maxMs": 3092.567
+        },
+        "suggest": {
+          "count": 65,
+          "meanMs": 0.488,
+          "p50Ms": 0.024,
+          "p95Ms": 0.544,
+          "p99Ms": 24.256,
+          "maxMs": 24.256
+        }
+      },
+      "warm": {
+        "common-single": {
+          "count": 80,
+          "meanMs": 122.795,
+          "p50Ms": 102.822,
+          "p95Ms": 193.634,
+          "p99Ms": 746.77,
+          "maxMs": 746.77
+        },
+        "search-all": {
+          "count": 850,
+          "meanMs": 98.18,
+          "p50Ms": 47.643,
+          "p95Ms": 236.909,
+          "p99Ms": 1090.871,
+          "maxMs": 2116.661
+        },
+        "rare-single": {
+          "count": 80,
+          "meanMs": 10.799,
+          "p50Ms": 4.667,
+          "p95Ms": 32.926,
+          "p99Ms": 112.547,
+          "maxMs": 112.547
+        },
+        "multi-term": {
+          "count": 80,
+          "meanMs": 77.155,
+          "p50Ms": 52.773,
+          "p95Ms": 194.279,
+          "p99Ms": 710.752,
+          "maxMs": 710.752
+        },
+        "code-identifier": {
+          "count": 80,
+          "meanMs": 7.633,
+          "p50Ms": 5.187,
+          "p95Ms": 15.775,
+          "p99Ms": 55.577,
+          "maxMs": 55.577
+        },
+        "typo": {
+          "count": 80,
+          "meanMs": 58.133,
+          "p50Ms": 22.68,
+          "p95Ms": 172.132,
+          "p99Ms": 236.427,
+          "maxMs": 236.427
+        },
+        "filter-heavy": {
+          "count": 80,
+          "meanMs": 65.797,
+          "p50Ms": 51.775,
+          "p95Ms": 156.462,
+          "p99Ms": 231.774,
+          "maxMs": 231.774
+        },
+        "broad-facets": {
+          "count": 80,
+          "meanMs": 213.751,
+          "p50Ms": 206.398,
+          "p95Ms": 319.942,
+          "p99Ms": 428.928,
+          "maxMs": 428.928
+        },
+        "broad-no-facets": {
+          "count": 80,
+          "meanMs": 195.819,
+          "p50Ms": 181.295,
+          "p95Ms": 299.409,
+          "p99Ms": 673.727,
+          "maxMs": 673.727
+        },
+        "zero-result": {
+          "count": 80,
+          "meanMs": 0.157,
+          "p50Ms": 0.146,
+          "p95Ms": 0.21,
+          "p99Ms": 0.359,
+          "maxMs": 0.359
+        },
+        "type-ahead": {
+          "count": 130,
+          "meanMs": 179.15,
+          "p50Ms": 46.835,
+          "p95Ms": 1190.309,
+          "p99Ms": 1666.653,
+          "maxMs": 2116.661
+        },
+        "suggest": {
+          "count": 130,
+          "meanMs": 0.023,
+          "p50Ms": 0.01,
+          "p95Ms": 0.109,
+          "p99Ms": 0.165,
+          "maxMs": 0.219
+        },
+        "keystroke": {
+          "count": 130,
+          "meanMs": 127.302,
+          "p50Ms": 34.9,
+          "p95Ms": 870.432,
+          "p99Ms": 1185.961,
+          "maxMs": 1217.086
+        }
+      }
+    }
+  ]
+}

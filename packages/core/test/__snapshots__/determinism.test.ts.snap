@@ -1,0 +1,33 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`determinism > dev corpus artifacts match the committed hashes 1`] = `
+{
+  "buildId": "2971c5996107c3f84b9ec5273680ab7300a7d6bc09ff1fc571feaaa59745595f",
+  "files": [
+    [
+      "default.docs.0000.d1be9ed3b58b0e8b.json",
+      "d1be9ed3b58b0e8b73512d70624dadd8b0cb42d37a234c9effca785d9928ebe4",
+    ],
+    [
+      "default.index.36337fbbb52452f3.json",
+      "36337fbbb52452f3d3166b8ab56edac17df68b6f1ca772616dae720416826508",
+    ],
+  ],
+}
+`;
+
+exports[`determinism > facet corpus artifacts match the committed hashes 1`] = `
+{
+  "buildId": "5a78defe1c21bb25844276b83385cf2980ed81769ee2953bc4d4efcf97986978",
+  "files": [
+    [
+      "default.docs.0000.8b7e504b179238a0.json",
+      "8b7e504b179238a004c403fc54b1b138504ca20c6876076facda6c2bc801e28d",
+    ],
+    [
+      "default.index.2ca28e3d9273ad84.json",
+      "2ca28e3d9273ad8451cb8bbc5d91e732bd9ff82641f960020c45124e80bc03e9",
+    ],
+  ],
+}
+`;

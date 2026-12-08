@@ -1,0 +1,443 @@
+# YourSearch — Security and Performance
+
+> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
+
+Part A (§1–3) covers threats, safeguards, and default limits. Part B (§4–5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (§5).
+
+---
+
+# Part A — Security and Reliability
+
+## 1. Threat Model
+
+### 1.1 Assets
+
+- The build machine and CI runner: file system, environment secrets, cloud metadata endpoints, internal network.
+- End users' browsers on sites that embed the search UI.
+- Availability of the optional search server.
+- Integrity of index artifacts.
+- Content the developer did *not* mean to publish.
+
+### 1.2 Trust Boundaries
+
+```mermaid
+flowchart LR
+  subgraph Trusted["Trusted: developer controlled"]
+    CODE["Code config and<br/>custom adapters"]
+    DEPS["Installed dependencies"]
+  end
+  subgraph SemiTrusted["Semi-trusted inputs"]
+    FILES["Local content files<br/>md, mdx, json, pdf"]
+    JSONCFG["JSON config<br/>may come from PRs"]
+  end
+  subgraph Untrusted["Untrusted"]
+    WEB["Remote URL responses"]
+    QUERIES["Search queries<br/>from the public"]
+    NET["Network path to<br/>static artifacts"]
+  end
+  FILES --> BUILD["Build pipeline<br/>bounded, validated"]
+  JSONCFG --> BUILD
+  WEB -->|"SSRF guard,<br/>caps"| BUILD
+  CODE --> BUILD
+  BUILD --> ART["Artifacts<br/>hashed, versioned"]
+  ART --> RT["Runtimes"]
+  NET -->|"integrity check"| RT
+  QUERIES -->|"caps, rate limits"| RT
+  RT --> UIX["UI<br/>text-only rendering"]
+```
+
+Local content is **semi-trusted**: it's the developer's, but it often comes from contributors, generated exports, or third-party PDFs. Parsers are written as if any single file could be hostile.
+
+## 2. Risks and Safeguards
+
+### 2.1 PDF Parsing
+
+*Applies from M6 (after v0.1).*
+
+| Risk | Safeguard |
+| --- | --- |
+| Code execution through pdf.js font handling (for example CVE-2024-4367 with eval enabled) | Minimum `pdfjs-dist` version above all known advisories. `isEvalSupported: false`. `disableFontFace: true`. `useSystemFonts: false`. Text extraction only, no rendering. |
+| Network access triggered while parsing | Local `cMapUrl` and `standardFontDataUrl` from the installed package. No remote URLs are ever passed. Remote PDFs aren't supported. |
+| CPU exhaustion or infinite loops on crafted files | Each file is parsed in a `worker_threads` worker with a **per-file timeout** (30 s). The worker is terminated on expiry. |
+| Memory exhaustion (decompression bombs in streams, huge pages) | Worker `resourceLimits.maxOldGenerationSizeMb` (512). File size cap (50 MiB). Page cap (500). Extracted text cap per document (§3). |
+| XFA and JavaScript actions | `enableXfa: false`. Annotations and actions are never evaluated. |
+| Encrypted or password-protected files | Skipped with a `PDF_ENCRYPTED` diagnostic. No password support. |
+| A crash takes down the whole build | Worker failure is a per-document diagnostic, and the pool replaces the worker. `onInvalid` decides whether the build fails. |
+
+### 2.2 Website URL Ingestion
+
+*Applies from M7 (after v0.1).*
+
+- **Explicit URLs only.** No link following, no sitemap expansion in v0.1, and every URL is fetched at most once per build.
+- **Allowed schemes:** `https:` by default. `http:` requires `allowHttp: true`. Never `file:`, `ftp:`, `data:`, or anything else.
+- URLs with userinfo (`https://user:pass@host`) are rejected. Credentials, cookies, and auth headers are never sent.
+- Response handling: content-type allowlist (CONTENT_MODEL §6.5), streaming **byte cap counted after decompression**, a total timeout, and a cap on the number of URLs.
+- Politeness: a global and per-origin concurrency limit, a minimum delay per origin, and a stable `User-Agent: YourSearch/<version> (+<project URL>)`.
+- **robots.txt (decided): respected by default**, with an explicit per-source opt-out (`robots: 'ignore'`). The opt-out is recorded in the build report and printed as a warning. Behaviour follows RFC 9309:
+  - `/robots.txt` is fetched once per origin per build **through `SafeFetcher`**, with the same SSRF guard, a 500 KiB cap, and the timeouts below.
+  - The most specific matching user-agent group is used, with `*` as the fallback. `Allow` and `Disallow` are matched by longest path, and `Allow` wins ties.
+  - A 4xx response (robots.txt not found) allows everything. A 5xx response, network failure, or timeout disallows everything for that origin in this build (reason `ROBOTS_UNREACHABLE`).
+  - Redirects follow the same redirect policy as content fetches.
+  - Disallowed URLs are excluded with reason `ROBOTS_DISALLOWED` and listed in the publication report.
+- Snapshots are cached (`.yoursearch/cache`). `--offline` builds never touch the network.
+
+### 2.3 Server-Side Request Forgery (SSRF)
+
+*Applies from M7 (after v0.1). All of these protections are kept as designed.*
+
+Builds often run in CI, where `169.254.169.254` and internal services can be reached. A pull request that adds a URL to the config could otherwise copy cloud credentials into a **public** index. SSRF protection is therefore on by default at build time, not only in a server.
+
+`SafeFetcher` enforces:
+
+1. **Parse with WHATWG `URL`.** That normalizes alternative IPv4 notations (`0x7f.1`, `2130706433`, `127.1`) to canonical form before any check. Hosts with IPv6 zone IDs are rejected.
+2. **Port allowlist:** 443 and 80 (the latter only with `allowHttp`). Others need `allowedPorts`.
+3. **Resolve, then validate every address** returned by DNS. The fetch is refused if *any* resolved address falls in a blocked range:
+   - IPv4: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `255.255.255.255/32`.
+   - IPv6: `::/128`, `::1/128`, `fc00::/7`, `fe80::/10`, `ff00::/8`, `2001:db8::/32`, `100::/64`, and embedded IPv4 in `::ffff:0:0/96`, `64:ff9b::/96`, `2002::/16`, which is extracted and checked against the IPv4 list.
+4. **Pin the validated address.** The socket connects through a custom `lookup` that returns only the already-validated address, so **the actual connection always goes to an address that passed validation**. After connecting, the socket's `remoteAddress` is checked against the validated address, and any mismatch aborts. TLS still verifies the certificate against the hostname (SNI). This prevents DNS-rebinding time-of-check/time-of-use attacks.
+5. **Manual redirects**, max 5. **Every redirect destination is revalidated from scratch**: steps 1–4 run again (URL parsing, scheme, port, fresh DNS resolution, address validation, pinning) before any connection to it. The pinned address from an earlier hop is never reused. Policy `redirects: 'same-origin'` (default) | `'allowlisted'` (to `allowedOrigins`) | `'none'`. An HTTPS→HTTP downgrade is always refused.
+6. **Ignore proxy environment variables** unless the user configures a proxy explicitly. A proxy hides the real destination from these checks, so configuring one prints a warning.
+7. **Escape hatch:** `allowPrivateNetwork: true` for intranet documentation. It's off by default, logged loudly, and never enabled by a JSON config coming from an untrusted path (§2.9).
+
+Tests use a local `node:http`/`node:https` server (with a test certificate) and an **injected resolver**, so every rule is exercised without real DNS or the internet. Required test matrix:
+
+| Area | Cases |
+| --- | --- |
+| IPv4 | Every blocked range at its first and last address, plus a public address that's allowed. Alternative notations (`0x7f.1`, `2130706433`, `017700000001`, `127.1`). |
+| IPv6 | `::1`, `::`, `fc00::/7`, `fe80::/10` (with and without zone ID), `ff00::/8`, documentation ranges, plus an allowed global address. Bracketed host syntax. |
+| IPv4-mapped and embedded IPv6 | `::ffff:127.0.0.1`, `::ffff:7f00:1`, `::ffff:169.254.169.254`, `64:ff9b::a00:1`, `2002:7f00:1::` are all blocked. A mapped public IPv4 is allowed. |
+| Private and link-local | `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16` (including the cloud metadata address), `fe80::/10` |
+| Mixed DNS answers | Hostname resolving to one public and one private address is refused |
+| Redirects | Public → private address, public → hostname resolving to private, HTTPS → HTTP downgrade, cross-origin under `same-origin` policy, redirect chain over the limit, relative `Location`, `Location` with userinfo. Each hop's resolver call is asserted. |
+| DNS rebinding | A resolver that returns a public address on the first lookup and a private one on the next. The connection must go to the first (validated) address. A redirect to the same hostname must re-resolve and be refused. |
+| Decompression limits | gzip, deflate, and brotli bombs (small compressed, large decompressed) abort at the decompressed byte cap. A `Content-Length` that's absent or lies is also covered. |
+| Timeouts | Slow connect, a server that never sends headers, and slow-drip bodies hit the connect timeout and total timeout. |
+| Misc | Non-allowlisted ports, `file:` and `data:` schemes, userinfo URLs, disallowed content types, proxy environment variables ignored |
+| robots.txt | 4xx (allowed), 5xx and timeout (disallowed), group selection, longest match, `Allow` vs `Disallow` ties, wildcards, per-source opt-out |
+
+### 2.4 Malformed Documents
+
+| Input | Failure mode | Safeguard |
+| --- | --- | --- |
+| Any text file | Binary content with a text extension | Files with NUL bytes in the first 8 KiB are skipped (`NOT_TEXT`). |
+| Any text file | Invalid UTF-8 | Decoded with replacement characters, plus a warning. |
+| YAML frontmatter | Alias expansion ("billion laughs"), custom tags | `yaml` parser with `maxAliasCount: 50`, the core schema only (no custom tags), and a 64 KiB frontmatter cap. |
+| JSON | Syntax errors, wrong types, prototype keys | Size check before `JSON.parse`. Errors include position. Mapped values are type-checked. Unmapped fields are never spread. `__proto__`/`constructor`/`prototype` keys are rejected. Null-prototype objects are used. |
+| Markdown/MDX | Pathological nesting (thousands of nested quotes or lists) | AST walkers are iterative or depth-limited (`maxAstDepth: 256`, deeper content is dropped with a warning). The file size cap bounds parser work. |
+| MDX | Syntax errors, embedded code | Parse error → diagnostic with line and column. ESM and expressions are dropped and **never evaluated**. |
+| Any | Missing required fields, bad URLs and dates | Zod validation with `onInvalid` (CONTENT_MODEL §4.8). |
+
+### 2.5 Excessively Large Documents and Corpora
+
+- File size is checked with `stat` **before** reading. `readFile` enforces `maxBytes` again during the read, which catches files that grow mid-build.
+- Per-field limits (CONTENT_MODEL §2.1) truncate at word boundaries and record it in the build report.
+- Global guardrails (`maxDocuments`, `maxDocumentsPerSource`) stop runaway globs (such as `**/*` matching a vendored corpus) with a clear error. They are **not** capacity limits and can be raised.
+- After the build, `yoursearch build` checks artifact sizes against the build budgets (§3.4). It warns above the warning threshold and **fails** above the hard budget, with concrete suggestions (switch to `store.content: 'none'`, drop `code`, narrow sources).
+
+### 2.6 Unsafe HTML and Script Injection
+
+- **Plain text only, end to end (invariant I6).** Adapters strip all markup. Artifacts contain no HTML. Snippets and highlights are `{ text, ranges }`.
+- The UI renders highlights by slicing text into text nodes and `<mark>` elements. `dangerouslySetInnerHTML` is banned by lint. Consumers writing custom renderers get the same structured data and documentation showing safe rendering.
+- URLs are validated at build time (CONTENT_MODEL §4.2) **and again in the UI** before an `href` is set (allow `https:`, `http:`, and relative only), so tampered artifacts can't inject `javascript:` links.
+- Server responses are always `application/json` with `X-Content-Type-Options: nosniff`, never HTML. Error bodies don't reflect raw input unescaped and contain no stack traces or file paths.
+- No `eval`/`new Function`, so the runtime works under a strict CSP. Documented CSP: `script-src 'self'`, `worker-src 'self'`, `connect-src 'self' [server origin]`.
+
+### 2.7 Index Corruption and Integrity
+
+| Scenario | Safeguard |
+| --- | --- |
+| Build interrupted or failed mid-publish | Content-addressed files are moved in first. Replacing `manifest.json` is the single commit point (ARCHITECTURE §6.6). Before the commit, the previous manifest and all its files are untouched. The directory itself is never replaced. Tested on Linux, macOS, and Windows. |
+| Concurrent builds into the same `outDir` | Build lock. The second build fails fast. |
+| Partial or out-of-order deploy | Content-hashed file names. An old manifest only references old files. A missing file is an explicit `INDEX_FETCH_FAILED`. |
+| Corruption in transit or at the CDN | SHA-256 verification in the browser (`crypto.subtle`) and on the server before opening. |
+| Wrong or old format | `parseManifest` checks `format`, `formatVersion`, engine serialization version, and analyzer fingerprint before deserializing. |
+| Oversized or truncated download | Declared uncompressed size checked against `maxIndexRawBytes` before download. The streamed byte count must match the declared size, otherwise `INDEX_INTEGRITY_FAILED` or `INDEX_TOO_LARGE`. |
+| Deserialization throws or produces a broken index | Wrapped and mapped to `INDEX_FORMAT_UNSUPPORTED`. The client enters the `error` state (ARCHITECTURE §3.6). Later, the server (M8) will keep its previous index (validate-then-swap). |
+| A bad build gets deployed | `yoursearch build` ends with a **self-check**: it re-opens the written artifacts from disk and runs a smoke query set before reporting success. |
+| Manifest served from a hostile origin | By default the client resolves artifact paths relative to the manifest URL and refuses cross-origin artifact paths inside a manifest. |
+
+### 2.8 Excessive or Abusive Queries
+
+Client side (all runtimes, enforced in `core`):
+
+- Query length cap, term count cap (excess terms dropped, `truncated: true`), fuzzy only on terms of at least 4 characters with `maxFuzzy: 2`, and prefix only on the last term with at least 3 characters (TD-25). Together these bound the term expansion, which is the main cost of fuzzy and prefix search.
+- `limit` and `offset` caps, and a cap on facet values per field.
+- The UI controller debounces input (120 ms), and requests are latest-wins with abort.
+
+Server side (in addition; applies from M8):
+
+- `@fastify/rate-limit` per client IP (default 120 requests/min for `search` and `suggest` together). Responses include `Retry-After`. A `trustProxy` setting must be configured explicitly behind a reverse proxy, otherwise IP-based limits are wrong.
+- Request timeout, small query-string and parameter limits, and GET only (no bodies).
+- A bounded LRU response cache keyed by `(buildId, normalized request)`, plus `Cache-Control: public, max-age=60` so CDNs absorb repeated queries.
+- The search itself is synchronous and CPU-bound. The caps above bound term expansion, but a broad query still costs time linear in the number of matches (ARCHITECTURE §7.2). That's why the rate limit and response cache matter. A worker pool is a scaling roadmap item (§4.7).
+- **Privacy:** query text is **not logged** by default (`logQueries: false`).
+
+### 2.9 Untrusted Configuration
+
+- **TypeScript and JavaScript configs (`.ts/.mts/.mjs/.js`) execute code and must be treated as trusted code.** Loading one runs it with the full permissions of the build process, just like `vite.config.ts`. Custom adapters are code too. User documentation and `yoursearch init` output state this plainly:
+  - **Never run `yoursearch build` on untrusted pull requests in a CI context that has privileged credentials**: deploy tokens, cloud credentials, registry tokens, or a write-scoped repository token. On GitHub Actions, for example, don't build fork PR code in `pull_request_target` workflows or in jobs that have secrets.
+  - For previews of untrusted contributions, use an unprivileged job (no secrets, read-only token, no deploy step) and preferably a JSON config. From M7 on, add `--offline` so no network fetches happen.
+  - A JSON config can't run code, but changes to content files, the lockfile, or adapter packages in the same PR still need normal review.
+- **JSON configs** are data. They're validated with a strict schema (unknown keys are errors) and can only name built-in adapters or adapters registered by a code config.
+- **Path confinement:** every configured path and glob is resolved against the project root. Absolute paths and `..` segments that escape the root are rejected, and real paths (after symlinks) are re-checked. `outDir` must be inside the project root and must not be the root itself or a source directory. Cleaning `outDir` only removes files that a previous YourSearch build produced, tracked through the previous manifest.
+- **Dangerous switches** (`allowPrivateNetwork`, `allowHttp`, raising limits above hard ceilings) produce warnings. With `--strict`, they fail unless they're also passed as CLI flags. A PR can't quietly turn them on.
+- Server configuration comes from the config file and environment variables. Runtime limits can only *tighten* the caps in the manifest, never loosen them.
+
+### 2.10 Content Exposure
+
+- **A static index is public data. Anyone who can load the site can download every artifact.** That includes everything stored (titles, URLs, tags, headings, allowlisted metadata, and content: an excerpt by default, everything with `'full'`) and everything *indexed*. The inverted index holds every term of every indexed field, so `store.content: 'none'` removes readable text but **does not make content private**. Terms, and largely the content, can be reconstructed from the index. A future server mode doesn't change this while the artifacts are also served statically.
+- **`store.content` stays `'excerpt' | 'full' | 'none'`, with `'excerpt'` as the default** (the first 20,000 characters, for snippet quality). The trade-off is stated in `yoursearch init` output and the user documentation.
+- **Publication report.** Every build produces one (ARCHITECTURE §3.4), and `yoursearch inspect --publication` renders it. It lists:
+  - every document in the public index, with its URL and source
+  - the fields published for each document (stored and indexed), with byte sizes and the metadata keys exposed
+  - content truncation per document (original vs indexed vs stored characters)
+  - total published content size per field, plus total artifact bytes (uncompressed, gzip, brotli)
+  - each size budget with its limit, measured value, and status: uncompressed index, compressed (gzip) index, largest chunk
+  - every excluded document with its reason code (`DRAFT`, `INVALID`, `DUPLICATE_ID`, `NOT_TEXT`, `FILE_TOO_LARGE`, `LIMIT_EXCEEDED`, …)
+
+  `build` prints a summary (document count, published bytes, number of truncations and exclusions). Teams can keep `inspect --publication --format md` output in CI logs or PR comments to review what a change publishes.
+- Defaults that reduce accidental exposure: dotfiles and `node_modules` are always excluded, `draft: true` documents are excluded, metadata is published only when allowlisted, local paths never go into artifacts (`source.location` stays in the build report), and the build report is written outside `outDir`.
+- YourSearch has **no authentication or authorization**. v0.1 is static-only, so **v0.1 must not be used for private content**. Once the server exists (M8), private search will mean a server-only deployment (artifacts not public, `serveArtifacts: false`) behind the user's own auth proxy. Per-document access control is out of scope.
+
+### 2.11 Supply Chain
+
+A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAge`, automated dependency updates with grouped PRs, `pnpm audit` and a license check in CI, publishing from CI only with npm provenance, and the dependency admission policy (TECHNICAL_DECISIONS).
+
+### 2.12 Privacy
+
+No telemetry. No requests to third-party origins at runtime. Query logging is off by default. Any future "recent searches" feature stores data only locally and is opt-in.
+
+## 3. Default Limits
+
+Every limit can be configured. Limits marked † also have a hard ceiling, and raising them above it requires the CLI flag `--allow-unsafe-limits`.
+
+### 3.1 Ingestion
+
+| Limit | Default | On exceed |
+| --- | --- | --- |
+| Markdown / MDX file size † | 2 MiB | Skip file (diagnostic) |
+| JSON file size † | 20 MiB | Skip file |
+| PDF file size † (M6) | 50 MiB | Skip file |
+| PDF pages (M6) | 500 | Extract first 500, warn |
+| PDF parse timeout per file (M6) | 30 s | Terminate worker, skip |
+| PDF worker heap (M6) | 512 MiB | Worker crash → skip |
+| Frontmatter size | 64 KiB | Invalid document |
+| YAML alias count | 50 | Invalid document |
+| AST depth | 256 | Drop deeper content, warn |
+| JSON records per file | 50,000 | Error |
+| Documents per source (guardrail) | 50,000 | Error |
+| Documents total (guardrail) | 100,000 | Error |
+| Indexed `content` per document | 200,000 chars | Truncate, warn |
+| Stored `content` per document | 20,000 chars | Truncate (expected, no warning) |
+| Other per-field limits | CONTENT_MODEL §2.1 | Truncate or drop, warn |
+
+### 3.2 URL Fetching (M7)
+
+| Limit | Default |
+| --- | --- |
+| URLs per build | 1,000 |
+| Response size (after decompression) † | 5 MiB |
+| Connect timeout / total timeout | 10 s / 30 s |
+| Redirects | 5 (policy `same-origin`) |
+| Concurrency | 4 global, 2 per origin, 250 ms minimum gap per origin |
+| Ports | 443 (80 with `allowHttp`) |
+| robots.txt size | 500 KiB |
+
+### 3.3 Queries (core; written into the manifest)
+
+| Limit | Default |
+| --- | --- |
+| Query length | 256 chars (excess truncated, `truncated: true`) |
+| Query terms after analysis | 12 |
+| Prefix | last term only, at least 3 chars (shorter terms match exactly) |
+| Fuzzy | terms of at least 4 chars, `fuzzy 0.2`, `maxFuzzy 2` |
+| `limit` | default 10, max 50 |
+| `offset` | max 500 |
+| Suggestions | default 5, max 10 |
+| Facet values per field | 50 |
+
+### 3.4 Browser Loading and Memory
+
+These limits are measurable and enforced. The defaults are initial, conservative values, calibrated with the M5 browser benchmarks. No default is raised without benchmark evidence, and every default change is documented in the changelog. All sizes are in **MiB (2^20 bytes)**: 25 MiB is 26.2 MB.
+
+**Two independent index-size dimensions** (clarified at the M1 review). Both are measured, reported, and limited separately, and whichever limit is hit first applies:
+
+| Dimension | What it protects | How it is measured | Limit setting |
+| --- | --- | --- | --- |
+| **Uncompressed index bytes** | Browser JSON parsing time and memory (the whole index is parsed and deserialized, §4.3) | Byte length of the index files as written, exactly as declared in the manifest (`FileRef.bytes`) | `maxIndexRawBytes` (client), `budgets.maxIndexRawBytes` (build) |
+| **Compressed transfer bytes** | Download size and time | At build time, each index file is compressed with gzip (level 6, typical of servers) and brotli (quality 11, typical of precompressed files). The budget applies to the **gzip** size, the more conservative and universally supported encoding. Brotli is reported for information. | `maxIndexTransferBytes` (client), `budgets.maxIndexTransferBytes` (build) |
+
+The earlier single "25 MiB" limit always meant **uncompressed** bytes. It is unchanged. The compressed limit is new and stricter than the uncompressed one for typical text: in the M1 synthetic corpus, 25 MiB uncompressed compresses to about 6.8 MiB with gzip.
+
+| Limit | Default | Enforced by | On exceed |
+| --- | --- | --- | --- |
+| Uncompressed index, client (`maxIndexRawBytes`, previously `maxIndexBytes`) | **25 MiB**, total of the index files to load | `runtime-browser`: the declared size from the manifest is checked *before* download, and the decoded byte count is checked while streaming | `INDEX_TOO_LARGE`. Client enters `error` (not retryable). |
+| Uncompressed index, build budget (`budgets.maxIndexRawBytes`) | warning above **10 MiB**, failure above **25 MiB** | `yoursearch build` | Warning, then build error. Raising it is explicit and requires raising the client limit to match. |
+| Compressed index, build budget (`budgets.maxIndexTransferBytes`) | warning above **2 MiB**, failure above **5 MiB** (gzip) | `yoursearch build` | Warning, then build error. |
+| Compressed index, client (`maxIndexTransferBytes`) | **5 MiB** (gzip estimate) | `runtime-browser`, before download, against the build's gzip estimate recorded in the manifest. Fetch exposes only decoded bytes while streaming, so the actual transfer can't be metered then. It is reported afterwards from Resource Timing `transferSize` where available. | `INDEX_TOO_LARGE`. |
+
+*Proposed format addition, for approval in M2:* to let the client enforce the compressed limit before downloading, `FileRef` gains an optional `gzipBytes` estimate written by the build. M1 core does not include it, because it is a manifest-format change and needs approval. Until then, the compressed limit is enforced at build time only.
+| Document-store chunk target (`docStore.chunkTargetBytes`) | **256 KiB** raw | `core.buildIndex` | A chunk only exceeds it when a single document is larger |
+| Document-store maximum chunk (`docStore.maxChunkBytes`) | **1 MiB** raw | `core.buildIndex` | Build error. Only reachable with `store.content: 'full'` and very large documents. |
+| Document-store cache (`docStoreCacheBytes`) | **8 MiB** raw, LRU; chunks for the current page are pinned | `runtime-browser` | Least-recently-used chunks are evicted |
+| Chunks fetched per query | ≤ number of results on the page (≤ 50) | `core` hydration | — |
+| Query length and term count | 256 chars, 12 terms | `core` (§3.3) | Truncated, `truncated: true` |
+| `limit` and `offset` | max 50 and max 500 | `core` (§3.3) | `QUERY_INVALID` |
+| Client input debounce | 120 ms | `ui` controller | — |
+
+Memory note: while the index loads, peak memory is roughly the response text plus the parsed JSON plus the deserialized index (§4.3). The steady-state footprint is the deserialized index plus the document-store cache. The benchmarks report both (§5.4). No browser capacity is claimed beyond what they measure.
+
+### 3.5 Server (M8, after v0.1)
+
+| Limit | Default |
+| --- | --- |
+| Rate limit | 120 requests/min per client IP |
+| Request timeout | 5 s |
+| Query-string size | 2 KiB |
+| Response cache | LRU, 1,000 entries |
+
+Hybrid-mode timeouts and fallback thresholds are deliberately not defined yet. They'll be chosen from measured data in M9 (ARCHITECTURE §5.3).
+
+---
+
+# Part B — Performance
+
+## 4. Performance Strategy
+
+### 4.1 Principles
+
+1. **Budgets, not capacities.** Tiers are defined by artifact size and *measured* load and query time on reference devices, not by document count. A thousand long PDFs and a thousand short notes are very different indexes.
+2. **Measure before building.** Partitioning, sharding, and server pooling are designed now (so the format allows them) but built only when benchmarks show a need.
+3. **Keep work off the main thread** once it's big enough to matter.
+
+### 4.2 Cost Model
+
+| Phase | Driven by | Main levers |
+| --- | --- | --- |
+| Transfer | Compressed artifact bytes | `store.content`, the `code` field, stored metadata, host compression |
+| Parse | Raw JSON bytes of the **whole** index | Same as above. Worker execution moves it off the main thread. |
+| Deserialize | Distinct terms × fields (MiniSearch rebuilds its radix tree) | Analyzer bounds (min/max token length), fewer searchable fields |
+| Memory | Deserialized index + loaded doc-store chunks (plus a transient peak during load) | Index size budget, document-store cache budget (§3.4) |
+| Query | Terms × postings, plus fuzzy and prefix expansion, **plus one pass over all matches** for filters and facets | Query caps (§3.3), AND-first strategy, `facets: false` |
+| Hydration | Chunks needed for the current page | `chunkTargetBytes`, result limit |
+
+### 4.3 Index Loading Model (v0.1)
+
+- **The whole index is loaded.** MiniSearch can't answer queries from a partially loaded index. In v0.1 (one partition) the client must download, parse, and deserialize the **entire** inverted index before the first local query. Time to first local result is therefore at least download + parse + deserialize of the full index, however small the query.
+- **Lazy hydration is not lazy index loading.** Only the document store (display and snippet data) is loaded on demand, chunk by chunk, for the visible results. That reduces initial transfer and steady-state memory for stored fields, but doesn't reduce inverted-index download, parse time, or memory.
+- **Transient peak memory.** During load the response text, the parsed JSON object, and the deserialized index briefly coexist. The text and parsed object are released afterwards. In Worker mode this peak is in the Worker's heap, which still counts toward the tab's memory.
+- **Steady-state memory is a multiple of the uncompressed size.** M1 data point (Node.js, heap after forced GC, synthetic corpus): the opened index used **23.8 MiB** of heap for a 2.9 MiB uncompressed index (about 8x), and **136 MiB** for 27.1 MiB (about 5x). Browser engines differ, so M5 measures this in browsers. It is the main reason the uncompressed limit must not be raised without browser evidence.
+- **Consequence.** v0.1 enforces the hard limits in §3.4 rather than trying to scale. Indexes larger than the budget aren't supported by static v0.1. The build fails with guidance instead of producing an index that might not load on users' devices. Making larger corpora work is a later decision (partitions §4.6, server §4.7), driven by benchmarks.
+
+### 4.4 Tiers Within the Supported Envelope (Hypotheses, Calibrated in M5)
+
+| Tier | Signal (uncompressed / compressed index size, hypothesis) | Execution | Loading | Doc store |
+| --- | --- | --- | --- | --- |
+| **Small** | up to ~2 MiB uncompressed (~0.5 MiB gzip) | Main thread or Worker | `intent` (on focus, hover, or Ctrl/⌘+K), `eager` allowed | Usually one chunk |
+| **Medium** | up to the 25 MiB uncompressed **and** 5 MiB gzip limits | **Worker** (default) | `intent`, or `idle` after page load | Chunked, lazy, LRU |
+| **Over budget** | above either hard limit | Not supported in v0.1. The build fails. | — | — |
+
+M1 data point, Node.js only and not a browser measurement: the synthetic 10k-document corpus produced a 27.1 MiB uncompressed (7.4 MiB gzip) index, over both limits. Its 1k-document corpus produced 2.9 MiB (0.7 MiB gzip). The budgets are therefore not generous for long documents. See `benchmarks/results/`.
+
+The tier boundaries are placeholders until the benchmark suite produces data on a **reference mid-range mobile profile** (Chromium with 4× CPU throttling and a "fast 4G" network profile) and a reference desktop. M5 may tighten the 25 MiB hard limit if the reference mobile measurements call for it. `yoursearch inspect` reports the measured artifact sizes, the tier they fall in, and a recommendation. **No document-count capacity is claimed for either tier.**
+
+**Initial interaction budgets (targets to validate in M5):** keystroke-to-results p95 under 50 ms for local queries on the reference desktop and under 100 ms on reference mobile, measured separately for broad queries with filters. Index ready under 1 s after intent on reference mobile for the Small tier.
+
+These are **performance goals, not a guaranteed core-search SLA**. As of the M1 closure (TD-25), Node.js core measurements on the synthetic corpus show:
+
+- **10k:** keystroke p95 of 136–155 ms across runs, mostly from three-character prefixes. This corpus is over both index budgets: 27.5 MiB raw and 7.52 MiB gzip, against 25 MiB and 5 MiB.
+- **50k:** an unsupported stress test, with a type-ahead p95 of about 1.2 s. It is not a capacity claim.
+
+Whether the goals hold in the browser, together with input debouncing and Worker cancellation, is first measured in M5. Core prefix semantics, exact totals, and facets are not changed to chase the target.
+
+**Bundle budgets (CI-enforced, hypotheses):** `core` + `runtime-browser` + MiniSearch ≤ 20 KB min+gzip. `ui/react` bindings ≤ 10 KB min+gzip, excluding React.
+
+### 4.5 Web Worker Execution
+
+- The Worker **fetches and parses the index itself**, so neither the large `JSON.parse` nor deserialization touches the main thread, and the index never crosses `postMessage`.
+- Only the hydrated results page (`limit` ≤ 50) is structured-cloned back.
+- Latest-wins scheduling drops stale type-ahead queries (ARCHITECTURE §8.1).
+- Cost: Worker start-up and one message round trip per query (expected under 1 ms; measured in §5). For Small indexes the client can run on the main thread (`worker: false`) without noticeable cost. The default stays `true` so behaviour doesn't change as content grows.
+- Fallback to the main thread when Workers are unavailable or blocked by CSP. Same limits, same results, reported as `execution: 'main-thread'`.
+
+### 4.6 Lazy-loaded Partitions (Designed Now, Built After Benchmarks)
+
+*Not in v0.1. Considered only after M5 benchmarks, and only if real corpora exceed the supported envelope (M10).* Partitions are the only way the browser could avoid loading the whole index, because each partition is itself loaded whole.
+
+
+- **Strategy 1, collection partitions (first):** partitions are defined by `selector` (sources, types, language). The client loads a partition when a filter selects it, or when a search needs it. Natural fits: versioned docs (`v1`, `v2`), locales, and "docs vs blog".
+- **Scoring constraint:** BM25 uses per-index statistics (IDF, average field length), so scores from different partitions **aren't directly comparable**. Options:
+  1. *Grouped results*: results are shown per partition ("Docs", "Blog"), which is a common UX for this audience. This is the recommended first approach.
+  2. *Global statistics*: compute corpus-wide statistics at build time and score with them. MiniSearch doesn't support external statistics, so this needs engine work.
+  3. *Server for cross-partition search*: the server loads every partition and applies the same merge rule.
+  This is **Open question Q8**. Whatever is chosen, browser and server use the same merge semantics, so parity (invariant I4) holds.
+- **Strategy 2, term-sharded index** (Pagefind-style per-term-range shards): only if benchmarks show collection partitions aren't enough. It needs query routing and a different engine layout, so it's out of scope until then.
+
+### 4.7 Server-side Scaling (Future)
+
+1. **Single process (M8):** the index is in memory, with a bounded LRU and CDN caching through `Cache-Control`.
+2. **Vertical:** a `worker_threads` pool, one index copy per worker, with the main thread doing I/O only. Memory grows by the index size per worker, which is the trade-off.
+3. **Horizontal:** stateless replicas behind a load balancer. Artifacts are baked into the container image or pulled at start-up and verified by hash. No database or shared state. Rolling deploys are safe because responses carry `buildId`.
+4. **Sharding** across processes with scatter-gather needs global statistics (as in §4.6) and is deferred until there is evidence of need.
+5. A web-standard `fetch` handler (edge or serverless) reuses `createSearchService` and is a roadmap item.
+
+## 5. Benchmark Strategy
+
+### 5.1 Goals
+
+Produce **repeatable, comparable** measurements that (a) calibrate the limits in §3.4 and the tiers in §4.4, (b) catch regressions in CI, and (c) back up any public performance statement with a stated corpus, hardware, and versions. Micro-benchmarks start in M1. The full static suite is a **v0.1 release gate (M5)**.
+
+### 5.2 Corpora (`benchmarks/corpora`)
+
+| Corpus | Source | Purpose |
+| --- | --- | --- |
+| `synthetic-N` | Generator with a **seeded PRNG**: Zipfian vocabulary mixed with code identifiers (camelCase, snake_case, dotted), log-normal document lengths, realistic heading, tag, and date distributions. N ∈ {1k, 5k, 10k, 25k, 50k, 100k} | Find scaling curves and inflection points. The sizes are measurement points, not supported capacities. |
+| `self-docs` | This repository's `docs/` | Small real corpus, used in CI. |
+| `oss-docs` | A permissively licensed public documentation set, **downloaded by script at a pinned commit**, never committed | Realistic medium corpus. |
+| `pdf-set` (M6) | PDFs generated in-repo (text-heavy, outline, many pages) plus adversarial fixtures | Adapter throughput and safety. |
+
+The generator's output is deterministic for a given seed and version, and the corpus hash is recorded with every result.
+
+### 5.3 Query Sets
+
+Versioned query files, with categories reported separately: common single term, rare single term, multi-term AND, **type-ahead sequences** (each prefix of a word, simulating keystrokes), typos (fuzzy), code identifiers, filter-heavy queries, **broad queries** (matching a large share of the corpus, and OR-relaxed queries, with and without facets, because they're the linear worst case in ARCHITECTURE §7.2), and zero-result queries. Queries are derived from the corpus vocabulary with the same seed.
+
+### 5.4 Metrics
+
+| Area | Metrics |
+| --- | --- |
+| Build | Wall time per stage and adapter, peak RSS, documents per second |
+| Artifacts | Bytes per file (raw, gzip, brotli), distinct terms, chunk count |
+| Download | Index and chunk transfer time under the reference network profiles, transfer vs raw bytes |
+| JSON parsing | Time for `response.text()` + `JSON.parse` of the whole index, measured separately from deserialization |
+| Deserialization | Time for `openIndex` (MiniSearch load plus YourSearch setup) |
+| Time to first result | From preload intent to the first local result (download + parse + deserialize + first query) |
+| Memory | **Transient peak** during load and **steady state** after load and GC, in Node (`process.memoryUsage()` with forced GC) and Chromium (CDP heap usage, Worker and main thread). Document-store cache occupancy under paging. |
+| Query | p50 / p95 / p99 latency per category, in Node core, browser main thread, and Worker (round trip included) |
+| Hydration | Chunk fetches per query, bytes per results page |
+| Server (M8) | Throughput and latency percentiles under concurrent load (dev-only load generator), memory per process |
+| Bundle | min+gzip size per published entry point |
+
+### 5.5 Method
+
+- Warm-up iterations, then a fixed number of measured iterations. Report full distributions, not just means.
+- Node: forced GC between phases (`--expose-gc`), with the process pinned to one benchmark at a time.
+- Browser: Playwright with Chromium as the primary measurement browser, plus Firefox and WebKit for relative checks. The reference mobile profile uses CPU throttling and network emulation through CDP.
+- Each run records the environment: CPU model, cores, RAM, OS, Node version, browser versions, git SHA, corpus hash, and config hash.
+
+### 5.6 Results and Reporting
+
+- Results are JSON (`benchmarks/results/<date>-<sha>-<env>.json`) following a versioned schema, plus a generated Markdown summary.
+- Published statements always take the form "on *hardware*, corpus *X* (*N* docs, *S* MB), p95 query latency was *Y* ms", never "supports N documents".
+
+### 5.7 CI Integration
+
+| Check | When | Gate |
+| --- | --- | --- |
+| Bundle-size budgets | Every PR | **Hard fail** (deterministic) |
+| Artifact size for fixture corpora | Every PR | Hard fail if size grows more than 5% without an approved baseline update |
+| Determinism (byte-identical artifacts and `buildId` across Linux, macOS, and Windows; ARCHITECTURE §6.3) | Every PR | Hard fail |
+| Index and chunk sizes within the §3.4 budgets for fixture corpora | Every PR | Hard fail |
+| Smoke benchmarks (`synthetic-1k`, `self-docs`) | Every PR | Warning only. Compared with `main` **in the same job** to cancel out runner noise. Flags a p95 regression above 15%. |
+| Full static suite (download, parse, deserialize, memory, latency) | Nightly or manual, on a consistent machine. Required before the v0.1 release (M5). | Trend tracking. Calibrates the §3.4 limits and §4.4 tiers. |

@@ -1,0 +1,5 @@
+# Normalize line endings so fixtures have identical bytes on every OS
+# (reproducibility contract, docs/ARCHITECTURE.md section 6.3).
+* text=auto eol=lf
+*.png binary
+*.pdf binary

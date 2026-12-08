@@ -1,0 +1,313 @@
+# YourSearch — Implementation Roadmap
+
+> Status: Proposed (Task 0, revision 2). **Implementation starts only after this plan is approved.**
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+
+## 1. Approach
+
+1. **Prove the core first.** The search semantics in `@yoursearch/core` (analysis, ranking, complete-match facets, heading selection, snippets, determinism) are the riskiest part and everything else depends on them. They're validated with in-memory fixtures before any I/O, adapters, or UI exist.
+2. **Ship the static product first.** The first usable release (v0.1) is static-only. PDF, URL ingestion, the server, and hybrid execution come in later releases and **don't block v0.1** (TECHNICAL_DECISIONS TD-23).
+3. **Vertical slices.** Each milestone ends with something that can be run and tested, not a set of half-built layers.
+4. **Create packages only when they get real code** (ARCHITECTURE §2.3). No placeholder APIs for deferred features.
+5. **Every milestone has exit criteria** that CI checks wherever possible.
+6. **Security work ships with the feature**, not afterwards.
+
+## 2. Milestones and Release Boundaries
+
+```mermaid
+flowchart LR
+  subgraph R1["v0.1 static product"]
+    M0["M0<br/>Repo foundation"] --> M1["M1<br/>Core search proof"]
+    M1 --> M2["M2<br/>Build pipeline, CLI,<br/>md, mdx, json"]
+    M2 --> M3["M3<br/>Browser runtime,<br/>basic example"]
+    M3 --> M4["M4<br/>UI, docs example"]
+    M4 --> M5["M5<br/>Static release gate"]
+  end
+  subgraph R2["v0.2 more sources"]
+    M6["M6<br/>PDF adapter"]
+    M7["M7<br/>URL adapter,<br/>SSRF guard"]
+  end
+  subgraph R3["v0.3 and later"]
+    M8["M8<br/>Server runtime"] --> M9["M9<br/>Hybrid execution"]
+    M10["M10<br/>Partitions,<br/>only if justified"]
+  end
+  M2 -.-> M6
+  M2 -.-> M7
+  M5 --> M8
+  M5 --> M10
+```
+
+| Release | Milestones | Ships | Depends on |
+| --- | --- | --- | --- |
+| **v0.1: static product** | M0–M5 | Markdown, MDX, and JSON. Static artifacts. Worker with main-thread fallback. UI. Static deployment. | — |
+| v0.2: more sources | M6, M7 | PDF and URL adapters, `examples/developer-portfolio` | M2 for code. Released after v0.1. |
+| v0.3 | M8 | Node server (`runtime-server`, `yoursearch serve`) | v0.1 released and validated (M5) |
+| v0.4 | M9 | Hybrid execution: policies designed with v0.1 and v0.3 data | M8 |
+| When justified | M10 | Collection partitions | M5 benchmarks showing real need |
+
+M6 and M7 depend technically only on M2 and *may* be developed in parallel with M3–M5 if capacity allows. They are **not part of v0.1's scope or release gate**. The recommendation is to start them after v0.1 ships, to keep focus.
+
+**What v0.1 demonstrates end to end** (the M5 exit gate):
+
+1. Install YourSearch.
+2. Configure Markdown, MDX, and JSON sources.
+3. Generate the static index.
+4. Integrate a search experience.
+5. Search locally in a browser.
+6. Deploy to a static host.
+
+| Milestone | Packages created | Examples created |
+| --- | --- | --- |
+| M0 | none (tooling only) | — |
+| M1 | `core` | — |
+| M2 | `config`, `indexing`, `adapters` (markdown, mdx, json), `cli` | — |
+| M3 | `runtime-browser` | `examples/basic` |
+| M4 | `ui` | `examples/documentation` |
+| M5 | — | — (documentation example deployed to a static host) |
+| M6 | `adapter-pdf` | — |
+| M7 | — (url adapter added to `adapters`) | `examples/developer-portfolio` |
+| M8 | `runtime-server` | — |
+| M9 | — (hybrid added to `runtime-browser`) | — |
+| M10 | — | — |
+
+## 3. Milestones
+
+### v0.1: Static Product
+
+#### M0 — Repository Foundation
+
+**Goal:** a workspace that installs, type-checks, lints, and tests reproducibly on Linux, macOS, and Windows.
+
+- Root `package.json` (`packageManager` pinned, scripts), `pnpm-workspace.yaml` with catalogs and the supply-chain settings (TD-02). `engines.node: ">=22.18"` on build-time packages as they're created (TD-01).
+- `tsconfig.base.json` (TD-01 flags) and the project-reference layout.
+- Lint and format setup (TD-18: ESLint + typescript-eslint + Prettier), including the import-restriction rules that enforce invariants I1 and I6.
+- Vitest workspace configuration.
+- `.gitattributes` (`* text=auto eol=lf`), `.editorconfig`, `.gitignore` (`.yoursearch/`, build output).
+- CI (GitHub Actions): install with a frozen lockfile → lint → typecheck → test, on `ubuntu-latest`, `macos-latest`, and `windows-latest`, across Node 22 and Node 24. A comparison job is prepared for the cross-OS determinism checks from M2.
+- `scripts/check-deps.ts`: enforces the dependency rules in ARCHITECTURE §3.1.
+- `README.md`, `CONTRIBUTING.md` (including pnpm setup with and without Corepack), `SECURITY.md` (how to report vulnerabilities).
+
+**Exit criteria:** a clean clone runs `pnpm install && pnpm lint && pnpm typecheck && pnpm test` green on all three operating systems.
+
+#### M1 — Core Search Engine Proof (`@yoursearch/core`)
+
+**Goal:** show that the search semantics are correct, deterministic, explainable, and fast enough, using only in-memory data.
+
+Scope:
+
+1. **Contracts:** the types from CONTENT_MODEL §2–3 and ARCHITECTURE §6.2 and §7.1, plus error codes. `SerializedPartition` stays opaque. *(As implemented: the CONTENT_MODEL §5 adapter types moved to M2, because they would have no consumer in M1. See TD-24.)*
+2. **Analyzer** (TD-07): normalization, code-aware tokenization, index-time sub-tokens, the preserve list, offsets for snippets, the fingerprint.
+3. **Engine:** the internal `SearchEngine` interface (complete match sets, no early termination) and its MiniSearch implementation.
+4. **`buildIndex` / `openIndex`:** in-memory, including the canonical writer for YourSearch-owned JSON, document-store chunking (`chunkTargetBytes`, `maxChunkBytes`), and chunk IDs stored in the index.
+5. **Query pipeline** (ARCHITECTURE §7): caps, AND→OR relaxation on the unfiltered set, last-term prefix, bounded fuzzy, document signals, rounding, the one-pass filter/total/disjunctive-facet evaluation, bounded-heap page selection, hydration.
+6. **Heading selection** (ARCHITECTURE §7.3), snippets, highlights, and `suggest`.
+7. **`parseManifest`:** the hand-written validator.
+8. **Explain data:** the structure that `query --explain` will print in M2, including heading candidates.
+
+Test and measurement assets:
+
+- **Tokenizer matrix:** every row of the developer-tokenization table in TD-07 (camelCase, PascalCase, acronyms, snake_case, package names, file paths, punctuation-heavy identifiers, Unicode) plus the query-side cases.
+- **Heading cases:** the §7.3 table (title-only, heading-only, body-only, body and heading, multiple headings, duplicate text with different anchors, prefix/fuzzy vs exact, code sub-token, truncation).
+- **Facets corpus:** `fixtures/corpus-facets/` (deterministically generated, ≥300 documents, matches far above the page size) checked against a brute-force oracle for totals, pagination, and disjunctive facets (ARCHITECTURE §7.2).
+- **Relevance corpus:** `fixtures/corpus-dev/`, about 80 self-authored documents, with a **golden suite** of about 60 queries and their expected top-k IDs, reviewed by a person.
+- **Determinism:** shuffled input produces byte-identical serialized output. Canonical-writer unit tests.
+- **Benchmarks:** the seeded synthetic corpus generator plus `vitest bench` micro-benchmarks (build, open, query by category including broad queries with facets) at 1k, 10k, and 50k documents, recorded as the first baseline. **No capacity claims.**
+
+**Exit criteria:**
+
+- `core` has exactly one runtime dependency and no `node:*`, DOM, or `fetch` usage (lint plus `check-deps`).
+- Tokenizer, heading, facet-oracle, golden, and determinism suites are green on Linux, macOS, and Windows.
+- A baseline benchmark report is committed under `benchmarks/results/`.
+- The public API (ARCHITECTURE §3.2) has been reviewed and approved before M2 builds on it.
+
+**Out of scope:** file I/O, adapters, config files, CLI, browser runtime, UI.
+
+**M1 closure: performance scope (TD-25).** Core type-ahead is not tuned further in M1. 50 ms keystroke-to-results is a performance goal to validate in the browser (M5), not a guaranteed core-search SLA. In Node.js the synthetic 10k corpus measures a keystroke p95 of 136–155 ms across runs, and it is over both index budgets. 50k is an unsupported stress test. Considerations carried forward are listed under M3, M4, and M5.
+
+#### M2 — Build Pipeline, Config, CLI, Markdown, MDX, and JSON
+
+- `@yoursearch/config`: Zod schema, `defineConfig`, the JSON and TS/JS loader, path confinement, generated JSON Schema.
+- `@yoursearch/indexing`:
+  - the document lifecycle from CONTENT_MODEL §4, including heading limits applied once and unique anchors
+  - `SafeFileSystem`
+  - the **reproducibility contract** (output-derived `buildId`, `inputFingerprint`; ARCHITECTURE §6.3)
+  - **atomic publication** (lock, staging, content-addressed move-in, manifest commit, GC; ARCHITECTURE §6.6)
+  - build budgets (SECURITY §3.4)
+  - the build report with the **publication report** (ARCHITECTURE §3.4)
+  - post-build self-check
+- `ContentAdapter`, `AdapterContext`, and `DocumentDraft` contract types (CONTENT_MODEL §5), moved here from M1.
+- `@yoursearch/adapters`: `markdown`, `mdx`, `json`, with shared text and heading helpers.
+- `yoursearch` CLI: `init`, `build` (`--strict`), `validate`, `query` (`--explain`, `--json`), `inspect` (`--publication`).
+- Fixtures: a sample project mixing md, mdx, and json. Adversarial fixtures: binary files, YAML bombs, deep nesting, oversized files, invalid MDX, prototype keys. Cross-platform fixtures: case and Unicode file names, CRLF copies.
+
+**Exit criteria:**
+
+- The ARCHITECTURE §6.3 cross-platform determinism matrix is green. The comparison job confirms the same `buildId` and file hashes on Linux, macOS, and Windows.
+- The ARCHITECTURE §6.6 atomic-publication scenarios are green on all three operating systems, including the Windows locked-manifest and POSIX concurrent-reader tests.
+- Every limit in SECURITY §3.1 that applies to these adapters is tested.
+- The publication report lists included and excluded documents, published fields, truncations, and totals for the fixture project.
+- `query --explain` matches the golden expectations.
+
+#### M3 — Browser Runtime and `examples/basic`
+
+- `@yoursearch/runtime-browser`:
+  - manifest and artifact loader with `maxIndexRawBytes` checked before and during download (and `maxIndexTransferBytes` against the manifest's compressed estimate, if approved for M2), and SHA-256 verification
+  - Worker execution with automatic main-thread fallback
+  - the Worker protocol (latest-wins)
+  - preload strategies
+  - `ClientState` with loading, error, and retry (ARCHITECTURE §3.6)
+  - the document-store LRU (`docStoreCacheBytes`)
+  - the standalone Worker bundle (esbuild)
+- `examples/basic`: a vanilla TypeScript page with no UI framework.
+- Playwright on Chromium, Firefox, and WebKit:
+  - loading and its states
+  - each error code and retry (including a mid-deploy manifest change)
+  - over-budget indexes (declared and streamed)
+  - integrity failure
+  - a CSP-strict page and the no-Worker fallback
+  - cancellation and cache eviction
+- **Parity suite:** Node core vs main thread vs Worker (ranked IDs, totals, facets).
+- *Consideration from the M1 closure (TD-25):* type-ahead must not queue stale work. A superseded request should be cancelled or dropped before it reaches the engine, latest-wins, so that a slow three-character prefix query does not delay the next keystroke.
+
+**Exit criteria:** parity is green in all three browsers. Every `ClientState` transition is covered by a test. The bundle-size budget is enforced in CI. The basic example works served from a plain static file server.
+
+#### M4 — Search UI and `examples/documentation`
+
+- `@yoursearch/ui`:
+  - the framework-free controller: combobox and listbox model, debounce, keyboard, filters, and loading, error, and retry presentation states
+  - React bindings: `SearchBox`, `SearchDialog`, `SearchResults`, `SearchFilters`, `Highlight`
+  - `styles.css` with custom properties
+- `examples/documentation`: React + Vite, indexing this repository's `docs/`.
+- *Consideration from the M1 closure (TD-25):* the controller's input debounce (120 ms, SECURITY §2.8 and §3.4) and the runtime's cancellation together bound the work per typing burst. Tune both against the M5 measurements, not against Node.js core numbers.
+- Accessibility: axe checks in Playwright, keyboard-flow tests, status announcements through a live region (loading, error, result count), and a manual screen-reader checklist (NVDA on Windows and VoiceOver on macOS) recorded in the PR.
+
+**Exit criteria:** zero axe violations at WCAG 2.2 AA level. Keyboard flows (open, navigate, select, escape, filter, retry) pass. No `dangerouslySetInnerHTML` (enforced by lint).
+
+#### M5 — Static Release Gate (v0.1)
+
+- **Full static benchmark suite** (SECURITY §5): download, JSON parsing, deserialization, transient and steady memory, time to first result, and query latency on the reference desktop and mobile profiles. The §3.4 limits and §4.4 tiers are calibrated, or confirmed, from the data.
+  - *From the M1 closure (TD-25):* measure browser keystroke-to-results, including three-character prefixes, against the 50 ms desktop and 100 ms mobile targets. Core prefix semantics, exact totals, and facets were deliberately left unchanged in M1, so this is the first measurement that decides whether further work is needed.
+- **End-to-end journey test:** a scripted run of the six steps (§2) against `examples/documentation`, ending with Playwright searching the deployed static output.
+- **Static deployment:** guides for GitHub Pages, Netlify, Cloudflare Pages, and Vercel, covering cache headers, including hosts that can't set them (Q17). `examples/documentation` is deployed to the chosen host from CI.
+- **User documentation:**
+  - getting started
+  - a configuration reference generated from the JSON Schema
+  - Markdown, MDX, and JSON adapter guides, and custom adapters
+  - relevance tuning with `--explain`
+  - UI theming
+  - the security guide: content exposure and the publication report, CSP, and trusted configs vs untrusted PRs
+- **Release tooling:** Changesets, CI publishing with npm provenance, license check, `SECURITY.md` process.
+
+**Exit criteria:** the v0.1 success criteria in PRODUCT_VISION §8 are met. **v0.1 is released.**
+
+### After v0.1
+
+#### M6 — PDF Adapter (`@yoursearch/adapter-pdf`), v0.2
+
+- The hardened pdf.js configuration and `worker_threads` pool with timeouts and heap limits (SECURITY §2.1).
+- Document and page split modes, outline headings, metadata mapping. New publication-report reason codes (`PDF_NO_TEXT`, `PDF_ENCRYPTED`).
+- Fixtures: generated text PDFs plus adversarial ones (encrypted, image-only, malformed xref, oversized, deeply nested objects, slow to parse).
+
+**Exit criteria:** every SECURITY §2.1 safeguard has a test. A hostile PDF can't crash or hang a build. Determinism holds across the three operating systems.
+
+#### M7 — URL Adapter and SSRF Guard, v0.2
+
+- `SafeFetcher` (SECURITY §2.3) with the complete test matrix: IPv4, IPv6, IPv4-mapped and embedded IPv6, private and link-local ranges, mixed DNS answers, per-hop redirect revalidation, DNS rebinding, decompression limits, timeouts.
+- robots.txt handling per RFC 9309, respected by default with a per-source opt-out (SECURITY §2.2).
+- The `url` adapter with HTML extraction, cache, conditional requests, and `--offline`.
+- `examples/developer-portfolio`: md, json, pdf, and urls together (styling per Q9).
+
+**Exit criteria:** every row of the SECURITY §2.3 test matrix passes. `--offline` builds are byte-identical given a cache.
+
+#### M8 — Server Runtime, v0.3
+
+- **Starts only after v0.1 has shipped** and the static runtime has been validated.
+- `@yoursearch/runtime-server`: `createSearchService` (verified loading, validate-then-swap reload), the Fastify server (endpoints from ARCHITECTURE §8.2, rate limiting, CORS, cache headers, no query logging), and `yoursearch serve`.
+- The parity suite is extended to include the server.
+- Server limits from SECURITY §3.5. Authentication stays out of scope (Q15).
+
+**Exit criteria:** four-way parity is green. Endpoint, validation, rate-limit, and reload tests pass with Fastify `inject()`.
+
+#### M9 — Hybrid Execution, v0.4
+
+- Design first: hybrid policies (static-first and server-first candidates, ARCHITECTURE §5.3), timeouts, failure thresholds, and build-mismatch handling, specified with data from v0.1 and M8. A design review happens before any code.
+- Then implement them in `runtime-browser` behind the existing `SearchClient` interface, adding response fields such as the execution path only now.
+- Fallback scenario tests: timeouts, 5xx, 429 with `Retry-After`, integrity failure, over-budget index, server down while static is loading.
+
+**Exit criteria:** the approved design is implemented. Every fallback scenario is covered by an automated test. v0.1 UI code works unchanged.
+
+#### M10 — Partitions (Only if Justified)
+
+- Starts only if M5 or later benchmarks show real corpora exceeding the supported envelope.
+- Collection partitions with the merge semantics chosen in Q8, plus the corresponding benchmark updates.
+
+## 4. Recommended First Implementation Milestone
+
+**Do M0 and M1 together as the first unit of work.**
+
+- M1 tests the core technical bet at the lowest cost: MiniSearch behind our analyzer, deterministic ranking, complete-match facets, heading selection, and snippets, with no I/O, browser, or UI.
+- M0 on its own produces a workspace with nothing to test. M1 gives the Linux, macOS, and Windows CI matrix real work immediately.
+- The M1 exit review fixes the `core` public API before the build pipeline, runtime, and UI are built on it.
+
+Suggested order within M0+M1:
+
+1. Workspace tooling and CI (M0).
+2. Contract types and error codes.
+3. Analyzer, with the full developer-tokenization matrix.
+4. MiniSearch engine wrapper, `buildIndex`/`openIndex`, canonical writer, serialization round trip, determinism tests.
+5. Query pipeline: caps, relaxation, signals, rounding, the one-pass filter and facet evaluation with the oracle suite, page selection.
+6. Heading selection with its case suite. Snippets, highlights, suggestions.
+7. Relevance fixture corpus and golden suite.
+8. Synthetic generator and baseline micro-benchmarks.
+9. API review checkpoint, then stop for approval before M2.
+
+## 5. Project Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Whole-index loading limits the static corpus size more than users expect | High | Medium | Hard, measured limits (SECURITY §3.4). Build fails with guidance. Clear docs. Partitions (M10) or server (M8) are later options. |
+| Exact facets cost time linear in matches for broad queries | Medium | Medium | Benchmarked as its own category. `facets: false`. Budgets validated in M5 before release. |
+| MiniSearch limits (no phrases, whole index in memory) become blocking | Medium | Medium | Engine abstraction (TD-04). Opaque serialization. Benchmarks in M1 and M5. |
+| Last-bit floating-point differences between JS engines reorder results | Low | High (breaks parity) | Score rounding and `id` tie-break (ARCHITECTURE §9.1). Parity suite in three browsers. |
+| OS-specific non-determinism (paths, CRLF, Unicode file names, sort order) | Medium | High (breaks I3) | Reproducibility contract and the cross-OS matrix from M2 (ARCHITECTURE §6.3) |
+| Windows file locking breaks publication (antivirus, dev servers) | Medium | Medium | Manifest commit with bounded retries. Previous output is never damaged. Tested with real locked handles (ARCHITECTURE §6.6). |
+| Static hosts with fixed cache headers serve a stale `manifest.json` after a deploy | Medium | Low | Old hashed files 404 → `INDEX_FETCH_FAILED` → a retry re-fetches the manifest with `no-cache`. Documented per host (Q17). |
+| Heading anchors don't match the site renderer's anchors | High | Medium | `github` slugger default (matches rehype-slug), configurable slugger, integration doc |
+| Static index exposes content unexpectedly | Medium | High | Publication report on every build. Exposure documentation (SECURITY §2.10). |
+| Scope creep (server, hybrid, semantic/LLM search, crawling) delays v0.1 | Medium | High | Release boundaries (§2). Explicit non-goals (PRODUCT_VISION §4). No placeholder APIs. |
+
+## 6. Open Technical Questions
+
+### 6.1 Resolved in Revision 2
+
+| # | Question | Decision |
+| --- | --- | --- |
+| Q1 | One record per document or per heading section? | **One public record per document.** Heading-level matching through the stored, ordered heading list (ARCHITECTURE §7.3). |
+| Q2 | Default `store.content`? | **`'excerpt'`**, with `'full'` and `'none'` available. Exposure is made visible through the publication report. |
+| Q3 | Minimum Node version? | **`>=22.18`** for build-time and server packages (TD-01). |
+| Q5 | robots.txt by default? | **Respected by default**, with a per-source opt-out (SECURITY §2.2). |
+| Q12 | Query syntax in v0.1? | **None.** Structured `filters` only. |
+
+### 6.1b Resolved at M0/M1 Approval
+
+| # | Question | Decision |
+| --- | --- | --- |
+| Q6 | Phrase queries? | **No exact-phrase search in v0.1.** Quote characters are separators, so quoted words are searched as ordinary terms. This limitation is documented in `@yoursearch/core`'s README. |
+| Q10 | Lint and format tooling? | **ESLint + typescript-eslint + Prettier.** |
+| Q13 | Custom analyzer functions? | **No.** Analyzer configuration stays declarative and serializable (`AnalyzerOptions` in the manifest). |
+| Q16 | macOS in CI? | **Yes.** The CI matrix is Linux, macOS, and Windows × Node 22 and Node 24. |
+
+### 6.2 Open
+
+Each has a recommendation, so work can go ahead on that default unless the maintainer decides otherwise. **Blocking** is the milestone that needs the answer.
+
+| # | Question | Recommendation | Blocking |
+| --- | --- | --- | --- |
+| **Q4** | Derive modification dates from git history (`dates.fromGit`)? | Not in v0.1. Frontmatter dates only. Possibly an opt-in later (deterministic per commit, but needs full clone depth in CI). | M2 |
+| **Q7** | CJK support through a deterministic bigram analyzer mode? | Document the limitation in v0.1. Add an opt-in analyzer mode (which bumps the analyzer version) after v0.1, with native-speaker fixtures. | M5 |
+| **Q8** | Cross-partition result merging: grouped results, global statistics, or server-only? | Grouped results first, decided only if partitions are justified at all | M10 |
+| **Q9** | Should an example use Tailwind to show headless styling? | Yes: `examples/developer-portfolio`, as a dev dependency of that example only | M7 |
+| **Q11** | Are the `@yoursearch` npm scope and `yoursearch` package name available? | Check and reserve before M2, when the CLI name becomes user-facing. Fallback names are needed before M5 publishing. | M2 |
+| **Q14** | When should framework integrations (Vite, Astro, Next.js build plugins) arrive? | After v0.1, as thin wrappers over `@yoursearch/indexing`. Confirm at the M5 release review. | M5 |
+| **Q15** | Should the server support authentication for private knowledge bases? | No. Document an auth-proxy setup. | M8 |
+| **Q17** | Which static host is the reference deployment for the v0.1 demonstration? | GitHub Pages (free, common for this audience). Document its fixed cache headers and the retry behaviour, and also test one host that allows custom headers (Netlify or Cloudflare Pages). | M5 |

@@ -1,0 +1,362 @@
+# YourSearch — Technical Decisions
+
+> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+
+Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
+
+Exact dependency versions are pinned when the repository is scaffolded (M0). The major versions named here are the minimums the design assumes and will be checked against the registry at that time.
+
+---
+
+## Summary: Recommended Stack
+
+| Concern | Proposed | Recommendation | Status |
+| --- | --- | --- | --- |
+| Language | TypeScript | TypeScript, `strict`, ESM-only, ES2022 target. Node `>=22.18` for build-time and server packages. | Adopted (TD-01) |
+| Workspace | pnpm workspaces | pnpm workspaces + catalogs + supply-chain settings | Adopted (TD-02) |
+| Library build | — | `tsc -b` project references. esbuild (dev-only) for the standalone Worker bundle and size checks. | Added (TD-03) |
+| Search engine | MiniSearch behind abstraction | MiniSearch 7.x behind an internal `SearchEngine` interface | Adopted (TD-04) |
+| Validation | Zod | Zod 4, used at build time and on the server only, **not in browser bundles** | Adopted with changes (TD-05) |
+| Markdown/MDX | unified ecosystem | remark-parse, remark-gfm, remark-frontmatter, remark-mdx, rehype-parse, hast-util-select, github-slugger, yaml | Adopted (TD-06) |
+| Tokenization | — | Custom deterministic analyzer in `core` | Added (TD-07) |
+| Relevance | Configurable ranking | BM25+ (MiniSearch) + field weights + small set of document signals, all baked into the manifest | Adopted (TD-08) |
+| PDF | pdfjs-dist | pdfjs-dist (legacy Node build), hardened, in `worker_threads`. Built in M6, after v0.1. | Adopted, deferred (TD-09) |
+| URL fetching | — | `node:http`/`node:https` with a custom DNS `lookup`, plus an in-house RFC 9309 robots.txt parser. No HTTP client dependency. Built in M7, after v0.1. | Added, deferred (TD-10) |
+| Server | Node.js + Fastify | Fastify 5 + `@fastify/cors` + `@fastify/rate-limit`, isolated behind a framework-free `SearchService`. Built in M8, after v0.1. | Adopted, deferred (TD-11) |
+| UI | React | React (peer, `^18.3 \|\| ^19`) + a framework-free controller | Adopted with changes (TD-12) |
+| UI styling | Tailwind CSS | **Plain CSS with custom properties** in the library. Tailwind only in examples, if anywhere. | **Replaced** (TD-12) |
+| Unit/integration tests | Vitest | Vitest (also used for micro-benchmarks via `vitest bench`) | Adopted (TD-13) |
+| Browser tests | Playwright | Playwright (Chromium, Firefox, WebKit) + `@axe-core/playwright` | Adopted (TD-13) |
+| Index format | — | JSON, content-hashed files, versioned manifest | Added (TD-14) |
+| Config loading | — | JSON, plus TS/JS configs through Node's native type stripping. No loader dependency. | Added (TD-15) |
+| CLI | — | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
+| File discovery | — | `node:fs` `glob`, with `tinyglobby` as fallback | Added (TD-17) |
+| Lint/format | — | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
+| Release | — | Changesets, lockstep versions before 1.0, npm provenance | Open (TD-19) |
+| Hashing | — | `node:crypto` at build time, `crypto.subtle` in browsers | Added (TD-20) |
+| Reproducibility and build identity | — | Explicit reproducibility contract. `buildId` derived from output, `inputFingerprint` from inputs. | **Changed** (TD-21) |
+| Artifact publication | Temp directory + rename | Content-addressed files plus a single atomic manifest replacement | **Changed** (TD-22) |
+| Release scope | — (first Task 0 draft put everything in v0.1) | v0.1 is the static product. PDF, URL, server, and hybrid come after it. | **Changed** (TD-23) |
+
+Runtime dependency count per published package (target): `core` 1, `runtime-browser` 0 beyond `core`, `ui` 0 beyond `runtime-browser` (React is a peer), `config` 1, `adapters` about 10 small unified-ecosystem packages, `cli` 0 beyond workspace packages. Later: `adapter-pdf` 1–2 (M6), `runtime-server` 3 (M8). **This revision adds no new dependencies.**
+
+---
+
+## TD-01 TypeScript, ESM-only, ES2022
+
+- **Decision:** TypeScript with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `verbatimModuleSyntax`. Packages are published as **ESM only**, targeting ES2022, with `.d.ts` files and declaration maps.
+- **Rationale:** Node 22+ supports `require(esm)` from CommonJS, so ESM-only doesn't lock out CJS consumers. ES2022 covers every browser that supports module Workers.
+- **Compiler version (decided at M0):** TypeScript **6.0.x** (pinned exactly). TypeScript 7.x (the native compiler) is the newer major, but `typescript-eslint` 8.x supports only `typescript >=4.8.4 <6.1.0`, and type-aware linting is required by TD-18. Moving to TypeScript 7 waits until `typescript-eslint` supports it.
+- **Node baseline (decided):** `engines.node: ">=22.18"` for the build-time and server packages: `config`, `indexing`, `adapters`, `cli`, and later `adapter-pdf` and `runtime-server`. 22.18 is the first 22.x release with TypeScript type stripping on by default, which TD-15 relies on. `core`, `runtime-browser`, and `ui` declare no Node engine constraint, because they're isomorphic or browser-only. `core` is still tested on the same Node matrix. CI matrix: Node 22.18+, Node 24, and the newest release line. The Node 22 line is dropped when it reaches end of life, as a documented breaking change.
+- **Browser baseline:** browsers with module Workers and Unicode property escapes in regexes. In practice that is evergreen Chromium, Firefox, and Safari from mid-2023 on. The exact list will be published as a `browserslist` query.
+- **Trade-off:** there is no CJS build for very old toolchains. That's acceptable for a new developer tool.
+
+## TD-02 pnpm Workspaces
+
+- **Decision:** pnpm workspaces, with the exact version pinned through `packageManager` in the root `package.json`. Shared dependency versions go in pnpm **catalogs**, so every package uses the same `zod`, `minisearch`, and so on.
+- **Supply-chain settings** (`pnpm-workspace.yaml` / `.npmrc`):
+  - Dependency lifecycle scripts are blocked by default (pnpm 10 behaviour). Only packages that need a build step and have been reviewed go into `onlyBuiltDependencies`.
+  - Set `minimumReleaseAge` so freshly published (possibly compromised) versions aren't installed straight away.
+  - `strict-peer-dependencies`, plus a frozen lockfile in CI.
+- **Environment note:** this machine has Node 24 and Corepack 0.36 but no pnpm. Corepack is no longer bundled with Node starting at v25, so the contributor guide documents both `corepack enable` and a standalone pnpm install.
+- **Version pinned at M0: pnpm 11.29.0, not 12.x.** pnpm 12 ships as a native (Rust) executable. On the maintainer's Windows machine, Windows Application Control blocked the downloaded, not-yet-reputable binary. pnpm 11 is maintained, runs on Node.js, and is not subject to executable-blocking policies, so it is the more portable choice for contributors. Revisit when pnpm 12 binaries are reliably signed and trusted.
+- **As implemented at M0:** `minimumReleaseAge: 10080` (7 days) and `strictPeerDependencies: true` are set in `pnpm-workspace.yaml`. No dependency currently needs a lifecycle script, so no build-script allowlist exists yet. Catalogs will be introduced when a second package shares a dependency.
+- **File system requirement:** pnpm links workspace packages with symlinks, which exFAT and FAT32 drives can't create, even with `node-linker=hoisted`. Repositories must live on a file system with symlink support (documented in CONTRIBUTING.md).
+- **Alternatives:** npm workspaces (no catalogs, weaker isolation, slower) and Yarn (fine, but no advantage here).
+
+## TD-03 Library Build: `tsc -b`, No Bundler for Libraries
+
+- **Decision:** libraries are compiled with `tsc -b` using project references. That gives one tool, correct declarations, and a build order that falls out of the references. Libraries aren't bundled, so consumers' bundlers can tree-shake them.
+- **esbuild (dev-only)** has two jobs: (1) produce the **standalone Worker file** (`core` + MiniSearch in one ESM file) for setups without a bundler, and (2) measure **bundle-size budgets** in CI with its metafile.
+- **Examples** use Vite as a dev dependency. Vite never becomes a library dependency.
+- **Alternatives:** tsup or tsdown (convenient, but another layer over esbuild or rolldown and not needed for plain ESM), and Rollup (heavier configuration).
+
+## TD-04 MiniSearch as the Initial Engine, Behind an Abstraction
+
+**Context.** The engine has to run unchanged in browsers, Workers, and Node. It needs field weights, prefix and fuzzy matching, deterministic serialization, a small bundle, and no native code.
+
+| Candidate | Strengths | Weaknesses for this product |
+| --- | --- | --- |
+| **MiniSearch** | Zero dependencies, small. BM25+ scoring with tunable parameters. Per-field boosts. Prefix and fuzzy matching (with `maxFuzzy`). `autoSuggest`. Custom `tokenize`/`processTerm` hooks. `toJSON`/`loadJSON`. Returns matched terms per field (enough to build snippets and explanations). Actively maintained. | No positional index, so no phrase queries. No built-in snippets or highlights. Index has to be loaded whole into memory. |
+| FlexSearch | Very fast queries, contextual scoring | Scoring model is less standard and harder to explain. Export/import is multi-part and async. More configuration surface. |
+| Lunr | Mature query syntax, serializable | Effectively unmaintained. Immutable index. |
+| Orama | TypeScript, BM25, facets, typo tolerance | Larger runtime and feature surface (including vector and hybrid features we explicitly don't need). Persistence through a plugin. |
+| Pagefind | Excellent chunked static index for large sites | Indexes built HTML through a Rust binary. Isn't an embeddable library for custom sources. A different execution model from a shared JS core. Its chunking design does inform our partitioning roadmap. |
+
+- **Decision:** MiniSearch 7.x, wrapped in an internal `SearchEngine` interface (ARCHITECTURE §3.2). Snippets, highlighting, filters, facets, and ranking signals are implemented in `core` **outside** the engine, so a future engine swap only touches `engine/`.
+- **Determinism requirements:** documents are added in `id` order, and the MiniSearch version and serialization version are recorded in the manifest (a mismatch refuses to load). The MiniSearch dependency uses a `~` (patch-only) range, and any upgrade must pass the golden relevance and determinism tests.
+- **Trade-off:** no phrase search in v0.1 (quoted queries are treated as ordinary terms). **Decided (Q6):** no exact-phrase search in v0.1. Quote characters are separators, so quoted words are searched as ordinary terms, and this limitation is documented.
+- **Whole-index loading (explicit constraint):** MiniSearch can only be queried after its *entire* serialized index has been parsed and deserialized. It has no partial or streaming load. In v0.1 (one partition) the browser therefore always downloads, parses, and deserializes the whole inverted index before the first local query. Lazy loading applies only to the document store. That's why v0.1 sets hard size limits (SECURITY §3.4) and makes no claims about large-index browser capacity (ARCHITECTURE §6.5).
+- **Serialization is internal:** the MiniSearch JSON inside `*.index.*.json` is not a public or stable API. Only `core.buildIndex` writes it and `core.openIndex` reads it, through the opaque `SerializedPartition` type. No MiniSearch type appears in exported signatures.
+
+## TD-05 Zod 4 at the Boundaries, Not in the Browser
+
+- **Decision:** Zod 4 validates (a) configuration, (b) `SearchDocument`s in the indexing pipeline, (c) adapter options, and (d) server query strings, via `z.toJSONSchema()` for Fastify's native validator. The config JSON Schema is generated from the same source and published for editor autocompletion.
+- **Change from the proposal:** Zod is **not** used in `core` or `runtime-browser`. The browser only needs to validate the manifest, and a small hand-written structural validator does that without adding Zod to every user's search bundle.
+- **Trade-off:** there are two validation styles (Zod for build and server, a hand-written guard for the manifest). The manifest guard is covered by tests that run fixtures through both.
+
+## TD-06 unified Ecosystem for Markdown, MDX, and HTML
+
+- **Decision:** `unified`, `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-mdx`, `rehype-parse`, `hast-util-select` (content and exclude selectors), `mdast-util-to-string` / `hast-util-to-text` (or tree walkers written in-house where they're simpler), `github-slugger` (anchors compatible with `rehype-slug`), and `yaml` (frontmatter, with alias limits).
+- **Rationale:** one AST family (mdast/hast) for Markdown, MDX, raw HTML inside Markdown, and fetched HTML. It's the reference MDX parser and has a robust HTML5 parser.
+- **MDX is parsed, never compiled or evaluated.** We don't need `@mdx-js/mdx` or a JSX runtime, and nothing in content can execute code.
+- **Alternatives:** `marked` or `markdown-it` (fast, but no MDX and HTML would need a second parser), and `cheerio` (a second HTML stack; hast covers what we need).
+
+## TD-07 Deterministic Analyzer (Tokenization and Normalization)
+
+- **Decision:** `core` ships its own analyzer, which both index time and query time use through MiniSearch's `tokenize`/`processTerm` hooks.
+  1. Unicode NFKC.
+  2. **Tokenize** on the original case: runs of `[\p{L}\p{N}_]` with internal joiners `.` `-` `'` `:` (one joiner character between alphanumerics: `vite.config`, `e-mail`, `node:fs`; a double `::` separates, as in `std::vector`). A configurable **preserve list** of literal tokens (default `c++`, `c#`, `f#`, `.net`) is matched first. The list is declarative and serialized in the manifest (Q13: no custom analyzer functions).
+  3. **Code-aware sub-tokens at index time:** compounds also emit their parts. camelCase/PascalCase (`useEffect` → `use`, `effect`), acronym boundaries (`HTTPServer` → `http`, `server`), and joiners and underscores (`snake_case` → `snake`, `case`). Queries are *not* expanded, so `useEffect` matches the compound exactly, and `use effect` still finds it through the sub-tokens.
+  4. Lowercase with `toLowerCase()` (locale-independent).
+  5. Diacritic folding (NFD, strip `\p{Mn}` **following Latin, Greek, or Cyrillic letters**, NFC). On by default, configurable. *Refined at M1:* stripping every `\p{Mn}` would corrupt scripts where combining marks are part of the letter (Devanagari vowel signs and virama, for example), so folding is limited to those three scripts. Tokens also keep `\p{M}` characters for the same reason.
+  6. Length bounds: minimum 2 (except digits and preserved tokens), maximum 64 (longer tokens are dropped, which keeps hashes and base64 out of the index).
+- **No stemming and no stop words by default.** Prefix and fuzzy matching handle most morphology for English technical text. Stop-word removal hurts queries like `this` or `new` in code contexts. Both are candidates for later opt-in options.
+- **Why not `Intl.Segmenter`:** its output depends on the ICU version in each runtime, which could make index tokens (built in Node) differ from query tokens (in the browser), breaking invariant I4. A regex over Unicode properties is far more stable across engines.
+- **Versioning:** the analyzer has a `version` and a `fingerprint` (a hash of version and options) in the manifest. Runtimes refuse a mismatched analyzer.
+- **Known limitation:** CJK text without spaces becomes long single tokens. A deterministic CJK bigram mode is **Open question Q7**.
+
+**Developer-tokenization test matrix (M1, `core` unit tests).** Index-time terms include the compound and its parts. Query-time analysis emits only the primary tokens. Sigils (`@ $ # / : ( )`) are separators unless the token is in the preserve list. Digits stay attached to adjacent letters (`http2`, `utf8`, `es2022`).
+
+| Category | Input | Expected index-time terms |
+| --- | --- | --- |
+| camelCase | `useEffect` | `useeffect`, `use`, `effect` |
+| PascalCase + acronym | `XMLHttpRequest` | `xmlhttprequest`, `xml`, `http`, `request` |
+| Acronym boundary | `HTTPServer` | `httpserver`, `http`, `server` |
+| Acronym + digits | `getHTTP2Client` | `gethttp2client`, `get`, `http2`, `client` |
+| snake_case | `snake_case_name` | `snake_case_name`, `snake`, `case`, `name` |
+| SCREAMING_CASE | `MAX_RETRY_COUNT` | `max_retry_count`, `max`, `retry`, `count` |
+| kebab / package | `react-dom` | `react-dom`, `react`, `dom` |
+| Scoped package | `@tanstack/react-query` | `tanstack`, `react-query`, `react`, `query` |
+| Dotted package / member | `lodash.debounce`, `Array.prototype.map()` | `lodash.debounce`, `lodash`, `debounce`; `array.prototype.map`, `array`, `prototype`, `map` |
+| File path | `src/utils/parse-args.ts` | `src`, `utils`, `parse-args.ts`, `parse`, `args`, `ts` |
+| Node built-in (preserved) | `node:fs` | `node:fs`, `node`, `fs` |
+| Preserved short tokens | `C++`, `C#`, `.NET` | `c++`, `c#`, `.net` |
+| Scope operator | `std::vector` | `std`, `vector` |
+| CLI flags | `--save-dev` | `save-dev`, `save`, `dev` |
+| Sigils | `$ref`, `@media`, `#include` | `ref`, `media`, `include` |
+| Versions | `1.2.3` | `1.2.3`, `1`, `2`, `3` |
+| Diacritics | `Crème brûlée`, `naïve` | `creme`, `brulee`, `naive` |
+| Compatibility forms | `ＡＢＣ`, `ﬁle` | `abc`, `file` |
+| Special casing | `İstanbul` | `istanbul` |
+| No language-specific folding | `straße` | `straße` (not `strasse`; documented) |
+| Emoji and symbols | `🚀 launch` | `launch` |
+| Over-long token | 80-character hex string | (dropped) |
+| CJK (known limitation) | `東京タワー` | `東京タワー` (one token, Q7) |
+
+Query-side tests: `useEffect` matches the compound, `use effect` matches through sub-tokens, `react query` matches `@tanstack/react-query`, and `naive` matches `naïve`.
+
+## TD-08 Relevance Model and Defaults
+
+- **Engine scoring:** BM25+ as implemented by MiniSearch, with its default parameters. Overrides are allowed in config and recorded in the manifest.
+- **Field weights (default):** `title 4`, `headings 2.5`, `tags 2`, `description 1.5`, `authors 1`, `content 1`, `code 0.5`.
+- **Query behaviour (defaults, stored in the manifest):**
+  - `combineWith: 'AND'`. If that returns zero hits, retry once with `'OR'` and mark the response `relaxed: true`.
+  - Prefix matching on the **last** term only, and only when it has at least **3** characters (`query.prefixMinLength`, changed from 2 at the M1 review, TD-25). Shorter terms (one or two characters) still match whole tokens exactly.
+  - Fuzzy matching for terms of at least 4 characters: `fuzzy: 0.2` (relative), `maxFuzzy: 2`.
+- **Document signals (applied in `core`, after engine scoring, multiplicatively):**
+  - `typeBoost: Record<type, number>` (default empty).
+  - `exactTitleMatch` (default ×1.5 when the normalized query equals the normalized title).
+  - `recency` (default **off**): `1 + weight · 0.5^(ageDays / halfLifeDays)`. Age is measured from `stats.referenceDate` (the newest document date in the build), **never from the current time**, so ranking can't change between days without a rebuild.
+- **Rounding and ties:** scores are rounded to 6 decimal places, then sorted by score descending and `id` ascending (code-point order).
+- **Result-set evaluation:** totals, filters, and disjunctive facet counts are always computed over the complete match set in one pass, never over a page or a truncated candidate list. The cost is linear in the number of matches. This was chosen for correctness over approximation (ARCHITECTURE §7.2).
+- **Heading selection:** `bestHeading` is chosen after ranking by re-analyzing the stored, ordered heading list against the matched terms, because the concatenated `headings` field only provides scoring (ARCHITECTURE §7.3).
+- **Explainability:** `yoursearch query --explain` prints per-term, per-field matches, the engine score, each signal multiplier, the final rounded score, and the heading candidates.
+- **Query-time overrides** are limited to `limit`, `offset`, `filters`, `prefix`, `fuzzy`, and `facets`. Weights and signals can't be changed per request, which keeps static and server results identical (invariant I2).
+
+## TD-09 pdfjs-dist for Local PDFs
+
+- **Decision:** `pdfjs-dist` (the legacy build, for Node compatibility), used only for metadata, the outline, and `getTextContent()`. It is hardened as described in [SECURITY_AND_PERFORMANCE.md §2.1](./SECURITY_AND_PERFORMANCE.md#21-pdf-parsing): `isEvalSupported: false`, no font loading, no XFA, local CMaps only, a minimum version above known advisories, and isolation in `worker_threads` with a timeout and memory limits.
+- **Packaging:** a separate `@yoursearch/adapter-pdf` package, because the dependency is large and most users won't need it.
+- **Scheduling:** built in M6, after v0.1 (TD-23).
+- **Alternatives:** `pdf-parse` (wraps an old, unmaintained pdf.js build, so rejected), `unpdf` (a convenience wrapper around pdf.js; a reasonable alternative later, but a direct dependency gives tighter control over hardening options), and native tools like `pdftotext` (an external binary, poor Windows portability).
+
+## TD-10 URL Fetching with Node Built-ins
+
+- **Decision:** `node:http`/`node:https` with a custom `lookup` function, manual redirect handling, streaming byte caps, and decompression caps. There is no HTTP client dependency.
+- **Rationale:** SSRF protection needs control over **DNS resolution and the socket's connect address** (to pin the validated IP and block DNS rebinding) and over each redirect hop. Global `fetch` doesn't expose a connect-time lookup hook without the separate `undici` package. The built-ins do, with no dependency.
+- **Trade-off:** more code to write and test (redirects, decompression, timeouts) than with a client library. That code is security-critical, so owning it is reasonable, and it is covered by a local test server and an injected resolver.
+- **robots.txt (decided):** respected by default, with a per-source opt-out (SECURITY §2.2). The parser is written in-house against RFC 9309: user-agent group matching, `Allow`/`Disallow` with longest match winning, `*` and `$` wildcards, and the RFC's error handling. That's about a hundred lines of well-specified logic with exhaustive tests, so it doesn't justify a dependency.
+- **Scheduling:** built in M7, after v0.1.
+
+## TD-11 Fastify for the Optional Server
+
+- **Scheduling:** deferred to M8, after the static v0.1 release (TD-23). No server package, options, or placeholder APIs exist before then. The decision below stands for when the server is built.
+- **Decision:** Fastify 5, plus `@fastify/cors` (cross-origin hybrid deployments) and `@fastify/rate-limit` (abuse protection). Both are maintained by the Fastify team.
+- **Isolation:** `createSearchService` (framework-free) holds all the logic. Fastify lives only in the `@yoursearch/runtime-server/fastify` subpath, so the service can be mounted in Express, Next.js route handlers, or (later) a web-standard `fetch` handler for edge runtimes without Fastify.
+- **Honest assessment:** with three GET endpoints, `node:http` alone would work. Fastify is worth it for schema-based validation (shared with Zod through JSON Schema), structured logging, `inject()`-based testing, safe defaults (body and parameter limits, error handling), and maintained CORS and rate-limit plugins.
+- **Alternatives:** Hono (web-standard and edge-friendly; a strong candidate for the future `fetch` handler), and Express (slower, weaker validation story).
+
+## TD-12 React UI, Framework-free Controller, and Styling Without Tailwind
+
+- **Decision (React):** `@yoursearch/ui` has a **framework-free controller** (`/controller`) and thin **React bindings** (`/react`), with React `^18.3 || ^19` as a peer dependency. A second framework later only needs a binding to the controller.
+- **Decision (styling), which replaces Tailwind:** the library ships an optional `styles.css` written in plain CSS. Theming is done with CSS custom properties (`--ys-color-accent`, `--ys-radius`, …), all rules sit inside `@layer yoursearch` so consumer styles always win, and stable class hooks (`ys-result`, `ys-highlight`) are provided. Components also accept `className` and render props, so they can run fully headless.
+- **Why not Tailwind in the library:**
+
+| Concern | Tailwind in a distributed component library | Plain CSS with custom properties |
+| --- | --- | --- |
+| Consumer setup | Consumer needs Tailwind with a compatible major version scanning `node_modules`, or we ship precompiled utilities | One optional CSS import, or none |
+| Conflicts | Utility and preflight collisions with the consumer's own Tailwind version | Scoped in a layer, overridable |
+| Theming | Override by class editing | Override by variables |
+| Dependencies | Build-time dependency on Tailwind | None |
+
+- **Trade-off:** we lose Tailwind's authoring speed in the library. The default theme is small (one input, a list, highlights, a dialog), so that cost is low. Examples can still use Tailwind to show how a Tailwind site styles the headless components (**Open question Q9**).
+
+## TD-13 Testing: Vitest and Playwright
+
+- **Vitest** handles unit, integration, relevance golden tests, and micro-benchmarks (`vitest bench`).
+- **Playwright** handles real-browser runtime tests (Chromium, Firefox, WebKit), cross-runtime parity, UI end-to-end tests, and accessibility via `@axe-core/playwright` (dev-only).
+- **Deliberately not adopted at first:** jsdom and Testing Library. UI logic lives in the framework-free controller (unit tested), and rendered behaviour is tested in real browsers. Vitest browser mode can be added later if component-level tests become necessary.
+- **Server tests** use Fastify `inject()`, so no ports or flakiness.
+
+## TD-14 Index Artifacts as Content-Hashed JSON
+
+- **Decision:** JSON files named by content hash, with a versioned manifest (ARCHITECTURE §6).
+- **Rationale:** `JSON.parse` is native and fast everywhere. JSON compresses well with the gzip/brotli that static hosts already apply. It needs no decoder dependency, it's debuggable, and MiniSearch serializes to it natively.
+- **Alternatives:** MessagePack or CBOR (needs a decoder in the bundle; gains unproven), and a custom binary format (premature). These will be revisited **only** if benchmarks show parse time or transfer size dominating load time.
+
+## TD-15 Configuration Files
+
+- **Decision:** `yoursearch.config.json` (data only, validated against the published JSON Schema) and `yoursearch.config.{ts,mts,mjs,js}` loaded with native `import()`. TypeScript configs rely on Node's built-in type stripping, so there is no `jiti`/`tsx` dependency.
+- **Constraint:** TS configs must use erasable syntax only (no `enum`, `namespace`, or parameter properties). That is enough for `defineConfig({...})`. Users who need more can write `.mjs`.
+- **Security:** code configs are code and are trusted like any build script. JSON configs can't run code. See SECURITY §2.9.
+
+## TD-16 CLI Argument Parsing
+
+- **Decision:** `node:util` `parseArgs`, with help text and subcommand dispatch written in-house.
+- **Rationale:** six commands with simple flags don't justify `commander`/`yargs`/`cac`.
+
+## TD-17 File Discovery
+
+- **Decision:** `node:fs/promises` `glob`. Its stability status on the minimum Node version will be checked at scaffold time. If it's insufficient, use `tinyglobby` (small, few dependencies). Results are always sorted and root-confined by `SafeFileSystem`.
+
+## TD-18 Linting and Formatting (Decided)
+
+- **Recommendation:** ESLint (flat config) + `typescript-eslint` (type-aware rules, notably `no-floating-promises` for async-heavy code) + Prettier.
+- **Why ESLint matters here:** invariants are enforced with `no-restricted-imports` (no `node:*` or `react` in `core`; no `node:*` in `runtime-browser`), `no-restricted-globals` (no `window`/`document` in `core`), and `react/no-danger` (I6).
+- **Alternative:** Biome (one fast tool, fewer dependencies, but less coverage for type-aware rules and import restrictions). Not chosen (Q10 decided at M0/M1 approval).
+
+## TD-19 Versioning and Release (Open)
+
+- **Recommendation:** Changesets. Packages move in **lockstep** (fixed versioning) before 1.0, because `formatVersion` and the analyzer couple `core`, `runtime-*`, and `indexing` closely. Publish with npm provenance from CI only. Pre-1.0, minor versions may break the format, and every break is called out in the changelog.
+- **Open question Q11:** whether the `@yoursearch` npm scope and the `yoursearch` package name are available.
+
+## TD-20 Hashing
+
+- **Decision:** SHA-256 via `node:crypto` at build time and `crypto.subtle.digest` in browsers. In non-secure contexts (plain HTTP, not localhost) where `crypto.subtle` is missing, the browser skips verification and reports `integrity: 'unavailable'` in client state. No hashing dependency.
+
+---
+
+## TD-21 Reproducibility Contract and Build Identity (Changed)
+
+- **Context:** the first draft promised "same inputs → identical bytes" without naming the inputs, and derived `buildId` from a selected subset of inputs. That subset could miss settings that change output (chunk size, store options, adapter versions).
+- **Decision:** artifacts are byte-identical across Linux, macOS, and Windows given identical **source bytes, effective configuration, dependency lockfile, Node.js version, and YourSearch version** (ARCHITECTURE §6.3).
+  - `buildId` is the SHA-256 of the canonical manifest without its `buildId` field. The manifest includes every artifact's hash, adapter names and versions, engine, analyzer, and all output-affecting settings, so `buildId` changes exactly when published bytes change.
+  - `inputFingerprint` (build report only) hashes the inputs named in the contract. Same `inputFingerprint` implies same `buildId`, and CI asserts it.
+- **Trade-off:** two identifiers instead of one, and settings that don't change output don't change `buildId`. That is intended: runtimes care about output identity, and people debugging care about input attribution.
+- **Tests:** the cross-platform matrix in ARCHITECTURE §6.3 (file ordering, Unicode normalization, JSON serialization, path normalization, adapter output ordering, build identity) on Linux, macOS, and Windows.
+
+## TD-22 Atomic Publication Through a Manifest Commit Point (Changed)
+
+- **Context:** the first draft renamed a temporary directory onto `outDir`. That fails for a non-empty target on both POSIX (`ENOTEMPTY`) and Windows (`EPERM`/`EACCES`, also with open handles). A rename-aside sequence leaves a moment with no output at all.
+- **Decision:** never replace the directory. Write content-hashed artifacts (immutable names), then atomically replace the single file `manifest.json`, which is the commit point. Garbage-collect unreferenced YourSearch artifacts afterwards, keeping one previous generation. A lock file prevents concurrent builds. Windows rename failures from open handles get bounded retries (ARCHITECTURE §6.6).
+- **Trade-offs:** `outDir` briefly holds both generations (bounded by GC). `outDir` should be dedicated to YourSearch, because only files matching the artifact name pattern are ever cleaned up. Durability after power loss is best effort on Windows, which has no directory fsync. Atomic visibility is guaranteed on all platforms.
+- **Alternatives rejected:** directory swap through rename-aside (not atomic, breaks on open handles) and symlink swap (needs elevated privileges or Developer Mode on Windows, and many static-hosting deploy tools don't follow or preserve symlinks).
+- **Tests:** platform-specific scenarios in ARCHITECTURE §6.6.
+
+## TD-23 Static-First Release Scope (Changed)
+
+- **Decision:** the first usable release (v0.1) is the static product: Markdown, MDX, and JSON adapters, static artifacts, browser search in a Worker with main-thread fallback and clear loading, error, and retry states, the UI, and static deployment. PDF (M6), URL ingestion (M7), the server (M8), and hybrid execution (M9) come after v0.1 and don't block it.
+- **Rationale:** the static path is the core value, and it has to be validated (relevance, determinism, loading limits, accessibility) before execution modes are added that depend on it. Hybrid policies (fallbacks, circuit breakers, cooldowns, stale-build handling) are designed in M9 with real data from v0.1.
+- **Compatibility:** the seams stay (`ContentAdapter`, `SearchClient`, `buildId` in responses, the `partitions` array). No placeholder packages, options, or APIs are created for deferred features (ARCHITECTURE §2.3).
+
+## TD-24 M1 Implementation Decisions (Recorded at M1)
+
+These choices were made while implementing `@yoursearch/core`. Each refines or deviates from the approved design and is listed here for review.
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| 1 | `buildIndex` sorts input by `id` itself (the design said input arrives sorted) | Determinism no longer depends on the caller. Tested with shuffled input. |
+| 2 | Hashing, file naming, and `buildId` stay out of core. Core exports `assembleManifest` and `serializeManifest` instead. | Core has no crypto without Node or DOM APIs (invariant I1). The build pipeline (M2) hashes with `node:crypto`. |
+| 3 | The internal engine interface is a builder plus a searcher; suggestions are computed in core | Keeps the engine contract minimal: return the complete match set. |
+| 4 | `ContentAdapter`, `AdapterContext`, and `DocumentDraft` types move to M2 | They would be placeholder types with no consumer in M1 (no placeholder APIs rule). |
+| 5 | Suggestions are normalized completions of the last term among documents matching the earlier terms and the filters (*superseded after the M1 review by the completion dictionary, TD-25*) | Uses only the engine's complete-match query. MiniSearch's `autoSuggest` would return mixed compound and sub-term phrases. |
+| 6 | Out-of-range `limit` and `offset` raise `QUERY_INVALID` rather than clamping | Callers see their mistake. Matches SECURITY §3.4. |
+| 7 | `:` and `’` are tokenizer joiners (`node:fs`, `don’t`); `::` separates | Covers Node built-in specifiers without a special preserve rule. TD-07 updated. |
+| 8 | Missing recency dates are stored as `null`, not a `-1` sentinel | Dates before 1970 must not collide with "no date". |
+| 9 | ASCII fast paths in the analyzer, and sub-terms computed only when a matched term could be one of them (snippets) | Output-identical optimizations (all determinism snapshots unchanged) that made queries about 5x faster in the M1 benchmarks. |
+| 10 | `bestHeading` keeps the approved ranking (coverage, then exact, then position) | The golden suite found one case where an IDF-weighted tie-break or stemming would pick a better heading (NL03). It is recorded as a known limitation, not silently changed. |
+
+## TD-25 Type-ahead and Suggestion Performance (M1 Review)
+
+**Profile** (Node.js CPU profile, synthetic 10k-document corpus, type-ahead prefixes such as `ze`, `ti`, `nix`):
+
+| Area | Share of CPU time |
+| --- | --- |
+| MiniSearch prefix expansion and scoring (`termResults` 37%, `executeQuerySpec` 11%, posting lookups, result assembly) | ~70% |
+| Garbage collection | ~7% |
+| Core `suggest` candidate scan (matched terms of every hit) | ~4% |
+| Core search pipeline: filters, facets, ranking signals, top-k, hydration | ~2–3% |
+| Analyzer and snippets | ~1.5% |
+
+**Finding.** Short prefixes expand to hundreds of terms (about 700–750 for 2–3 characters in the synthetic vocabulary) that together match nearly every document. With the approved semantics (complete match set, exact totals and facets, ARCHITECTURE §7.2), the engine must score every posting of every expanded term. At 50k documents one such engine query takes 0.8–1.4 s on its own. Filters, facets, and the analyzer are not bottlenecks. Each keystroke also ran the same engine query twice, once for `search(q)` and once for `suggest(q)`.
+
+**Implemented (output-identical):** a single-entry engine result cache keyed by the exact engine query. A cache-equivalence test asserts identical responses. In interleaved runs at 10k: suggestion p95 120–180 ms → 19–37 ms, keystroke (search + suggest) p95 260–365 ms → 160–280 ms, search p50 unchanged within noise. A two-entry cache was rejected: retaining two complete match sets raised garbage-collection cost and slowed `search`.
+
+**Options measured but NOT implemented,** because each changes approved semantics:
+
+| Option | Measured effect (10k unless noted) | Semantic change |
+| --- | --- | --- |
+| `query.prefixMinLength` 2 → 3 | 2-character queries: p50 83 → 0.1 ms, p95 156 → 0.1 ms. 3-character prefixes are unaffected. | Two-character queries match whole terms only. Changes a ranking default. |
+| Completion dictionary for `suggest`: sorted terms with document frequency, ranked by frequency | Single-term suggestions: p95 under 0.5 ms (10k and 50k). Deriving it while opening costs 0.4 s at 10k and 4.6 s at 50k, so it would have to be written at build time, which adds about 1% to index size. | Suggestions ranked by corpus frequency instead of the aggregated score of matching documents. Multi-term or filtered suggestions would still use the engine. |
+| Cap prefix expansion at N completions | Expected to be weak. Under Zipf frequencies the few most frequent completions carry most postings, so a frequency-ranked cap keeps most of the cost. | Incomplete match sets for broad prefixes. |
+| Approximate totals and facets for very broad queries (top-k only) | Not prototyped. This is the only option that bounds broad-prefix cost by k rather than by corpus size. | Contradicts the exact totals and facets of ARCHITECTURE §7.2. |
+
+**Decision (approved after the M1 review):**
+
+- **Prefix expansion starts at 3 characters** (`query.prefixMinLength: 3`, default changed from 2). One- and two-character query terms still match whole tokens exactly, and fuzzy matching still starts at 4 characters. The value is recorded in the manifest, so an index built with another value keeps its behaviour. Tests: exact two-character terms, two-character partial prefixes (no expansion, even with `prefix: true`), three-character expansion, and an explicit `prefixMinLength: 2` index.
+- **Build-time completion dictionary** (`packages/core/src/completion.ts`), separate from the engine abstraction. It is built from the analyzer's index terms in document-id and canonical field order, and stored in the partition file (`data.completions`) with its own `version` (1). The partition format version is now **2**, so older readers reject it. For each term it records the document frequency and a **field-weighted document frequency** (the sum over documents of the weights of the fields containing the term, rounded to 6 decimal places). Terms are unique and sorted by code point, and the dictionary is validated when the index is opened.
+- **Suggestion behaviour:**
+  - *Candidates:* the dictionary's completions of the last term (from 3 characters; shorter terms offer only the exact term), the best 32 in the order given under *Ties* below. Candidate generation is a binary search plus the prefix range, with no corpus scan.
+  - *Single term, no filters:* candidates are ranked by field-weighted document frequency, with no engine query. **This changes final ordering** compared with M1, which aggregated the scores of matching documents. Golden suggestions SG12 (`str` → `streams`, previously `stream`) and SG13 (`con` → `config`, previously `configuration`) document the consequence.
+  - *Earlier terms or filters:* unchanged relevance semantics. The documents matching all earlier terms (exact), one candidate, and the filters are scored by the engine, and each candidate's score is the sum of the rounded scores of the matching documents that contain it. Only the dictionary candidates are queried, using an internal OR of exact terms, instead of every completion of the prefix. A side-by-side check on the golden corpus produced the same constrained suggestions as the M1 algorithm.
+  - *Ties (M1 closure):* suggestions are ordered by relevance score descending. That is the field-weighted document frequency for a single unfiltered term, and the summed document score otherwise. **Only between equal scores**, the completion needing fewer additional characters beyond the typed prefix comes first. All candidates share the typed prefix (and the earlier terms), so this means the shorter last term, counted in code points. Remaining ties keep the earlier deterministic order: document frequency descending, then term by code point, for single terms; text by code point when constrained. Completion length never reorders suggestions with different scores, and it does not replace relevance scoring. The dictionary data and format are unchanged, because the tie-breaker is applied at query time. `Suggestion.score` is comparable only within one response.
+  - *Consequence for single unfiltered terms:* between equal weights, length now comes before document frequency. For example, `zebu` (weight 4, 1 document) now precedes `zebra` (weight 4, 4 documents). Suggestions with different weights, including SG12 and SG13, are unchanged.
+- **Measured after implementation** (Node.js, synthetic corpus, warm p50/p95/p99 in ms; `benchmarks/results/2026-12-06-*`). Same-session A/B against `prefixMinLength: 2` at 10k: type-ahead search 13.0/189.8/222.2 → 9.0/134.3/168.1, keystroke (search + suggest) 13.1/198.9/242.2 → 9.4/135.8/172.7. Suggestions went from 8.9/276/595 (M1 review run, previous session) to 0.009/0.094/0.106. The remaining type-ahead tail comes from three-character prefixes, which still expand to hundreds of terms in this syllable-built vocabulary. Dictionary cost: 1k documents, 2.87 → 3.23 MiB uncompressed (+12.5%, +0.09 MiB gzip); 10k, 27.07 → 27.50 MiB (+1.6%, +0.12 MiB gzip). The earlier "about 1%" estimate holds only for larger corpora.
+- **M1 closure rerun** (`benchmarks/results/2026-12-06-e95fff6-dirty-win32-node24-1k-10k-m1-closure.json`, with the tie-breaker; warm p50/p95/p99 in ms). At 10k:
+  - suggestions: 0.013/0.163/0.257;
+  - type-ahead search: 11.8/157.4/228.4;
+  - keystroke: 12.3/155.4/319.0.
+
+  The search path is unchanged since the run above, so the higher type-ahead tail (157 ms against 134 ms) is run-to-run variance on this machine, not a regression. Report core tail latency as a range, not a single number.
+- **Not adopted:** approximate totals and facets (explicitly rejected; totals and facets stay exact), capped prefix expansion for search, and a multi-entry cache.
+- **SG03 (`react que` → `react query`), fixed in the M1 closure.** On the golden corpus only the react-query page matches `react` together with a completion of `que`. Every completion (`queries`, `query`, `queryclientprovider`, `queryfn`, `querykey`) therefore receives the same score, 665.513778. Code-point order used to put `queries` first. The approved tie-breaker puts `query` (2 additional characters) before `queries` (4). An earlier note attributed SG03 to `queries` scoring higher; measurement showed that the scores are equal. The tie-breaker's regression tests cover:
+  - the SG03 order and its equal scores on the golden corpus;
+  - the unchanged SG12 and SG13 top-5 orders;
+  - equal-length candidates in code-point order, in both the single-term and constrained paths;
+  - a longer completion with a higher score staying first;
+  - a completion dictionary identical across repeated builds and input orders.
+- **Performance scope (M1 closure).** No further changes to prefix matching, exact totals, facets, or search semantics to chase latency in M1.
+  - **50 ms is a performance goal, not a guaranteed core-search SLA.** The 10k keystroke p95 is 136–155 ms in Node.js across runs, driven by three-character prefixes.
+  - The synthetic **10k corpus is over both configured index budgets** (27.5 MiB raw against the 25 MiB `maxIndexRawBytes`; 7.52 MiB gzip against the 5 MiB `maxIndexTransferBytes`).
+  - **50k is an unsupported stress test**, not a capacity claim.
+  - **Browser-level performance is measured in M5** (reference desktop and mobile profiles, SECURITY_AND_PERFORMANCE §5).
+  - Considerations recorded for later milestones, not M1 work (IMPLEMENTATION_ROADMAP M3–M5):
+    - Worker request cancellation and latest-wins scheduling: M3, browser runtime.
+    - Input debouncing: M4, UI controller.
+    - Browser keystroke latency against the 50 ms and 100 ms targets: M5, release gate.
+
+## Dependency Admission Policy
+
+A new runtime dependency must:
+
+1. Solve something that would take substantial or risky code to write in-house.
+2. Have a permissive license (MIT, ISC, BSD, Apache-2.0).
+3. Be actively maintained and have a reasonable transitive footprint (checked with `pnpm why` and bundle-size checks for browser packages).
+4. Not require install scripts, unless reviewed and allowlisted.
+5. Be recorded in this document with its rationale.
+
+## Open Questions Referenced Above
+
+Still open: Q7 (CJK analysis), Q9 (Tailwind in examples), Q11 (npm naming). Resolved at M0/M1 approval: Q6 (no phrase search), Q10 (ESLint + typescript-eslint + Prettier), Q13 (declarative analyzer only), Q16 (macOS in CI). Resolved in revision 2: Q1 (one record per document, with heading retention), Q2 (`excerpt` default), Q3 (Node `>=22.18`), Q5 (robots.txt respected by default), Q12 (structured filters, no query language). The complete list is in [IMPLEMENTATION_ROADMAP.md §6](./IMPLEMENTATION_ROADMAP.md#6-open-technical-questions).
