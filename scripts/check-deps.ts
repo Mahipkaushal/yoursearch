@@ -9,6 +9,9 @@
  *    or relative files inside their own package; @yoursearch/* imports must use
  *    exported subpaths.
  * 6. core and runtime-browser import no Node built-ins.
+ *
+ * Rule 5 also covers examples/*: examples may use only the exported (public) API of
+ * workspace packages.
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -43,6 +46,12 @@ function workspacePackages(): WorkspacePackage[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(root, 'packages', entry.name));
   dirs.push(join(root, 'benchmarks'));
+  const examples = join(root, 'examples');
+  if (existsSync(examples)) {
+    for (const entry of readdirSync(examples, { withFileTypes: true })) {
+      if (entry.isDirectory()) dirs.push(join(examples, entry.name));
+    }
+  }
   return dirs
     .filter((dir) => existsSync(join(dir, 'package.json')))
     .map((dir) => ({ dir, manifest: readJson(join(dir, 'package.json')) }));
@@ -115,7 +124,10 @@ function exportedSubpaths(manifest: Manifest): Set<string> {
   return new Set(Object.keys(manifest.exports));
 }
 
-for (const { dir, manifest } of packages.filter((p) => p.dir.includes(`${sep}packages${sep}`))) {
+const checkedForImports = packages.filter(
+  (p) => p.dir.includes(`${sep}packages${sep}`) || p.dir.includes(`${sep}examples${sep}`),
+);
+for (const { dir, manifest } of checkedForImports) {
   const declared = new Set(Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }));
   for (const file of sourceFiles(join(dir, 'src'))) {
     const text = readFileSync(file, 'utf8');

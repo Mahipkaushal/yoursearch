@@ -68,6 +68,7 @@ yoursearch/
 │  ├─ ui/                 @yoursearch/ui              framework-free controller and React components
 │  └─ cli/                yoursearch                  CLI binary: init, build, validate, query, inspect
 ├─ examples/
+│  ├─ m1-playground/      terminal prompt for manually testing core (M1, dev aid, public API only)
 │  ├─ basic/              vanilla HTML/TS, no framework (proves I1 and I5)
 │  ├─ documentation/      React docs site indexing this repo's docs/ (dogfooding)
 │  └─ developer-portfolio/ mixed sources: md, json, pdf, urls (post-v0.1)

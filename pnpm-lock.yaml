@@ -42,6 +42,12 @@ importers:
         specifier: workspace:*
         version: link:../packages/core
 
+  examples/m1-playground:
+    dependencies:
+      '@yoursearch/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+
   packages/core:
     dependencies:
       minisearch:

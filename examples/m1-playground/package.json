@@ -1,0 +1,16 @@
+{
+  "name": "@yoursearch/example-m1-playground",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Interactive terminal playground for manually testing @yoursearch/core (M1). Not a product package.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "demo": "node src/main.ts --demo",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@yoursearch/core": "workspace:*"
+  }
+}

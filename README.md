@@ -19,6 +19,7 @@ A self-hosted, static-first search engine for developer content: documentation s
 
 ```text
 packages/core/       @yoursearch/core: analyzer, index build/open, query pipeline (M1)
+examples/            m1-playground: an interactive terminal prompt for trying the core
 fixtures/            shared test corpora (golden relevance corpus, facet oracle corpus)
 benchmarks/          core algorithm benchmarks and their results
 scripts/             dependency-boundary and determinism checks
@@ -33,6 +34,7 @@ Requirements: Node.js 22.18 or later, and pnpm (the version is pinned in `packag
 pnpm install
 pnpm run verify      # format check, lint, typecheck, dependency boundaries, tests
 pnpm bench:core      # core algorithm benchmarks (1k, 10k, 50k documents)
+pnpm playground      # interactive search prompt over a sample corpus (examples/m1-playground)
 ```
 
 ## License
