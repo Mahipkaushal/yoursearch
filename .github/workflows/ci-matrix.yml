@@ -1,0 +1,115 @@
+name: CI matrix
+
+# The validation matrix, called by ci.yml (the only caller). Check names on a commit are
+# "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+#
+# Two tiers (TECHNICAL_DECISIONS TD-27):
+# - partial (default; ordinary pushes and pull requests): Linux and Windows x Node 22, 24.
+#   No macOS job is created, so no macOS check exists, and the cross-platform
+#   determinism comparison is reported as skipped, never as passed.
+# - full (manual run of the CI workflow, required before milestone acceptance and release
+#   candidates): Linux, macOS, and Windows x Node 22, 24, then the determinism comparison
+#   over all six reports.
+on:
+  workflow_call:
+    inputs:
+      full:
+        description: Run macOS too, then compare all six determinism reports.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
+
+      # Type-aware lint and typecheck resolve @yoursearch/core types from its build output.
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Dependency boundaries
+        run: pnpm check-deps
+
+      - name: Test
+        run: pnpm test
+
+      - name: Determinism report
+        run: node scripts/determinism-report.ts determinism-${{ matrix.os }}-node${{ matrix.node }}.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-${{ matrix.os }}-node${{ matrix.node }}
+          path: determinism-${{ matrix.os }}-node${{ matrix.node }}.json
+
+  # Runs only in a full run, and only after every test job succeeded. In a partial run it is
+  # reported as skipped: Linux and Windows alone are not cross-platform validation.
+  determinism:
+    name: cross-platform determinism
+    needs: test
+    if: inputs.full
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: determinism-*
+          merge-multiple: true
+          path: reports
+
+      # The comparison only proves something if every platform/Node report is present.
+      - name: Require all six reports
+        shell: bash
+        run: |
+          missing=0
+          for os in ubuntu-latest macos-latest windows-latest; do
+            for node in 22 24; do
+              file="reports/determinism-$os-node$node.json"
+              if [ ! -f "$file" ]; then
+                echo "::error::Missing determinism report $file"
+                missing=1
+              fi
+            done
+          done
+          exit "$missing"
+
+      - name: Compare artifacts across operating systems and Node versions
+        shell: bash
+        run: node scripts/compare-determinism.ts reports/*.json

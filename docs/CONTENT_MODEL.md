@@ -174,6 +174,8 @@ IDs must be **stable across builds** so that analytics, bookmarks, and golden te
 3. IDs are NFC-normalized, may contain any printable characters except control characters, and are compared by exact code points.
 4. **Duplicate IDs fail the build** by default (`dedupe.ids: 'error'`). `'first'` keeps the first one in source order and warns.
 
+*Clarified at M2 (TD-26):* rules 1 and 2 disagree about JSON. As implemented, a JSON field mapped to `id` is prefixed like a natural key (`map.id: 'slug'` gives `projects:my-slug`), which avoids collisions between sources. Unmapped JSON records get `<sourceId>:<file key>#<JSON pointer>`. Markdown and MDX frontmatter `id` is used as-is.
+
 ### 4.2 URLs
 
 - Allowed: root-relative paths (`/docs/intro`), and absolute `https:` URLs (`http:` only when `allowHttp: true`). Rejected: `javascript:`, `data:`, `vbscript:`, `file:`, protocol-relative `//host`, and any URL containing userinfo.
@@ -214,7 +216,7 @@ Further rules, needed for `bestHeading` (ARCHITECTURE §7.3):
 
 - **Unique per document.** Repeated heading text gets distinct anchors in the slugger's usual way (`usage`, `usage-1`, `usage-2`), which matches what `rehype-slug` renders. Duplicate *explicit* anchors keep the first one and drop the anchor from later duplicates, with a warning.
 - **Position is identity.** The ordered heading list is the record of headings. Its limits (count and length) are applied once, before the list is used both to build the searchable `headings` field and to fill `StoredDocument.headings`, so the two always agree.
-- When the first depth-1 heading becomes the `title`, it is removed from the list before limits and anchors are applied.
+- When the first depth-1 heading becomes the `title`, it is removed from the list before limits are applied. *Changed at M2 (TD-26):* anchors are generated **before** it is removed, in document order, because `rehype-slug` slugs the title heading on the rendered page too. Generating them afterwards would give a later `## Usage` the anchor `usage` where the page renders `usage-1`.
 
 ### 4.7 Metadata
 
@@ -233,6 +235,8 @@ Metadata values must be JSON primitives or arrays of primitives, so nested objec
 | `contentHash` | `warn` | The same content under different IDs and URLs is often intentional (versioned docs), so it is reported but kept. |
 
 "First" means first in **source order as listed in the config**, then by ID. That is deterministic and lets users rank one source above another.
+
+*Clarified at M2 (TD-26):* duplicate content is compared on `title`, `description`, `content`, and `code`. `contentHash` (§4.10) includes `url`, so it could never match the same content under different URLs.
 
 ### 4.10 `contentHash`
 
@@ -356,7 +360,7 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 | `title` | frontmatter `title` → first depth-1 heading → file name |
 | `description` | frontmatter `description` / `summary` / `excerpt` → first paragraph (truncated to 300 chars) |
 | `content` | text of paragraphs, lists, tables, blockquotes, and headings |
-| `code` | code blocks and inline code (`code: 'field'`, the default), folded into `content` (`'content'`), or dropped (`'drop'`) |
+| `code` | fenced code blocks (`code: 'field'`, the default), folded into `content` (`'content'`), or dropped (`'drop'`). *Changed at M2 (TD-26):* inline code stays in the prose `content`, so sentences in snippets stay whole. |
 | `headings` | all headings with slug anchors. The first depth-1 heading is excluded when it became the title. |
 | `tags` | frontmatter `tags` / `keywords` (string or array) |
 | `authors` | frontmatter `author` / `authors` |
@@ -366,7 +370,7 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 | `metadata` | remaining frontmatter keys that pass section 4.7 rules |
 | `url` | frontmatter `permalink` / `slug` → `UrlMapping` |
 
-- **Raw HTML in Markdown:** parsed with `rehype-parse` (fragment mode) and reduced to text. `script`, `style`, `template`, `iframe`, and `noscript` content is dropped.
+- **Raw HTML in Markdown:** parsed with `rehype-parse` (fragment mode) and reduced to text. `script`, `style`, `template`, `iframe`, and `noscript` content is dropped. The same elements are also dropped when they are written as JSX in MDX, or inline inside a paragraph (where the parser splits `<script>`, its text, and `</script>` into separate nodes). Other inline tags (`<span>x</span>`) keep their text, as plain text.
 - **Field aliases** are configurable (`frontmatter: { title: 'heading', tags: 'categories' }`).
 
 ### 6.2 MDX (`mdx`)

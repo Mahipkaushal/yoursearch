@@ -8,3 +8,7 @@ packages:
 minimumReleaseAge: 10080
 # Fail on unmet or incompatible peer dependencies.
 strictPeerDependencies: true
+
+# Shared dependency versions (TD-02). Exact pins, at least 7 days old when chosen.
+catalog:
+  zod: 4.6.7

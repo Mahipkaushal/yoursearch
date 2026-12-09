@@ -1,0 +1,44 @@
+{
+  "$schema": "../../packages/config/schema/yoursearch.config.schema.json",
+  "outDir": "public/search",
+  "site": { "baseUrl": "https://example.dev" },
+  "sources": [
+    {
+      "id": "docs",
+      "adapter": "mdx",
+      "type": "doc",
+      "options": {
+        "include": ["content/docs/**/*.mdx"],
+        "url": { "base": "/docs" },
+        "jsx": { "excludeComponents": ["Playground"], "indexAttributes": { "Callout": ["title"] } }
+      }
+    },
+    {
+      "id": "blog",
+      "adapter": "markdown",
+      "type": "post",
+      "options": { "include": ["content/blog/**/*.md"], "url": { "pattern": "/blog/{slug}" } }
+    },
+    {
+      "id": "projects",
+      "adapter": "json",
+      "type": "project",
+      "options": {
+        "include": ["data/projects.json"],
+        "records": "projects",
+        "map": {
+          "id": "slug",
+          "title": "name",
+          "description": "summary",
+          "content": ["summary", "body"],
+          "url": "/projects/{slug}",
+          "tags": "stack",
+          "publishedAt": "startedAt",
+          "metadata": { "category": "category" }
+        }
+      }
+    }
+  ],
+  "filters": ["type", "tags", "source", "metadata.category"],
+  "store": { "metadata": ["category"] }
+}

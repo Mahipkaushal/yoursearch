@@ -1,0 +1,13 @@
+{
+  "outDir": "public/search",
+  "onInvalid": "skip",
+  "sources": [
+    { "id": "md", "adapter": "markdown", "options": { "include": ["content/**/*.md"] } },
+    { "id": "mdx", "adapter": "mdx", "options": { "include": ["content/**/*.mdx"] } },
+    {
+      "id": "json",
+      "adapter": "json",
+      "options": { "include": ["data/*.json"], "map": { "title": "title", "content": "body", "url": "/records/{title}" } }
+    }
+  ]
+}

@@ -9,6 +9,10 @@
  *    or relative files inside their own package; @yoursearch/* imports must use
  *    exported subpaths.
  * 6. core and runtime-browser import no Node built-ins.
+ * 7. Workspace packages depend only on the workspace packages ARCHITECTURE section 3.1
+ *    allows (the target graph; the CLI may also use core directly for its types).
+ * 8. Build-time packages (config, indexing, adapters, cli) declare engines.node ">=22.18"
+ *    (TECHNICAL_DECISIONS TD-01).
  *
  * Rule 5 also covers examples/*: examples may use only the exported (public) API of
  * workspace packages.
@@ -20,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 interface Manifest {
   name: string;
+  engines?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
@@ -83,6 +88,38 @@ for (const { manifest } of packages) {
   }
   if (manifest.name === '@yoursearch/indexing' && '@yoursearch/adapters' in runtime) {
     report('@yoursearch/indexing must not depend on @yoursearch/adapters (adapters are injected)');
+  }
+}
+
+// Rules 7-8: the workspace dependency graph and Node engine constraints.
+const ALLOWED_WORKSPACE_DEPS: Record<string, readonly string[]> = {
+  '@yoursearch/core': [],
+  '@yoursearch/config': ['@yoursearch/core'],
+  '@yoursearch/adapters': ['@yoursearch/core'],
+  '@yoursearch/indexing': ['@yoursearch/core', '@yoursearch/config'],
+  yoursearch: [
+    '@yoursearch/core',
+    '@yoursearch/config',
+    '@yoursearch/indexing',
+    '@yoursearch/adapters',
+  ],
+};
+const BUILD_TIME = new Set([
+  '@yoursearch/config',
+  '@yoursearch/indexing',
+  '@yoursearch/adapters',
+  'yoursearch',
+]);
+for (const { manifest } of packages) {
+  const allowed = ALLOWED_WORKSPACE_DEPS[manifest.name];
+  if (allowed !== undefined) {
+    const runtime = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
+    for (const dep of runtime.filter((d) => byName.has(d) && !allowed.includes(d))) {
+      report(`${manifest.name} must not depend on ${dep} (ARCHITECTURE section 3.1)`);
+    }
+  }
+  if (BUILD_TIME.has(manifest.name) && manifest.engines?.node !== '>=22.18') {
+    report(`${manifest.name} must declare engines.node ">=22.18" (TD-01)`);
   }
 }
 

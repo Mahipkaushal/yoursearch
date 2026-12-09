@@ -1,0 +1,431 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "JSON Schema reference for editors; ignored.",
+      "type": "string"
+    },
+    "outDir": {
+      "description": "Output directory for the published artifacts, relative to the project root. Default 'public/yoursearch'.",
+      "type": "string",
+      "minLength": 1
+    },
+    "site": {
+      "type": "object",
+      "properties": {
+        "baseUrl": {
+          "description": "Canonical site origin, used to compare document URLs.",
+          "type": "string"
+        },
+        "allowHttp": {
+          "description": "Allow absolute http: document URLs. Off by default; reported as a warning.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+            "description": "Stable source id, used in document ids and as the `source` filter value."
+          },
+          "adapter": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "description": "Adapter name: `markdown`, `mdx`, `json`, or a custom adapter registered in a code config."
+          },
+          "type": {
+            "description": "Default document type for this source, e.g. 'doc' or 'post'. Defaults to 'page'.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "onInvalid": {
+            "description": "Overrides the top-level onInvalid policy for this source.",
+            "type": "string",
+            "enum": ["error", "skip"]
+          },
+          "options": {
+            "description": "Adapter options, validated by the adapter's own parser."
+          }
+        },
+        "required": ["id", "adapter"],
+        "additionalProperties": false,
+        "description": "One configured content source."
+      },
+      "description": "Content sources, in priority order."
+    },
+    "includeDrafts": {
+      "description": "Index documents marked `draft: true`. Default false.",
+      "type": "boolean"
+    },
+    "onInvalid": {
+      "description": "What an invalid document does: 'error' fails the build (default), 'skip' excludes it.",
+      "type": "string",
+      "enum": ["error", "skip"]
+    },
+    "dedupe": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "string",
+          "enum": ["error", "first"]
+        },
+        "urls": {
+          "type": "string",
+          "enum": ["first", "error"]
+        },
+        "content": {
+          "type": "string",
+          "enum": ["warn", "off"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "markdownFileBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "jsonFileBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "frontmatterBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "yamlAliasCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "astDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "jsonRecordsPerFile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "documentsPerSource": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "documentsTotal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "contentChars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "codeChars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "maxIndexRawBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "warnIndexRawBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "maxIndexTransferBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "warnIndexTransferBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "fields": {
+      "description": "Searchable field weights. Omitted fields are not searchable when this is set.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "number"
+        },
+        "headings": {
+          "type": "number"
+        },
+        "tags": {
+          "type": "number"
+        },
+        "description": {
+          "type": "number"
+        },
+        "authors": {
+          "type": "number"
+        },
+        "content": {
+          "type": "number"
+        },
+        "code": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ranking": {
+      "type": "object",
+      "properties": {
+        "bm25": {
+          "type": "object",
+          "properties": {
+            "k": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            },
+            "d": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "typeBoost": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "exactTitleBoost": {
+          "type": "number"
+        },
+        "recency": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "enum": ["publishedAt", "modifiedAt"]
+                },
+                "halfLifeDays": {
+                  "type": "number"
+                },
+                "weight": {
+                  "type": "number"
+                }
+              },
+              "required": ["field", "halfLifeDays", "weight"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "query": {
+      "type": "object",
+      "properties": {
+        "combineWith": {
+          "type": "string",
+          "enum": ["AND", "OR"]
+        },
+        "relaxToOr": {
+          "type": "boolean"
+        },
+        "prefix": {
+          "type": "boolean"
+        },
+        "prefixMinLength": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "fuzzy": {
+          "type": "boolean"
+        },
+        "fuzziness": {
+          "type": "number"
+        },
+        "fuzzyMinLength": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxFuzzy": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "weights": {
+          "type": "object",
+          "properties": {
+            "fuzzy": {
+              "type": "number"
+            },
+            "prefix": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "maxQueryChars": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxQueryTerms": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "defaultLimit": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxLimit": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxOffset": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxFacetValues": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxFilterValues": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "defaultSuggestLimit": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxSuggestLimit": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "analyzer": {
+      "type": "object",
+      "properties": {
+        "foldDiacritics": {
+          "type": "boolean"
+        },
+        "minTokenLength": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxTokenLength": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "preserve": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "splitCompounds": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "filters": {
+      "description": "Filterable fields: 'type', 'tags', 'source', 'language', 'authors', 'metadata.<key>'.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "store": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "description": "Published content: 'excerpt' (default), 'full', or 'none'. All of it is public.",
+          "type": "string",
+          "enum": ["excerpt", "full", "none"]
+        },
+        "excerptChars": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "metadata": {
+          "description": "Metadata keys published in the document store.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "docStore": {
+      "type": "object",
+      "properties": {
+        "chunkTargetBytes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "maxChunkBytes": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["sources"],
+  "additionalProperties": false,
+  "description": "YourSearch configuration (yoursearch.config.json)."
+}

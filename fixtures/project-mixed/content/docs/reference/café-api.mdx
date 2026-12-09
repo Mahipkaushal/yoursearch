@@ -1,0 +1,10 @@
+---
+title: Café API reference
+---
+
+The `brewCoffee()` function returns a promise. Its options are `strength` and
+`milk`. Crème brûlée is not on the menu; naïve callers should check `isOpen` first.
+
+## brewCoffee(options)
+
+Brews one cup. Throws `MachineBusyError` when another cup is in progress.

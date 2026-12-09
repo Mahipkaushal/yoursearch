@@ -29,7 +29,7 @@ Exact dependency versions are pinned when the repository is scaffolded (M0). The
 | Unit/integration tests | Vitest | Vitest (also used for micro-benchmarks via `vitest bench`) | Adopted (TD-13) |
 | Browser tests | Playwright | Playwright (Chromium, Firefox, WebKit) + `@axe-core/playwright` | Adopted (TD-13) |
 | Index format | — | JSON, content-hashed files, versioned manifest | Added (TD-14) |
-| Config loading | — | JSON, plus TS/JS configs through Node's native type stripping. No loader dependency. | Added (TD-15) |
+| Config loading | — | JSON by default (data only). TS/JS configs only with the explicit `--allow-code-config` opt-in, through Node's native type stripping. No loader dependency. | **Changed** at M2 (TD-15) |
 | CLI | — | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
 | File discovery | — | `node:fs` `glob`, with `tinyglobby` as fallback | Added (TD-17) |
 | Lint/format | — | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
@@ -101,6 +101,7 @@ Runtime dependency count per published package (target): `core` 1, `runtime-brow
 - **Decision:** `unified`, `remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-mdx`, `rehype-parse`, `hast-util-select` (content and exclude selectors), `mdast-util-to-string` / `hast-util-to-text` (or tree walkers written in-house where they're simpler), `github-slugger` (anchors compatible with `rehype-slug`), and `yaml` (frontmatter, with alias limits).
 - **Rationale:** one AST family (mdast/hast) for Markdown, MDX, raw HTML inside Markdown, and fetched HTML. It's the reference MDX parser and has a robust HTML5 parser.
 - **MDX is parsed, never compiled or evaluated.** We don't need `@mdx-js/mdx` or a JSX runtime, and nothing in content can execute code.
+- **As implemented (M2):** `@yoursearch/adapters` depends on `unified` 11.0.5, `remark-parse` 11.0.0, `remark-gfm` 4.0.1, `remark-frontmatter` 5.0.0, `remark-mdx` 3.1.1, `rehype-parse` 9.0.1, `github-slugger` 2.0.0, `yaml` 2.9.1, and `zod` (catalog, 4.6.7, shared with `config` and `indexing`). These are exact pins, each at least 7 days old when chosen. None needs an install script. `hast-util-select` waits for the URL adapter (M7). The mdast and hast walkers are written in-house (iterative and depth-bounded), so no `mdast-util-to-string` or `hast-util-to-text`.
 - **Alternatives:** `marked` or `markdown-it` (fast, but no MDX and HTML would need a second parser), and `cheerio` (a second HTML stack; hast covers what we need).
 
 ## TD-07 Deterministic Analyzer (Tokenization and Normalization)
@@ -216,11 +217,18 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 - **Rationale:** `JSON.parse` is native and fast everywhere. JSON compresses well with the gzip/brotli that static hosts already apply. It needs no decoder dependency, it's debuggable, and MiniSearch serializes to it natively.
 - **Alternatives:** MessagePack or CBOR (needs a decoder in the bundle; gains unproven), and a custom binary format (premature). These will be revisited **only** if benchmarks show parse time or transfer size dominating load time.
 
-## TD-15 Configuration Files
+## TD-15 Configuration Files (Changed at M2)
 
-- **Decision:** `yoursearch.config.json` (data only, validated against the published JSON Schema) and `yoursearch.config.{ts,mts,mjs,js}` loaded with native `import()`. TypeScript configs rely on Node's built-in type stripping, so there is no `jiti`/`tsx` dependency.
-- **Constraint:** TS configs must use erasable syntax only (no `enum`, `namespace`, or parameter properties). That is enough for `defineConfig({...})`. Users who need more can write `.mjs`.
-- **Security:** code configs are code and are trusted like any build script. JSON configs can't run code. See SECURITY §2.9.
+- **Decision:** `yoursearch.config.json` is the default and is **data only**: it is parsed, validated against the schema (unknown keys are errors), and never executed. `yoursearch.config.{ts,mts,mjs,js}` is supported **only as an explicit opt-in**: the CLI loads it only with `--allow-code-config` (programmatically, `loadConfig({ allowCodeConfig: true })`). A code config is never executed merely because it exists in the project root. TypeScript configs rely on Node's built-in type stripping, so there is no `jiti`/`tsx` dependency.
+- **Loading rules (as implemented):**
+  - Without `--config`, the project directory must contain exactly one configuration file. Several files (for example JSON and TS side by side) are an error, `CONFIG_AMBIGUOUS`; the user picks one with `--config`.
+  - A code config found without the opt-in fails with `CONFIG_CODE_NOT_ALLOWED`, which names the flag and the JSON alternative. It is not executed.
+  - An invalid or unreadable JSON config is an error. There is **no fallback** from a broken JSON config to a code config.
+  - With the opt-in, the CLI prints a warning *before* executing the file: it runs with the full permissions of the CLI process and is **not sandboxed**. Importing a JavaScript module does not make it safe, and YourSearch makes no sandboxing claim.
+  - Custom adapters can be registered in two ways: programmatically, by passing them to `build({ adapters })` (no config execution involved), or through the CLI with a code config (`adapters: [...]`) and `--allow-code-config`. A JSON config that contains `adapters` is rejected.
+- **Constraint:** TS configs must use erasable syntax only (no `enum`, `namespace`, or parameter properties). Users who need more can write `.mjs`.
+- **Security:** code configs are code. Loading one is equivalent to running a build script, so it must only be done for trusted files. JSON configs can't run code. See SECURITY §2.9.
+- **Change from revision 2:** TS/JS configs were loaded automatically when present. Since M2 they need the explicit opt-in (maintainer decision, 2026-12-08), so a pull request that adds a `.ts` config cannot get code executed by a build that did not ask for it.
 
 ## TD-16 CLI Argument Parsing
 
@@ -230,6 +238,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 ## TD-17 File Discovery
 
 - **Decision:** `node:fs/promises` `glob`. Its stability status on the minimum Node version will be checked at scaffold time. If it's insufficient, use `tinyglobby` (small, few dependencies). Results are always sorted and root-confined by `SafeFileSystem`.
+- **As implemented (M2):** neither. `SafeFileSystem` uses an in-house matcher and walker, so that symbolic-link confinement, exclusions, NFC names, and collision detection are enforced in one place (TD-26 item 6).
 
 ## TD-18 Linting and Formatting (Decided)
 
@@ -346,6 +355,43 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
     - Worker request cancellation and latest-wins scheduling: M3, browser runtime.
     - Input debouncing: M4, UI controller.
     - Browser keystroke latency against the 50 ms and 100 ms targets: M5, release gate.
+
+## TD-26 M2 Implementation Decisions (Recorded at M2)
+
+Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design and is listed here for review. Items 1–3 were decided by the maintainer before implementation (2026-12-08).
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| 1 | Code configs need the explicit `--allow-code-config` opt-in (TD-15 changed) | A config file must never execute merely because it exists. JSON stays the default, data-only format. |
+| 2 | `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability`, and `SkipReason` are **type-only** exports of `@yoursearch/core` | An intentional M2 addition to the public API. Both `adapters` and `indexing` need them, and core is their only shared dependency (ARCHITECTURE §3.1). No runtime export, algorithm, or manifest change: a test asserts core's runtime exports are unchanged, and a third-party adapter is compiled against the types. |
+| 3 | `FileRef.gzipBytes` is **deferred to M3** | No manifest format change in M2. The gzip budget is enforced at build time and reported in the publication report. |
+| 4 | The adapter contract is minimal for v0.1: the only capability is `'filesystem'`, and `AdapterContext` has no `fetcher` or `cache` | No placeholder APIs (ARCHITECTURE §2.3). The URL adapter adds them in M7. |
+| 5 | `DiagnosticLogger` has two additions to the sketched info/warn/error: `invalid()` (a malformed document, handled by `onInvalid`) and `skip()` (a file excluded by a safety limit, with a reason code) | Adapters must report `INVALID`, `NOT_TEXT`, and `FILE_TOO_LARGE` exclusions so that the publication report can list them. |
+| 6 | File discovery uses an in-house glob matcher and directory walker instead of `node:fs` `glob` (TD-17) | Confinement stays under our control: symbolic links are followed only inside the root, with cycle detection; dotfiles, `node_modules`, `outDir`, and `.yoursearch` are excluded; names are NFC; case and normalization collisions are errors; order is by code point. Supported syntax: `*`, `?`, `**`, `{a,b}`, `[...]`. No dependency. |
+| 7 | Heading anchors are slugged in document order **including** the depth-1 heading that becomes the title, which is then removed (CONTENT_MODEL §4.6 said to remove it first) | `rehype-slug` slugs every heading on the rendered page. Removing the title first would give a later `## Usage` the anchor `usage` where the site renders `usage-1`. |
+| 8 | Inline code stays in the prose `content`. The `code` option (`field`/`content`/`drop`) applies to fenced code blocks (CONTENT_MODEL §6.1 also moved inline code to `code`) | Removing inline code leaves broken sentences in snippets ("call  to clean up"). Identifiers in prose are still found through the code-aware analyzer. |
+| 9 | Mapped JSON ids are prefixed with the source id: `map.id: 'slug'` gives `projects:my-slug`; unmapped records get `<sourceId>:<file key>#<pointer>` | CONTENT_MODEL §4.1 is contradictory (rule 1 vs rule 2). Prefixing prevents collisions between sources. Markdown frontmatter `id` is still used as-is (rule 1). |
+| 10 | Duplicate content (CONTENT_MODEL §4.9) is compared on `title`, `description`, `content`, and `code`, not on `contentHash` | `contentHash` includes `url` (§4.10), so it could never match "the same content under different URLs". `contentHash` is unchanged and still recorded. |
+| 11 | Default source `root` is the common static prefix of the `include` patterns | `content/blog/**/*.md` gives the natural key `post`, not `content/blog/post`. An explicit `root` overrides it. |
+| 12 | Hard ceilings (SECURITY §3.1 †): Markdown/MDX files 16 MiB, JSON files 160 MiB. Fixed per-field limits follow CONTENT_MODEL §2.1; `contentChars` and `codeChars` are configurable | The design marks these limits † without values. Eight times the defaults leaves room for legitimate large files and still bounds memory. |
+| 13 | `id`, `url`, and `type` over their limits make the document invalid (`LIMIT_EXCEEDED`) instead of being truncated | Truncating them would change identity or produce broken links. |
+| 14 | Dates without an offset (`2026-03-14 10:00`) are read as UTC | Reading them as local time would make output depend on the build machine's time zone (ARCHITECTURE §6.3). |
+| 15 | `script`, `style`, `template`, `iframe`, and `noscript` are dropped in every form: raw HTML blocks, inline tags inside a paragraph, and JSX elements in MDX | Inline tags and JSX elements reach the walker as separate nodes or as components, so their text would otherwise be indexed (as plain text; nothing executes). |
+| 16 | An unreadable previous `manifest.json` (Windows, held open without sharing) does not stop the build: the commit is retried as designed, and that build's GC keeps every existing artifact | Otherwise reading the old manifest failed before the commit retry could run. |
+| 17 | The self-check runs on the **staged** generation, before anything in `outDir` changes | A broken build is never published, rather than detected after publishing. |
+| 18 | `inspect` does not report the distinct-term count | Core exposes no term count publicly, and adding one would change the core API. Sizes, documents by type and source, the largest documents, and the loading tier are reported. |
+| 19 | The Markdown and MDX parsers run without the mdast tree transforms the remark plugins register (with the pinned versions, only `remark-gfm`'s literal-autolink transform). Literal autolinks are still recognized by the tokenizer. | Found by the first M2 CI run. That transform walks the tree recursively, so a deeply nested document overflowed the stack at a depth that depends on the CPU architecture: the same file was indexed on x64 and rejected on macOS arm64, which breaks ARCHITECTURE §6.3. Without it, parsing no longer recurses per nesting level, and depth is bounded only by `astDepth` (content below it is dropped with `AST_DEPTH_EXCEEDED`). Extraction flattens links to their text, so output is unchanged: the determinism report's `buildId`s are identical before and after. |
+| 20 | `SafeFileSystem` canonicalizes its root with the native `realpath` itself instead of trusting the caller | Found by the first M2 CI run. A root given as `/var/...` on macOS (really `/private/var/...`) or as a Windows 8.3 short name (`C:\Users\RUNNER~1`) made every file appear outside the root, so programmatic builds through `resolveConfig` failed. `loadConfig` already passed a canonical root, so CLI builds were not affected. |
+
+## TD-27 CI Validation Tiers (Temporary, Recorded 2026-12-10)
+
+- **Context:** GitHub-hosted macOS runners repeatedly failed to start jobs ("not acquired by Runner of type hosted even after multiple attempts"). That blocked ordinary pull requests, although the same commit had already passed on macOS.
+- **Decision:** CI runs at two tiers, from one workflow (`ci.yml` calling `ci-matrix.yml`):
+  - **Partial** (ordinary pushes and pull requests): Linux and Windows × Node 22 and Node 24, with all checks (format, lint, typecheck, dependency boundaries, tests, determinism reports). No macOS job is created, and the cross-platform determinism comparison is reported as **skipped**. A partial run is never cross-platform validation.
+  - **Full** (a manual run of the CI workflow, whose `full` input defaults to on): Linux, macOS, and Windows × Node 22 and Node 24, then the determinism comparison. That comparison first requires all six reports.
+- **Policy:** a full run on the head commit is **required before milestone acceptance and before every release candidate**. Its checks attach to that commit, so they appear on the pull request. The I3 guarantee and the §6.3 and §6.6 platform tests (ARCHITECTURE) are proven only by full runs.
+- **Branch protection:** if it is configured, require only the Linux and Windows `validate / test (…)` checks. Don't require the macOS checks: they don't exist in partial runs, so they would stay pending. Don't require `validate / cross-platform determinism` either: GitHub counts a skipped required check as passed.
+- **Revisit:** return macOS to every pull request once hosted macOS capacity is reliable again.
 
 ## Dependency Admission Policy
 

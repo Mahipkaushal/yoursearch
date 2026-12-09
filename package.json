@@ -9,7 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -b packages/core/tsconfig.build.json",
+    "build": "tsc -b tsconfig.build.json",
     "typecheck": "pnpm build && pnpm -r --if-present typecheck && tsc -p tsconfig.json --noEmit",
     "lint": "pnpm build && eslint .",
     "format": "prettier --write .",
@@ -20,17 +20,22 @@
     "golden:review": "pnpm build && node scripts/golden-review.ts",
     "bench:core": "pnpm build && node --expose-gc benchmarks/src/run-core.ts",
     "playground": "pnpm build && node examples/m1-playground/src/main.ts",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check-deps && pnpm test"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check-deps && pnpm test",
+    "config-schema": "pnpm build && node scripts/generate-config-schema.ts && prettier --write packages/config/schema"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.7",
+    "@yoursearch/adapters": "workspace:*",
+    "@yoursearch/config": "workspace:*",
     "@yoursearch/core": "workspace:*",
+    "@yoursearch/indexing": "workspace:*",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yoursearch": "workspace:*"
   }
 }

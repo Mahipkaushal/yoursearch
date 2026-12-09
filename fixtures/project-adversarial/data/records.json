@@ -1,0 +1,6 @@
+[
+  { "title": "Valid record", "body": "Kept." },
+  { "title": { "nested": "object" }, "body": "Wrong type for title." },
+  42,
+  { "body": "Missing title." }
+]

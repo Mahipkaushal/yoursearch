@@ -175,11 +175,11 @@ Server side (in addition; applies from M8):
 
 ### 2.9 Untrusted Configuration
 
-- **TypeScript and JavaScript configs (`.ts/.mts/.mjs/.js`) execute code and must be treated as trusted code.** Loading one runs it with the full permissions of the build process, just like `vite.config.ts`. Custom adapters are code too. User documentation and `yoursearch init` output state this plainly:
+- **TypeScript and JavaScript configs (`.ts/.mts/.mjs/.js`) execute code and must be treated as trusted code.** Loading one runs it with the full permissions of the build process, just like `vite.config.ts`. It is not sandboxed, and importing it as a module does not make it safe. Custom adapters are code too. **Since M2 a code config is loaded only with the explicit `--allow-code-config` flag** (TD-15). It is never executed because it exists in the project, and an invalid JSON config never falls back to one. The CLI prints a warning before executing it. User documentation and `yoursearch init` output state this plainly:
   - **Never run `yoursearch build` on untrusted pull requests in a CI context that has privileged credentials**: deploy tokens, cloud credentials, registry tokens, or a write-scoped repository token. On GitHub Actions, for example, don't build fork PR code in `pull_request_target` workflows or in jobs that have secrets.
   - For previews of untrusted contributions, use an unprivileged job (no secrets, read-only token, no deploy step) and preferably a JSON config. From M7 on, add `--offline` so no network fetches happen.
   - A JSON config can't run code, but changes to content files, the lockfile, or adapter packages in the same PR still need normal review.
-- **JSON configs** are data. They're validated with a strict schema (unknown keys are errors) and can only name built-in adapters or adapters registered by a code config.
+- **JSON configs** are data. They're validated with a strict schema (unknown keys are errors), read with a 1 MiB cap, and rejected if they contain `__proto__`, `constructor`, or `prototype` keys. They can only name built-in adapters or adapters registered by a code config or the programmatic API; a JSON config can't register adapters itself.
 - **Path confinement:** every configured path and glob is resolved against the project root. Absolute paths and `..` segments that escape the root are rejected, and real paths (after symlinks) are re-checked. `outDir` must be inside the project root and must not be the root itself or a source directory. Cleaning `outDir` only removes files that a previous YourSearch build produced, tracked through the previous manifest.
 - **Dangerous switches** (`allowPrivateNetwork`, `allowHttp`, raising limits above hard ceilings) produce warnings. With `--strict`, they fail unless they're also passed as CLI flags. A PR can't quietly turn them on.
 - Server configuration comes from the config file and environment variables. Runtime limits can only *tighten* the caps in the manifest, never loosen them.
@@ -210,7 +210,7 @@ No telemetry. No requests to third-party origins at runtime. Query logging is of
 
 ## 3. Default Limits
 
-Every limit can be configured. Limits marked † also have a hard ceiling, and raising them above it requires the CLI flag `--allow-unsafe-limits`.
+Every limit can be configured. Limits marked † also have a hard ceiling, and raising them above it requires the CLI flag `--allow-unsafe-limits`. *As implemented (M2, TD-26):* the ceilings are 16 MiB for Markdown and MDX files and 160 MiB for JSON files. `limits.contentChars` and `limits.codeChars` configure the indexed `content` and `code` limits. The other per-field limits of CONTENT_MODEL §2.1 are fixed in v0.1.
 
 ### 3.1 Ingestion
 
@@ -277,7 +277,7 @@ The earlier single "25 MiB" limit always meant **uncompressed** bytes. It is unc
 | Compressed index, build budget (`budgets.maxIndexTransferBytes`) | warning above **2 MiB**, failure above **5 MiB** (gzip) | `yoursearch build` | Warning, then build error. |
 | Compressed index, client (`maxIndexTransferBytes`) | **5 MiB** (gzip estimate) | `runtime-browser`, before download, against the build's gzip estimate recorded in the manifest. Fetch exposes only decoded bytes while streaming, so the actual transfer can't be metered then. It is reported afterwards from Resource Timing `transferSize` where available. | `INDEX_TOO_LARGE`. |
 
-*Proposed format addition, for approval in M2:* to let the client enforce the compressed limit before downloading, `FileRef` gains an optional `gzipBytes` estimate written by the build. M1 core does not include it, because it is a manifest-format change and needs approval. Until then, the compressed limit is enforced at build time only.
+*Format addition deferred to M3 (decided at M2, TD-26):* to let the client enforce the compressed limit before downloading, `FileRef` could gain an optional `gzipBytes` estimate written by the build. M2 keeps the manifest format unchanged. The compressed limit is enforced at build time (`budgets.maxIndexTransferBytes`) and the gzip and brotli sizes are reported in the publication report. The field is revisited in M3, when the browser runtime needs it.
 | Document-store chunk target (`docStore.chunkTargetBytes`) | **256 KiB** raw | `core.buildIndex` | A chunk only exceeds it when a single document is larger |
 | Document-store maximum chunk (`docStore.maxChunkBytes`) | **1 MiB** raw | `core.buildIndex` | Build error. Only reachable with `store.content: 'full'` and very large documents. |
 | Document-store cache (`docStoreCacheBytes`) | **8 MiB** raw, LRU; chunks for the current page are pinned | `runtime-browser` | Least-recently-used chunks are evicted |
@@ -437,7 +437,7 @@ Versioned query files, with categories reported separately: common single term, 
 | --- | --- | --- |
 | Bundle-size budgets | Every PR | **Hard fail** (deterministic) |
 | Artifact size for fixture corpora | Every PR | Hard fail if size grows more than 5% without an approved baseline update |
-| Determinism (byte-identical artifacts and `buildId` across Linux, macOS, and Windows; ARCHITECTURE §6.3) | Every PR | Hard fail |
+| Determinism (byte-identical artifacts and `buildId` across Linux, macOS, and Windows; ARCHITECTURE §6.3) | Full CI run (manual), required before milestone acceptance and every release candidate. Every PR runs the Linux and Windows jobs and their determinism reports, but not the comparison (TECHNICAL_DECISIONS TD-27, temporary). | Hard fail |
 | Index and chunk sizes within the §3.4 budgets for fixture corpora | Every PR | Hard fail |
 | Smoke benchmarks (`synthetic-1k`, `self-docs`) | Every PR | Warning only. Compared with `main` **in the same job** to cancel out runner noise. Flags a p95 regression above 15%. |
 | Full static suite (download, parse, deserialize, memory, latency) | Nightly or manual, on a consistent machine. Required before the v0.1 release (M5). | Trend tracking. Calibrates the §3.4 limits and §4.4 tiers. |

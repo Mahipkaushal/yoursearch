@@ -6,11 +6,16 @@
  *       and per-file SHA-256 hashes, plus the environment. Compare reports from
  *       several machines with scripts/compare-determinism.ts.
  *
- * In M1 this covers the core build step only; the full pipeline joins in M2.
+ * It covers the core build step over the M1 corpora and, since M2, the full pipeline
+ * (config, adapters, lifecycle, publication) over the fixture projects in fixtures/project-*.
  */
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import { join } from 'node:path';
+
+import { builtinAdapters } from '@yoursearch/adapters';
+import { loadConfig } from '@yoursearch/config';
 
 import {
   assembleManifest,
@@ -20,6 +25,7 @@ import {
   type IndexSettings,
   type SearchDocument,
 } from '@yoursearch/core';
+import { build, createAdapterRegistry } from '@yoursearch/indexing';
 
 import { generateFacetCorpus, toSearchDocument } from '../fixtures/corpus-facets/generate.ts';
 import { documents } from '../fixtures/corpus-dev/documents.ts';
@@ -60,6 +66,29 @@ function fingerprint(docs: readonly SearchDocument[], settings: IndexSettings): 
   return { buildId: sha256(serializeManifest(unidentified)), files };
 }
 
+/** Build a fixture project with the full pipeline in a temporary copy; hash every output file. */
+async function projectFingerprint(name: string): Promise<CorpusFingerprint> {
+  const source = join(import.meta.dirname, '..', 'fixtures', name);
+  const root = mkdtempSync(join(os.tmpdir(), `ys-determinism-${name}-`));
+  try {
+    cpSync(source, root, { recursive: true });
+    const config = await loadConfig({ cwd: root });
+    const result = await build({ config, adapters: createAdapterRegistry(builtinAdapters) });
+    if (!result.ok || result.buildId === undefined) {
+      throw new Error(
+        `fixture ${name} failed to build: ${JSON.stringify(result.report.diagnostics)}`,
+      );
+    }
+    const outDir = join(root, ...config.outDir.split('/'));
+    const files: Record<string, string> = {};
+    for (const file of readdirSync(outDir).sort())
+      files[file] = sha256(readFileSync(join(outDir, file), 'utf8'));
+    return { buildId: result.buildId, files };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 const out = process.argv[2];
 if (out === undefined) {
   console.error('usage: determinism-report.ts <out.json>');
@@ -79,9 +108,13 @@ const report = {
       filters: ['type', 'tags', 'source', 'language', 'metadata.category'],
       store: { metadata: ['category'] },
     }),
+    projectMixed: await projectFingerprint('project-mixed'),
+    projectAdversarial: await projectFingerprint('project-adversarial'),
   },
 };
 writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
 console.log(
-  `wrote ${out}: dev ${report.corpora.dev.buildId.slice(0, 16)}, facets ${report.corpora.facets.buildId.slice(0, 16)}`,
+  `wrote ${out}: ${Object.entries(report.corpora)
+    .map(([name, c]) => `${name} ${c.buildId.slice(0, 16)}`)
+    .join(', ')}`,
 );

@@ -2,88 +2,95 @@ name: CI
 
 on:
   push:
-    # milestone/** lets a milestone branch run the full matrix before a pull request exists.
+    # milestone/** lets a milestone branch run CI before a pull request exists.
     branches: [main, 'milestone/**']
   pull_request:
+  # Manual runs are the full cross-platform validation by default: required before milestone
+  # acceptance and release candidates (TECHNICAL_DECISIONS TD-27).
   workflow_dispatch:
+    inputs:
+      full:
+        description: Full matrix (Linux, macOS, Windows) and cross-platform determinism
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+# One group per event and pull request or branch: a newer run replaces an older one for the
+# same pull request or branch only. Pushes to main are grouped per commit, so every commit
+# on main keeps its own result. A manual run never cancels an automatic one, or vice versa.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22, 24]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Format
-        run: pnpm format:check
-
-      # Type-aware lint and typecheck resolve @yoursearch/core types from its build output.
-      - name: Build
-        run: pnpm build
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Dependency boundaries
-        run: pnpm check-deps
-
-      - name: Test
-        run: pnpm test
-
-      - name: Determinism report
-        run: node scripts/determinism-report.ts determinism-${{ matrix.os }}-node${{ matrix.node }}.json
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: determinism-${{ matrix.os }}-node${{ matrix.node }}
-          path: determinism-${{ matrix.os }}-node${{ matrix.node }}.json
-
-  determinism:
-    name: cross-platform determinism
-    needs: test
+  # A push to a branch with an open pull request in this repository would run the same
+  # matrix as that pull request's run, so the push run skips it. The pull request run
+  # validates the commit. Every other case runs the matrix: pull requests, manual runs,
+  # main, a branch without an open pull request, a pull request with merge conflicts
+  # (GitHub does not run pull_request workflows for those), and any API error.
+  gate:
+    name: skip if covered by a pull request
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: determinism-*
-          merge-multiple: true
-          path: reports
-
-      - name: Compare artifacts across operating systems and Node versions
+      - id: decide
         shell: bash
-        run: node scripts/compare-determinism.ts reports/*.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BRANCH: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          FULL: ${{ inputs.full == true }}
+        run: |
+          run=true
+          if [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then
+            # head=owner:branch matches only pull requests from this repository, not forks.
+            if numbers=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:$BRANCH" --jq '.[].number'); then
+              for n in $numbers; do
+                # mergeable is null while GitHub computes it; false means conflicts.
+                mergeable=null
+                for attempt in 1 2 3 4 5; do
+                  mergeable=$(gh api "repos/$REPO/pulls/$n" --jq '.mergeable') || mergeable=error
+                  [ "$mergeable" = null ] || break
+                  sleep 3
+                done
+                if [ "$mergeable" = true ]; then
+                  echo "Pull request #$n runs the matrix for this commit; skipping it here."
+                  run=false
+                  break
+                fi
+                echo "Pull request #$n has mergeable=$mergeable; not relying on its run."
+              done
+            else
+              echo "::warning::Could not list pull requests; running the matrix."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = true ]; then
+            if [ "$FULL" = true ]; then
+              tier="Full validation: Linux, macOS, and Windows x Node 22, 24, then cross-platform determinism over all six reports."
+            else
+              tier="Partial validation: Linux and Windows x Node 22, 24 only. macOS and cross-platform determinism did not run. For full validation, run the CI workflow manually (TD-27)."
+            fi
+            echo "::notice title=Validation tier::$tier"
+            echo "$tier" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Check names: "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+  # When skipped, only "validate" is reported as skipped; the matrix check names never
+  # appear, so a skipped run cannot satisfy a required check that names them.
+  # full is true only for a manual run with the full input set (inputs is empty otherwise).
+  validate:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    uses: ./.github/workflows/ci-matrix.yml
+    with:
+      full: ${{ inputs.full == true }}
