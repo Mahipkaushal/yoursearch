@@ -12,6 +12,19 @@ export const createAnalyzer: (options?: Partial<AnalyzerOptions>) => Analyzer =
 export { ANALYZER_ID, ANALYZER_VERSION, DEFAULT_ANALYZER_OPTIONS } from './analysis/analyzer.ts';
 export type { Analyzer, AnalyzerOptions, AnalyzedToken, TermSpan } from './analysis/analyzer.ts';
 
+// Content adapter contract: type declarations only (M2, TECHNICAL_DECISIONS TD-26).
+export type {
+  AdapterCapability,
+  AdapterContext,
+  AdapterDiagnostic,
+  ContentAdapter,
+  DiagnosticLogger,
+  DocumentDraft,
+  IngestionLimits,
+  SafeFileSystem,
+  SkipReason,
+} from './adapter.ts';
+
 export { buildIndex } from './build.ts';
 export type { BuiltIndex, BuiltPartition } from './build.ts';
 

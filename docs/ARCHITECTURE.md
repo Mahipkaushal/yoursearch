@@ -232,6 +232,7 @@ Other implementation notes:
 
 - `SearchEngine` was implemented as a smaller internal interface than sketched: an engine **builder** (`addAll`, `toJSON`) and a loaded **searcher** (`query` returning the complete match set). Suggestions are computed in `core` from `query` results, so the engine needs no `suggest` method.
 - `ContentAdapter`, `AdapterContext`, and `DocumentDraft` (CONTENT_MODEL §5) are **not** in M1. They would be type-only placeholders until adapters exist, so they move to M2.
+- *M2 addition (approved, TD-26):* the adapter contract is exported from core as **types only**: `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability` (`'filesystem'` only in v0.1), and `SkipReason`. Core's runtime exports, algorithms, and manifest format are unchanged; `packages/core/test/adapter-contract.test.ts` asserts this and compiles a third-party adapter against the types.
 - Out-of-range `limit`, `offset`, filter fields, or filter value counts raise `QUERY_INVALID` rather than being clamped.
 - *M1 review:* `SearchIndex` keeps a single-entry cache of the last engine result, keyed by the exact engine query. A type-ahead keystroke runs `search(q)` then `suggest(q)`, and paging or toggling filters repeats the same engine query. The engine is pure, so reuse is output-identical, which a test asserts. Measurements are in TD-25. Over-long query text and excess terms are truncated and reported with `truncated: true`.
 
@@ -246,8 +247,28 @@ export function resolveConfig(raw: unknown, ctx: { projectRoot: string }): Resol
 export const configJsonSchema: object;  // generated with z.toJSONSchema, published for editor autocomplete
 ```
 
-- Supported files: `yoursearch.config.json` (data only), and `yoursearch.config.ts`, `.mts`, `.mjs`, `.js` (code, trusted). See [SECURITY_AND_PERFORMANCE.md §2.9](./SECURITY_AND_PERFORMANCE.md#29-untrusted-configuration).
+- Supported files: `yoursearch.config.json` (data only, the default), and `yoursearch.config.ts`, `.mts`, `.mjs`, `.js` (code, trusted, **explicit opt-in only** since M2). See [SECURITY_AND_PERFORMANCE.md §2.9](./SECURITY_AND_PERFORMANCE.md#29-untrusted-configuration).
 - Adapter `options` are left as opaque `unknown` here and are validated by each adapter's own `parseOptions`. That keeps `config` independent of `adapters`.
+
+**As implemented (M2):**
+
+```ts
+export function defineConfig(config: UserConfig): UserConfig;
+export async function loadConfig(options: {
+  cwd: string; file?: string;
+  allowCodeConfig?: boolean;            // CLI --allow-code-config; never implied by a file's presence
+  allowUnsafeLimits?: boolean;          // CLI --allow-unsafe-limits
+  allowHttp?: boolean;                  // CLI --allow-http (confirms site.allowHttp under --strict)
+  beforeExecute?: (file: string) => void; // called before a code config runs (the CLI prints a warning)
+}): Promise<LoadedConfig>;             // ResolvedConfig & { configFile: { path, kind: 'json' | 'code' } }
+export function resolveConfig(raw: unknown, ctx: { projectRoot: string; allowUnsafeLimits?: boolean; allowHttp?: boolean }): ResolvedConfig;
+export const configJsonSchema: Record<string, unknown>;  // also packages/config/schema/yoursearch.config.schema.json
+export class ConfigError extends Error { code; issues: { path; message }[] }
+```
+
+- Discovery: exactly one of `yoursearch.config.json` or a code config in `cwd`, or `--config <file>`. Several files are `CONFIG_AMBIGUOUS`. A code file without the opt-in is `CONFIG_CODE_NOT_ALLOWED` and is not executed. A broken JSON file never falls back to a code file.
+- `ResolvedConfig` holds the absolute `projectRoot` (never written to artifacts), a project-relative `outDir`, resolved `sources`, `index` (the `IndexSettings` for core), `site`, `includeDrafts`, `onInvalid`, `dedupe`, `limits`, `budgets`, custom `adapters`, and non-fatal `warnings`.
+- Zod validates shape and types. Numeric ranges of index settings are left to core's own resolver, so the two never disagree. The JSON Schema file is generated (`pnpm config-schema`), and a test fails if it drifts.
 
 ### 3.4 `@yoursearch/indexing`
 
@@ -285,6 +306,28 @@ The **build report** (`.yoursearch/build-report.json`) is written **outside** `o
 
 `yoursearch build` prints a summary of it. `yoursearch inspect --publication` renders the full report as a table, Markdown, or JSON, so it can be reviewed in CI.
 
+**As implemented (M2):**
+
+```ts
+export async function build(options: { config: ResolvedConfig; adapters: AdapterRegistry; signal?: AbortSignal; strict?: boolean }): Promise<BuildResult>;
+export async function validate(options: same): Promise<BuildResult>;   // whole pipeline in memory, writes nothing
+export function createAdapterRegistry(adapters: readonly ContentAdapter[]): AdapterRegistry;
+export async function openIndexFromDirectory(dir: string): Promise<LoadedIndex>; // verified Node loader for query/inspect
+export async function inspectArtifacts(dir: string): Promise<IndexInspection>;
+export async function readBuildReport(projectRoot: string): Promise<BuildReport | undefined>;
+// BuildResult: { ok, status: 'published' | 'unchanged' | 'failed' | 'validated', buildId?, manifest?, report, reportFile?, files? }
+```
+
+- `build` never throws for build problems. They are diagnostics with `ok: false`, and the previous output is untouched. `--strict` turns warnings into errors *before* anything is published.
+- Order: lock → collect (adapters run concurrently, results combined in config order) → lifecycle → `core.buildIndex` → hash and name files → `assembleManifest` → `buildId` → budgets and publication report → stage → **self-check on the staged generation** → move-in → manifest commit → GC → build report → unlock.
+- The build report also has a `status` and is written for failed builds, so `inspect --publication` can show what a failed build would have published.
+
+**Atomic publication (as implemented):** as designed in §6.6, with two refinements (TD-26):
+- An identical rebuild rewrites neither the artifacts nor `manifest.json` (status `unchanged`).
+- An unreadable previous manifest (held open on Windows) still lets the commit retry, and that build's GC keeps every existing artifact.
+
+The §6.6 scenario table is covered by `packages/indexing/test/publish.test.ts`, which injects faults through internal hooks that are not exported.
+
 ### 3.5 `@yoursearch/adapters` and `@yoursearch/adapter-pdf`
 
 **Responsibility:** turn a configured source into a stream of `DocumentDraft`s. The full contract and per-adapter behaviour are in [CONTENT_MODEL.md §5–6](./CONTENT_MODEL.md#5-contentadapter-interface).
@@ -302,6 +345,8 @@ export const builtinAdapters: readonly ContentAdapter[];
 ```
 
 Subpath exports (`@yoursearch/adapters/markdown`, `/json`, …) allow importing a single adapter. Shared internals (`mdast-to-text`, `hast-to-text`, `headings`, `url-mapping`) are not exported.
+
+*As implemented (M2):* exactly the three v0.1 adapters plus `builtinAdapters` and `VERSION`, with subpaths `/markdown`, `/mdx`, and `/json`. The walkers are iterative and bounded by `limits.astDepth`. The deviations from CONTENT_MODEL §4.1, §4.6, and §6.1 (JSON ids, anchor order, inline code) are listed in TECHNICAL_DECISIONS TD-26.
 
 ### 3.6 `@yoursearch/runtime-browser`
 
@@ -412,7 +457,12 @@ Arguments are parsed with Node's built-in `util.parseArgs`, so there is no CLI-f
 
 Added with later milestones: `build --offline` (URL cache, M7) and `serve` (M8).
 
-Adapter resolution: built-ins come from `@yoursearch/adapters`. Custom adapters are adapter objects passed directly in a code config. From M6, `pdf` is loaded from `@yoursearch/adapter-pdf` by dynamic import, with an actionable error if it isn't installed.
+Adapter resolution: built-ins come from `@yoursearch/adapters`. Custom adapters are adapter objects passed directly in a code config, which the CLI loads only with `--allow-code-config`. A custom adapter may not reuse a built-in name. From M6, `pdf` is loaded from `@yoursearch/adapter-pdf` by dynamic import, with an actionable error if it isn't installed.
+
+*As implemented (M2):*
+- All commands accept `-c, --config <file>` and `--allow-code-config`. `build` and `validate` also accept `--allow-unsafe-limits`, `--allow-http`, and `-v` (print info diagnostics). `query` accepts `--limit`, `--offset`, `--filter field=value` (repeatable), and `--index <dir>`. `inspect` accepts `--index <dir>`.
+- `init` writes `yoursearch.config.json` by default. `--format ts` writes a TS starter whose header says that it runs as code and needs `--allow-code-config`.
+- Exit codes: 0 success, 1 build or validation failure, 2 usage or configuration error.
 
 ---
 

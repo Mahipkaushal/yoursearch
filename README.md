@@ -2,7 +2,7 @@
 
 A self-hosted, static-first search engine for developer content: documentation sites, portfolios, blogs, and technical knowledge bases. Build a search index from your own content at build time and search it in the browser, with no database, external API, or paid service.
 
-> **Status: early development (milestone M1).** Only the search core (`@yoursearch/core`) exists so far. Content adapters, the CLI, the browser runtime, and the UI come in later milestones. Nothing is published to npm yet.
+> **Status: early development (milestone M2, under review).** The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, and the `yoursearch` CLI exist. The browser runtime and the UI come in later milestones. Nothing is published to npm yet.
 
 ## Documentation
 
@@ -19,8 +19,12 @@ A self-hosted, static-first search engine for developer content: documentation s
 
 ```text
 packages/core/       @yoursearch/core: analyzer, index build/open, query pipeline (M1)
+packages/config/     @yoursearch/config: config schema, defineConfig, loader (M2)
+packages/adapters/   @yoursearch/adapters: markdown, mdx, json adapters (M2)
+packages/indexing/   @yoursearch/indexing: build pipeline, atomic publication, reports (M2)
+packages/cli/        yoursearch: init, build, validate, query, inspect (M2)
 examples/            m1-playground: an interactive terminal prompt for trying the core
-fixtures/            shared test corpora (golden relevance corpus, facet oracle corpus)
+fixtures/            test corpora and fixture projects (mixed sources, adversarial inputs)
 benchmarks/          core algorithm benchmarks and their results
 scripts/             dependency-boundary and determinism checks
 docs/                architecture documents
@@ -36,6 +40,18 @@ pnpm run verify      # format check, lint, typecheck, dependency boundaries, tes
 pnpm bench:core      # core algorithm benchmarks (1k, 10k, 50k documents)
 pnpm playground      # interactive search prompt over a sample corpus (examples/m1-playground)
 ```
+
+## Using the CLI (from this repository)
+
+```sh
+pnpm build
+node packages/cli/dist/bin.js init            # writes yoursearch.config.json
+node packages/cli/dist/bin.js build           # writes the static index to outDir
+node packages/cli/dist/bin.js query "install" --explain
+node packages/cli/dist/bin.js inspect --publication
+```
+
+`yoursearch.config.json` is data and never runs code. A `yoursearch.config.ts` (needed for custom adapters) is loaded only with `--allow-code-config`, because it executes with the full permissions of the CLI process. Everything a build publishes can be downloaded by anyone who can reach the site. `inspect --publication` lists exactly what that is.
 
 ## License
 

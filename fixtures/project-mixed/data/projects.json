@@ -1,0 +1,30 @@
+{
+  "projects": [
+    {
+      "slug": "note-indexer",
+      "name": "Note indexer",
+      "summary": "Indexes Markdown notes into a static search file.",
+      "body": "Written in TypeScript. Uses a streaming parser for large vaults.",
+      "stack": ["typescript", "node"],
+      "category": "tools",
+      "startedAt": "2025-06-01"
+    },
+    {
+      "slug": "tide-tables",
+      "name": "Tide tables",
+      "summary": "Offline tide predictions for coastal towns.",
+      "body": "A Rust core compiled to WebAssembly, with a small Svelte front end.",
+      "stack": ["rust", "wasm"],
+      "category": "apps",
+      "startedAt": "2024-11-15"
+    },
+    {
+      "slug": "pixel-garden",
+      "name": "Pixel garden",
+      "summary": "A generative art toy that grows plants from seeds.",
+      "body": "Canvas rendering with deterministic seeds, so every garden can be shared by URL.",
+      "stack": ["javascript", "canvas"],
+      "category": "art"
+    }
+  ]
+}

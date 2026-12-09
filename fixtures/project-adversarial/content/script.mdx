@@ -1,0 +1,7 @@
+export const leak = process.env.HOME
+
+# Expressions are not evaluated
+
+Value: {globalThis.process.exit(1)}
+
+<script>alert('never indexed')</script>

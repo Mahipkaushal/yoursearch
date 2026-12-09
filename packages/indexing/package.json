@@ -1,0 +1,35 @@
+{
+  "name": "@yoursearch/indexing",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The YourSearch build pipeline: document lifecycle, artifact writer, and atomic publication.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@yoursearch/config": "workspace:*",
+    "@yoursearch/core": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@yoursearch/adapters": "workspace:*"
+  }
+}
