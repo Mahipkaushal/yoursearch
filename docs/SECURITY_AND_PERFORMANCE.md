@@ -437,7 +437,7 @@ Versioned query files, with categories reported separately: common single term, 
 | --- | --- | --- |
 | Bundle-size budgets | Every PR | **Hard fail** (deterministic) |
 | Artifact size for fixture corpora | Every PR | Hard fail if size grows more than 5% without an approved baseline update |
-| Determinism (byte-identical artifacts and `buildId` across Linux, macOS, and Windows; ARCHITECTURE §6.3) | Every PR | Hard fail |
+| Determinism (byte-identical artifacts and `buildId` across Linux, macOS, and Windows; ARCHITECTURE §6.3) | Full CI run (manual), required before milestone acceptance and every release candidate. Every PR runs the Linux and Windows jobs and their determinism reports, but not the comparison (TECHNICAL_DECISIONS TD-27, temporary). | Hard fail |
 | Index and chunk sizes within the §3.4 budgets for fixture corpora | Every PR | Hard fail |
 | Smoke benchmarks (`synthetic-1k`, `self-docs`) | Every PR | Warning only. Compared with `main` **in the same job** to cancel out runner noise. Flags a p95 regression above 15%. |
 | Full static suite (download, parse, deserialize, memory, latency) | Nightly or manual, on a consistent machine. Required before the v0.1 release (M5). | Trend tracking. Calibrates the §3.4 limits and §4.4 tiers. |

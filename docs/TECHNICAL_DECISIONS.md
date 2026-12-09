@@ -383,6 +383,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | 19 | The Markdown and MDX parsers run without the mdast tree transforms the remark plugins register (with the pinned versions, only `remark-gfm`'s literal-autolink transform). Literal autolinks are still recognized by the tokenizer. | Found by the first M2 CI run. That transform walks the tree recursively, so a deeply nested document overflowed the stack at a depth that depends on the CPU architecture: the same file was indexed on x64 and rejected on macOS arm64, which breaks ARCHITECTURE §6.3. Without it, parsing no longer recurses per nesting level, and depth is bounded only by `astDepth` (content below it is dropped with `AST_DEPTH_EXCEEDED`). Extraction flattens links to their text, so output is unchanged: the determinism report's `buildId`s are identical before and after. |
 | 20 | `SafeFileSystem` canonicalizes its root with the native `realpath` itself instead of trusting the caller | Found by the first M2 CI run. A root given as `/var/...` on macOS (really `/private/var/...`) or as a Windows 8.3 short name (`C:\Users\RUNNER~1`) made every file appear outside the root, so programmatic builds through `resolveConfig` failed. `loadConfig` already passed a canonical root, so CLI builds were not affected. |
 
+## TD-27 CI Validation Tiers (Temporary, Recorded 2026-12-10)
+
+- **Context:** GitHub-hosted macOS runners repeatedly failed to start jobs ("not acquired by Runner of type hosted even after multiple attempts"). That blocked ordinary pull requests, although the same commit had already passed on macOS.
+- **Decision:** CI runs at two tiers, from one workflow (`ci.yml` calling `ci-matrix.yml`):
+  - **Partial** (ordinary pushes and pull requests): Linux and Windows × Node 22 and Node 24, with all checks (format, lint, typecheck, dependency boundaries, tests, determinism reports). No macOS job is created, and the cross-platform determinism comparison is reported as **skipped**. A partial run is never cross-platform validation.
+  - **Full** (a manual run of the CI workflow, whose `full` input defaults to on): Linux, macOS, and Windows × Node 22 and Node 24, then the determinism comparison. That comparison first requires all six reports.
+- **Policy:** a full run on the head commit is **required before milestone acceptance and before every release candidate**. Its checks attach to that commit, so they appear on the pull request. The I3 guarantee and the §6.3 and §6.6 platform tests (ARCHITECTURE) are proven only by full runs.
+- **Branch protection:** if it is configured, require only the Linux and Windows `validate / test (…)` checks. Don't require the macOS checks: they don't exist in partial runs, so they would stay pending. Don't require `validate / cross-platform determinism` either: GitHub counts a skipped required check as passed.
+- **Revisit:** return macOS to every pull request once hosted macOS capacity is reliable again.
+
 ## Dependency Admission Policy
 
 A new runtime dependency must:

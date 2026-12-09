@@ -636,7 +636,7 @@ The Node.js version is part of the contract because `String.prototype.normalize`
 
 **Contract test:** the same `inputFingerprint` must give the same `buildId` on every OS. Any violation is a determinism bug and fails CI.
 
-**Cross-platform determinism tests** run on Linux, macOS, and Windows. A final CI job collects `buildId` and per-file hashes from each OS and asserts they're equal.
+**Cross-platform determinism tests** run on Linux, macOS, and Windows. A final CI job collects `buildId` and per-file hashes from each OS and asserts they're equal. *Temporarily (TECHNICAL_DECISIONS TD-27):* that full matrix and the comparison job run on demand and are required before milestone acceptance and release candidates. Ordinary pull requests run Linux and Windows only.
 
 | Area | Test |
 | --- | --- |

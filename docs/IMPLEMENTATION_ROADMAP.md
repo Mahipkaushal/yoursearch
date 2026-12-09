@@ -301,7 +301,7 @@ Suggested order within M0+M1:
 | Q6 | Phrase queries? | **No exact-phrase search in v0.1.** Quote characters are separators, so quoted words are searched as ordinary terms. This limitation is documented in `@yoursearch/core`'s README. |
 | Q10 | Lint and format tooling? | **ESLint + typescript-eslint + Prettier.** |
 | Q13 | Custom analyzer functions? | **No.** Analyzer configuration stays declarative and serializable (`AnalyzerOptions` in the manifest). |
-| Q16 | macOS in CI? | **Yes.** The CI matrix is Linux, macOS, and Windows × Node 22 and Node 24. |
+| Q16 | macOS in CI? | **Yes.** The CI matrix is Linux, macOS, and Windows × Node 22 and Node 24. *Temporarily (TD-27):* ordinary pushes and PRs run Linux and Windows only; the full matrix runs manually and is required before milestone acceptance and release candidates. |
 
 ### 6.2 Open
 

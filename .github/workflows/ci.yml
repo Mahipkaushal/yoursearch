@@ -2,10 +2,17 @@ name: CI
 
 on:
   push:
-    # milestone/** lets a milestone branch run the full matrix before a pull request exists.
+    # milestone/** lets a milestone branch run CI before a pull request exists.
     branches: [main, 'milestone/**']
   pull_request:
+  # Manual runs are the full cross-platform validation by default: required before milestone
+  # acceptance and release candidates (TECHNICAL_DECISIONS TD-27).
   workflow_dispatch:
+    inputs:
+      full:
+        description: Full matrix (Linux, macOS, Windows) and cross-platform determinism
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -41,6 +48,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.repository }}
+          FULL: ${{ inputs.full == true }}
         run: |
           run=true
           if [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then
@@ -66,11 +74,23 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = true ]; then
+            if [ "$FULL" = true ]; then
+              tier="Full validation: Linux, macOS, and Windows x Node 22, 24, then cross-platform determinism over all six reports."
+            else
+              tier="Partial validation: Linux and Windows x Node 22, 24 only. macOS and cross-platform determinism did not run. For full validation, run the CI workflow manually (TD-27)."
+            fi
+            echo "::notice title=Validation tier::$tier"
+            echo "$tier" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Check names: "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
   # When skipped, only "validate" is reported as skipped; the matrix check names never
   # appear, so a skipped run cannot satisfy a required check that names them.
+  # full is true only for a manual run with the full input set (inputs is empty otherwise).
   validate:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     uses: ./.github/workflows/ci-matrix.yml
+    with:
+      full: ${{ inputs.full == true }}

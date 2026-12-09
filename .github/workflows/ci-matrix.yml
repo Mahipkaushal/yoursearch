@@ -1,9 +1,22 @@
 name: CI matrix
 
-# The full validation matrix, called by ci.yml (the only caller). Check names on a
-# commit are "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+# The validation matrix, called by ci.yml (the only caller). Check names on a commit are
+# "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+#
+# Two tiers (TECHNICAL_DECISIONS TD-27):
+# - partial (default; ordinary pushes and pull requests): Linux and Windows x Node 22, 24.
+#   No macOS job is created, so no macOS check exists, and the cross-platform
+#   determinism comparison is reported as skipped, never as passed.
+# - full (manual run of the CI workflow, required before milestone acceptance and release
+#   candidates): Linux, macOS, and Windows x Node 22, 24, then the determinism comparison
+#   over all six reports.
 on:
   workflow_call:
+    inputs:
+      full:
+        description: Run macOS too, then compare all six determinism reports.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         node: [22, 24]
     runs-on: ${{ matrix.os }}
     steps:
@@ -59,9 +72,12 @@ jobs:
           name: determinism-${{ matrix.os }}-node${{ matrix.node }}
           path: determinism-${{ matrix.os }}-node${{ matrix.node }}.json
 
+  # Runs only in a full run, and only after every test job succeeded. In a partial run it is
+  # reported as skipped: Linux and Windows alone are not cross-platform validation.
   determinism:
     name: cross-platform determinism
     needs: test
+    if: inputs.full
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +93,22 @@ jobs:
           pattern: determinism-*
           merge-multiple: true
           path: reports
+
+      # The comparison only proves something if every platform/Node report is present.
+      - name: Require all six reports
+        shell: bash
+        run: |
+          missing=0
+          for os in ubuntu-latest macos-latest windows-latest; do
+            for node in 22 24; do
+              file="reports/determinism-$os-node$node.json"
+              if [ ! -f "$file" ]; then
+                echo "::error::Missing determinism report $file"
+                missing=1
+              fi
+            done
+          done
+          exit "$missing"
 
       - name: Compare artifacts across operating systems and Node versions
         shell: bash
