@@ -358,7 +358,7 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 
 ## TD-26 M2 Implementation Decisions (Recorded at M2)
 
-Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design and is listed here for review. Items 1–3 were decided by the maintainer before implementation (2026-12-08).
+Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design. Items 1–3 were decided by the maintainer before implementation (2026-12-08). **All 20 were accepted with M2 (2026-12-10, PR #2).** Item 3 is reopened in M3 planning.
 
 | # | Decision | Reason |
 | --- | --- | --- |
@@ -392,6 +392,12 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **Policy:** a full run on the head commit is **required before milestone acceptance and before every release candidate**. Its checks attach to that commit, so they appear on the pull request. The I3 guarantee and the §6.3 and §6.6 platform tests (ARCHITECTURE) are proven only by full runs.
 - **Branch protection:** if it is configured, require only the Linux and Windows `validate / test (…)` checks. Don't require the macOS checks: they don't exist in partial runs, so they would stay pending. Don't require `validate / cross-platform determinism` either: GitHub counts a skipped required check as passed.
 - **Revisit:** return macOS to every pull request once hosted macOS capacity is reliable again.
+- **Status:** adopted as the **temporary** CI policy at M2 acceptance (2026-12-10). It stays in force until the revisit condition above is met. Full macOS validation remains **mandatory** at every milestone acceptance and every release-candidate gate. TD-27 only removes it from ordinary pushes and pull requests.
+- **Duplicate-run suppression confirmed** on `0ea77bd`, with PR #2 open:
+  - Push run [48379079875](https://github.com/Mahipkaushal/yoursearch/actions/runs/48379079875): the gate job succeeded and `validate` was skipped.
+  - Pull-request run [48379097205](https://github.com/Mahipkaushal/yoursearch/actions/runs/48379097205): ran the partial matrix (four test jobs, all passed), with the determinism comparison skipped as designed.
+
+  The commit was validated by exactly one matrix.
 
 ## Dependency Admission Policy
 

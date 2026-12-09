@@ -124,9 +124,31 @@ Tests use a local `node:http`/`node:https` server (with a test certificate) and 
 | Any text file | Invalid UTF-8 | Decoded with replacement characters, plus a warning. |
 | YAML frontmatter | Alias expansion ("billion laughs"), custom tags | `yaml` parser with `maxAliasCount: 50`, the core schema only (no custom tags), and a 64 KiB frontmatter cap. |
 | JSON | Syntax errors, wrong types, prototype keys | Size check before `JSON.parse`. Errors include position. Mapped values are type-checked. Unmapped fields are never spread. `__proto__`/`constructor`/`prototype` keys are rejected. Null-prototype objects are used. |
-| Markdown/MDX | Pathological nesting (thousands of nested quotes or lists) | AST walkers are iterative or depth-limited (`maxAstDepth: 256`, deeper content is dropped with a warning). The file size cap bounds parser work. |
+| Markdown/MDX | Pathological nesting and delimiter runs (thousands of nested quotes, lists, or emphasis markers) | **Input size:** the per-file byte cap (§3.1) limits how many bytes reach the parser. It does not limit how long parsing takes. **AST depth:** extraction walks the tree iteratively and stops at `astDepth` (256). Deeper content is dropped with `AST_DEPTH_EXCEEDED`, and no tree transform recurses once per nesting level (TD-26 #19). **Parser time is not bounded yet** (see the note below). |
 | MDX | Syntax errors, embedded code | Parse error → diagnostic with line and column. ESM and expressions are dropped and **never evaluated**. |
 | Any | Missing required fields, bad URLs and dates | Zod validation with `onInvalid` (CONTENT_MODEL §4.8). |
+
+**Known gap: parser complexity (tracked separately, required before v0.1).** The safeguards above give two different guarantees, and neither one bounds parser execution time:
+
+- **Byte-size limits** bound the input: file size is checked before and during the read (§2.5), and frontmatter, YAML aliases, and JSON records have their own caps.
+- **AST depth limits** bound traversal and extraction *after* parsing. The walk is iterative, and content below `astDepth` is dropped.
+
+The Markdown parser itself still does superlinear work on some inputs. Measured during M2 (Windows x64, Node 24, the M2 `markdown` adapter):
+
+- 5,000 levels of nested emphasis (about 10 KB) take about 3 s.
+- 20,000 levels (about 40 KB) take about 43 s.
+
+That is roughly quadratic, so the default 2 MiB file cap admits inputs that would take far longer. Deeply indented nested lists are suspected to behave the same way but haven't been measured yet.
+
+The cost is deterministic and affects build time only:
+
+- Publication is atomic, so a stalled build publishes nothing.
+- Nothing executes.
+- Every platform gives the same result.
+
+Until this is hardened, the only bound on parse time is an external one, such as a CI job timeout. Builds of untrusted contributions (§2.9) should always run with one.
+
+The planned mitigation is a pre-parse structural budget: a linear scan that rejects documents whose delimiter runs or container nesting exceed limits, through the existing `onInvalid` policy. The limits depend only on the bytes, so the outcome stays deterministic. A wall-clock limit that *skips* slow files is rejected, because published output would then depend on machine speed (ARCHITECTURE §6.3). This hardening is a v0.1 release requirement (IMPLEMENTATION_ROADMAP M5).
 
 ### 2.5 Excessively Large Documents and Corpora
 
