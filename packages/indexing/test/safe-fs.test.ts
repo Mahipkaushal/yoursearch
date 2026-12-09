@@ -138,6 +138,49 @@ describe('SafeFileSystem', () => {
     expect(files.filter((f) => f.endsWith('/a.md'))).toEqual(['docs/a.md']);
   });
 
+  // macOS temporary directories live under /var, a symbolic link to /private/var.
+  it('confines correctly when the root itself is reached through a symbolic link', async (ctx) => {
+    const real = project();
+    const alias = join(realpathSync(tempDir()), 'alias');
+    try {
+      symlinkSync(real, alias, 'junction');
+    } catch {
+      ctx.skip();
+    }
+    const fs = createSafeFileSystem({ root: alias, excluded: ['public/search', '.yoursearch'] });
+    expect(await fs.glob(['docs/**/*.md'])).toEqual(['docs/a.md', 'docs/b.md', 'docs/sub/c.md']);
+    expect(new TextDecoder().decode(await fs.readFile('docs/a.md', { maxBytes: 10 }))).toBe('a');
+    await expect(fs.readFile('../x.md', { maxBytes: 10 })).rejects.toMatchObject({
+      code: 'PATH_INVALID',
+    });
+  });
+
+  // GitHub's Windows runners use the 8.3 short name C:\Users\RUNNER~1 in TEMP; the JS
+  // realpathSync keeps it while the native realpath expands it.
+  it.runIf(process.platform === 'win32')(
+    'confines correctly when the root is a Windows 8.3 short path',
+    async (ctx) => {
+      const real = realpathSync(tempDir('ys-indexing-long-directory-name-'));
+      writeFiles(real, { 'docs/a.md': 'a' });
+      const { execFileSync } = await import('node:child_process');
+      const short = execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:YS_DIR).ShortPath',
+        ],
+        { encoding: 'utf8', env: { ...process.env, YS_DIR: real } },
+      ).trim();
+      // 8.3 name generation can be disabled per volume.
+      if (short === '' || short.toLowerCase() === real.toLowerCase()) ctx.skip();
+      const fs = createSafeFileSystem({ root: short, excluded: [] });
+      expect(await fs.glob(['docs/*.md'])).toEqual(['docs/a.md']);
+      expect(new TextDecoder().decode(await fs.readFile('docs/a.md', { maxBytes: 10 }))).toBe('a');
+    },
+  );
+
   it('fails on names that differ only by Unicode normalization', async (ctx) => {
     const root = realpathSync(tempDir());
     mkdirSync(join(root, 'docs'));

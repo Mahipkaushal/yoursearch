@@ -284,6 +284,25 @@ describe('markdown adapter: hostile input', () => {
     await expect(run(markdownAdapter, opts, { 'docs/l.md': lists })).resolves.toBeDefined();
   });
 
+  // remark-gfm's literal-autolink tree transform recursed once per nesting level, so the
+  // depth at which parsing overflowed the stack differed between x64 and arm64 (TD-26 item 19).
+  it('parses nesting far beyond any platform stack limit, the same on every platform', async () => {
+    const nested = `${'> '.repeat(20_000)}deep text\n\nshallow text`;
+    const { drafts, logged } = await run(markdownAdapter, opts, { 'docs/n.md': nested });
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.content).toContain('shallow text');
+    expect(logged.map((l) => l.code)).toEqual(['AST_DEPTH_EXCEEDED']);
+  });
+
+  it('keeps literal autolinks as plain text', async () => {
+    const { drafts } = await run(markdownAdapter, opts, {
+      'docs/a.md': 'Visit https://example.com/a_b or www.example.org, mail me@example.com.',
+    });
+    expect(drafts[0]?.content).toBe(
+      'Visit https://example.com/a_b or www.example.org, mail me@example.com.',
+    );
+  });
+
   it('keeps prototype-like frontmatter keys as plain data on a null-prototype object', async () => {
     const { drafts } = await run(markdownAdapter, opts, {
       'docs/p.md': '---\n__proto__: { polluted: true }\nconstructor: x\n---\nbody',

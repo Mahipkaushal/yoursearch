@@ -36,6 +36,14 @@ describe('mdx adapter', () => {
     expect(content).not.toContain('Heads up');
   });
 
+  it('parses deeply nested JSX without depending on the platform stack size', async () => {
+    const nested = `${'<A>'.repeat(20_000)}deep${'</A>'.repeat(20_000)}\n\nshallow text`;
+    const { drafts, logged } = await run(mdxAdapter, opts, { 'content/n.mdx': nested });
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.content).toContain('shallow text');
+    expect(logged.map((l) => l.code)).toEqual(['AST_DEPTH_EXCEEDED']);
+  });
+
   it('excludes listed components and indexes listed string attributes', async () => {
     const { drafts } = await run(
       mdxAdapter,

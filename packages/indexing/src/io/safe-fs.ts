@@ -22,7 +22,12 @@ export class SafeFsError extends Error {
 }
 
 export interface SafeFsOptions {
-  /** Real (symlink-resolved) absolute project root. */
+  /**
+   * Absolute project root. It is canonicalized with the same native `realpath` used for
+   * every path compared against it, so a root reached through a symbolic link (macOS
+   * `/var` is `/private/var`) or a Windows 8.3 short name (`RUNNER~1`) still confines
+   * correctly.
+   */
   readonly root: string;
   /** Project-relative POSIX directories never listed or read (output and build directories). */
   readonly excluded: readonly string[];
@@ -50,11 +55,13 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  * coexist on default Windows and macOS file systems (ARCHITECTURE section 6.3).
  */
 export function createSafeFileSystem(options: SafeFsOptions): SafeFileSystem {
-  const root = options.root;
+  /** Canonical root, resolved once on first use. */
+  let rootPromise: Promise<string> | undefined;
+  const realRoot = (): Promise<string> => (rootPromise ??= realpath(options.root));
   /** Logical (NFC) path to real absolute path, filled while listing. */
   const realPaths = new Map<string, string>();
 
-  const insideRoot = (real: string): boolean => {
+  const insideRoot = (real: string, root: string): boolean => {
     const rel = relative(root, real);
     return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
   };
@@ -64,6 +71,7 @@ export function createSafeFileSystem(options: SafeFsOptions): SafeFileSystem {
     globs: readonly CompiledGlob[],
     ignore: readonly CompiledGlob[],
   ): Promise<string[]> {
+    const root = await realRoot();
     const results = new Set<string>();
     const bases = [...new Set(globs.map((g) => g.base))].sort(compare);
     // Walk each distinct base once; a base inside another base is covered by it.
@@ -112,7 +120,7 @@ export function createSafeFileSystem(options: SafeFsOptions): SafeFileSystem {
             } catch {
               continue;
             }
-            if (!insideRoot(target)) {
+            if (!insideRoot(target, root)) {
               options.onWarning?.(
                 'SYMLINK_OUTSIDE_ROOT',
                 childLogical,
@@ -144,6 +152,7 @@ export function createSafeFileSystem(options: SafeFsOptions): SafeFileSystem {
 
   /** Map a logical path to a real path inside the root, or undefined if it does not exist. */
   async function resolveLogical(logical: string): Promise<string | undefined> {
+    const root = await realRoot();
     const known = realPaths.get(logical);
     const candidate = known ?? join(root, ...logical.split('/'));
     let real: string;
@@ -152,7 +161,7 @@ export function createSafeFileSystem(options: SafeFsOptions): SafeFileSystem {
     } catch {
       return undefined;
     }
-    if (!insideRoot(real)) {
+    if (!insideRoot(real, root)) {
       throw new SafeFsError(
         'PATH_OUTSIDE_ROOT',
         `${JSON.stringify(logical)} resolves outside the project root`,

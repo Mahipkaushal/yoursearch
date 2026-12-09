@@ -3,7 +3,7 @@ import remarkFrontmatter from 'remark-frontmatter';
 import remarkGfm from 'remark-gfm';
 import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
-import { unified } from 'unified';
+import { unified, type Data, type Processor } from 'unified';
 import { z } from 'zod';
 
 import { VERSION } from '../version.ts';
@@ -67,12 +67,38 @@ export interface MarkdownLikeSpec<Options extends MarkdownOptions> {
   readonly jsx?: (options: Options) => ExtractOptions['jsx'];
 }
 
-const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkFrontmatter, ['yaml']);
+type FromMarkdownExtensions = NonNullable<Data['fromMarkdownExtensions']>;
+
+/**
+ * Drops the mdast tree transforms that the remark plugins register (with the pinned versions,
+ * only `remark-gfm`'s literal-autolink transform). That transform walks the tree recursively,
+ * so a deeply nested document overflows the call stack at a depth that depends on the CPU
+ * architecture: the same file was indexed on x64 and rejected on arm64. Parsing without it
+ * uses no recursion proportional to nesting depth. Extraction flattens links to their text,
+ * so the extracted output is unchanged (TECHNICAL_DECISIONS TD-26 item 19).
+ */
+function withoutTreeTransforms(this: Processor): void {
+  const data = this.data();
+  const strip = (extensions: FromMarkdownExtensions): FromMarkdownExtensions =>
+    extensions.map((extension) =>
+      Array.isArray(extension)
+        ? extension.map((one) => ({ ...one, transforms: [] }))
+        : { ...extension, transforms: [] },
+    );
+  data.fromMarkdownExtensions = strip(data.fromMarkdownExtensions ?? []);
+}
+
+const markdownParser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkFrontmatter, ['yaml'])
+  .use(withoutTreeTransforms);
 const mdxParser = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkFrontmatter, ['yaml'])
-  .use(remarkMdx);
+  .use(remarkMdx)
+  .use(withoutTreeTransforms);
 
 /** Plain text of a Markdown string (used by the JSON adapter's `contentFormat: 'markdown'`). */
 export function markdownToText(markdown: string, maxDepth: number): string {
