@@ -150,6 +150,10 @@ importers:
       '@yoursearch/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@yoursearch/indexing':
+        specifier: workspace:*
+        version: link:../indexing
 
 packages:
 

@@ -8,7 +8,9 @@
  *    or a file truncated mid-deploy, so it is a retryable fetch failure.
  * 5. Validate with core's `parseManifest`. Its `YourSearchError`s propagate unchanged.
  * 6. Resolve every artifact URL (origin and directory rule).
- * 7. Check the declared index size against `maxIndexRawBytes`, before any artifact request.
+ * 7. Check the declared sizes against `maxIndexRawBytes`, before any artifact request: the
+ *    summed index files, and each document-store chunk on its own. The chunk check is not a
+ *    cumulative document-store limit; it bounds the buffer a single chunk download allocates.
  *
  * No artifact is fetched here. Every failure is a `SearchClientError` or core's
  * `YourSearchError` (TD-28, M3-D2).
@@ -25,7 +27,10 @@ export const MAX_MANIFEST_BYTES = 1024 * 1024;
 export interface LoadManifestOptions {
   /** The configured manifest URL, already validated by `resolveManifestUrl`. */
   readonly manifestUrl: URL;
-  /** Upper bound for the summed declared size of the index files. */
+  /**
+   * Upper bound for the summed declared size of the index files, and for the declared size
+   * of each individual document-store chunk (S3 review decision).
+   */
   readonly maxIndexRawBytes: number;
   readonly fetch: FetchLike;
   /** Aborts the load attempt (for example on `destroy()`). */
@@ -83,7 +88,17 @@ export async function loadManifest(options: LoadManifestOptions): Promise<Loaded
   let indexBytes = 0;
   for (const partition of manifest.partitions) {
     artifactUrl(partition.index);
-    for (const chunk of partition.docStore.chunks) artifactUrl(chunk);
+    for (const chunk of partition.docStore.chunks) {
+      artifactUrl(chunk);
+      if (chunk.bytes > options.maxIndexRawBytes) {
+        throw new SearchClientError(
+          'INDEX_TOO_LARGE',
+          `document-store chunk ${chunk.path} declares ${chunk.bytes} bytes, above ` +
+            `maxIndexRawBytes (${options.maxIndexRawBytes}), which also limits each chunk`,
+          { retryable: false },
+        );
+      }
+    }
     indexBytes += partition.index.bytes;
   }
   if (indexBytes > options.maxIndexRawBytes) {

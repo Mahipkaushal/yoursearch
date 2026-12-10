@@ -296,6 +296,46 @@ describe('loadManifest: declared index size (T-S1)', () => {
   });
 });
 
+describe('loadManifest: declared chunk size (per-chunk ceiling, S3 review decision)', () => {
+  /** The fixture manifest with one chunk declaring `bytes`. */
+  function withChunkBytes(bytes: number): string {
+    const json = manifestJson(artifacts);
+    json.partitions[0].docStore.chunks[0].bytes = bytes;
+    return JSON.stringify(json);
+  }
+
+  it('rejects a chunk declared above maxIndexRawBytes before any artifact request', async () => {
+    const limit = 10 * PARTITION.index.bytes;
+    const { error, calls } = await run(serve(withChunkBytes(limit + 1)), {
+      maxIndexRawBytes: limit,
+    });
+    const e = expectClientError(error, 'INDEX_TOO_LARGE', false);
+    expect(e.message).toContain(String(limit + 1));
+    expect(e.message).toContain('which also limits each chunk');
+    expect(calls.map((c) => c.url)).toEqual([MANIFEST_URL.href]);
+  });
+
+  it('accepts a chunk declared exactly at the limit', async () => {
+    const limit = 10 * PARTITION.index.bytes;
+    const { result } = await run(serve(withChunkBytes(limit)), { maxIndexRawBytes: limit });
+    expect(result?.indexBytes).toBe(PARTITION.index.bytes);
+  });
+
+  it('is not a cumulative limit: chunks summing above maxIndexRawBytes are accepted', async () => {
+    const json = manifestJson(artifacts);
+    const chunk = json.partitions[0].docStore.chunks[0];
+    const limit = PARTITION.index.bytes;
+    json.partitions[0].docStore.chunks = Array.from({ length: 10 }, (_, i) => ({
+      ...chunk,
+      path: `main.docs.${i}.json`,
+      bytes: limit, // each at the limit, ten times the limit in total
+    }));
+    const { result, error } = await run(serve(JSON.stringify(json)), { maxIndexRawBytes: limit });
+    expect(error).toBeUndefined();
+    expect(result?.manifest.partitions[0]?.docStore.chunks).toHaveLength(10);
+  });
+});
+
 describe('loadManifest: aborting the attempt', () => {
   it('rejects with ABORTED without a request when the signal is already aborted', async () => {
     const controller = new AbortController();

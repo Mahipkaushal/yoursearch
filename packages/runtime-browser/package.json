@@ -23,5 +23,8 @@
   },
   "dependencies": {
     "@yoursearch/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@yoursearch/indexing": "workspace:*"
   }
 }

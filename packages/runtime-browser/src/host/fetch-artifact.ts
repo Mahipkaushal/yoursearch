@@ -28,7 +28,7 @@ import {
 import type { Sha256Hex } from './integrity.ts';
 import { finalResponseUrl } from './urls.ts';
 
-/** Why an artifact failed; the generation rules (step S4) are based on it. */
+/** Why an artifact failed; the generation rules (host.ts, section 7.5) are based on it. */
 export type ArtifactFailureReason =
   | 'too-large' // declared size above the per-file ceiling
   | 'network' // the request or the body stream failed
@@ -36,7 +36,16 @@ export type ArtifactFailureReason =
   | 'origin' // served from another origin
   | 'size' // more or fewer bytes than declared
   | 'sha256' // hash mismatch
-  | 'encoding'; // not valid UTF-8
+  | 'encoding' // not valid UTF-8
+  | 'malformed'; // a document-store chunk that is not a JSON array of documents
+
+/** Reasons meaning the content is not what a build wrote: refetch with `cache: 'reload'`. */
+const RELOAD_REASONS: ReadonlySet<ArtifactFailureReason> = new Set([
+  'size',
+  'sha256',
+  'encoding',
+  'malformed',
+]);
 
 /**
  * A `SearchClientError` with artifact details for the host. Internal: it serializes like
@@ -71,9 +80,16 @@ export class ArtifactError extends SearchClientError {
     this.path = details.path;
     this.reason = details.reason;
     this.status = details.status;
-    this.reloadOnRetry =
-      details.reason === 'size' || details.reason === 'sha256' || details.reason === 'encoding';
+    this.reloadOnRetry = RELOAD_REASONS.has(details.reason);
   }
+}
+
+/**
+ * The artifact path the next load attempt must fetch with `cache: 'reload'` because of this
+ * error (M3-D16), or `undefined`. Executors collect these into the next `reloadPaths`.
+ */
+export function reloadPathOf(error: unknown): string | undefined {
+  return error instanceof ArtifactError && error.reloadOnRetry ? error.path : undefined;
 }
 
 export interface FetchArtifactOptions {

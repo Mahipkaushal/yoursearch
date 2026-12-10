@@ -2,7 +2,7 @@
 
 The browser runtime of YourSearch. It loads the static index artifacts produced by `yoursearch build`, enforces the loading limits, verifies every file against its SHA-256, and searches in a Web Worker, falling back automatically to the main thread. It depends only on `@yoursearch/core` and works without any UI framework.
 
-> **In development (milestone M3).** Not published yet. The package is being built step by step (see TECHNICAL_DECISIONS TD-28). At this step it contains only the runtime's error type, `SearchClientError`. The search client arrives in a later step.
+> **In development (milestone M3).** Not published yet. The package is being built step by step (see TECHNICAL_DECISIONS TD-28). At this step its public API is only the runtime's error type, `SearchClientError`. The internal loader (manifest, verified downloads, document store) exists; the search client that uses it arrives in a later step.
 
 ## Errors
 

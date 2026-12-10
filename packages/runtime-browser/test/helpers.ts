@@ -6,7 +6,9 @@ import {
   serializeManifest,
   type FileRef,
   type IndexManifest,
+  type IndexSettings,
   type SearchDocument,
+  type UnidentifiedManifest,
 } from '@yoursearch/core';
 
 import type { FetchLike } from '../src/host/http.ts';
@@ -43,11 +45,16 @@ export interface Artifacts {
   readonly manifestText: string;
   /** Artifact file name -> text. */
   readonly files: ReadonlyMap<string, string>;
+  /** Artifact file name -> raw bytes, served instead of `files` (non-UTF-8 test content). */
+  readonly binary?: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
 }
 
 /** Build real artifacts with core's public API, hashed and named like `yoursearch build`. */
-export function buildArtifacts(docs: readonly SearchDocument[] = [doc('a'), doc('b')]): Artifacts {
-  const built = buildIndex(docs, { filters: ['type'] });
+export function buildArtifacts(
+  docs: readonly SearchDocument[] = [doc('a'), doc('b')],
+  settings: IndexSettings = { filters: ['type'] },
+): Artifacts {
+  const built = buildIndex(docs, settings);
   const files = new Map<string, string>();
   const ref = (name: string, text: string): FileRef => {
     const hash = sha256(text);
@@ -116,3 +123,85 @@ export function must<T>(value: T | undefined): T {
   if (value === undefined) throw new Error('expected a value');
   return value;
 }
+
+/** The URL an artifact is served at, next to the manifest. */
+export const artifactHref = (path: string): string => new URL(path, MANIFEST_URL).href;
+
+/** Artifact file name of a URL (the last path segment). */
+export const fileName = (url: URL): string => url.pathname.split('/').at(-1) ?? '';
+
+/**
+ * A recording fetch serving `artifacts` like a static host: the manifest at `MANIFEST_URL`,
+ * files next to it, 404 otherwise. `intercept` may answer a request first (return a Response
+ * or a promise of one) or pass it on (return `undefined`).
+ */
+export function serveSite(
+  artifacts: Artifacts,
+  intercept?: (url: URL, init: RequestInit) => Response | Promise<Response> | undefined,
+): { readonly fetch: FetchLike; readonly calls: FetchCall[] } {
+  return fakeFetch((url, init) => {
+    const custom = intercept?.(url, init);
+    if (custom !== undefined) return custom;
+    if (url.href === MANIFEST_URL.href) return respond(artifacts.manifestText, { url: url.href });
+    const body = artifacts.binary?.get(fileName(url)) ?? artifacts.files.get(fileName(url));
+    return body === undefined
+      ? respond('not found', { status: 404, url: url.href })
+      : respond(body, { url: url.href });
+  });
+}
+
+/**
+ * Replace the content of one artifact and re-declare its size and SHA-256 in the manifest
+ * (new `buildId`), as a build that wrote that content would. The path stays the same.
+ */
+export function replaceFile(
+  artifacts: Artifacts,
+  path: string,
+  content: string | Uint8Array<ArrayBuffer>,
+): Artifacts {
+  const bytes =
+    typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength;
+  const update = (ref: FileRef): FileRef =>
+    ref.path === path ? { path, bytes, sha256: sha256(content) } : ref;
+  const { buildId: _old, ...rest } = artifacts.manifest;
+  const unidentified: UnidentifiedManifest = {
+    ...rest,
+    partitions: rest.partitions.map((p) => ({
+      ...p,
+      index: update(p.index),
+      docStore: { ...p.docStore, chunks: p.docStore.chunks.map(update) },
+    })),
+  };
+  const manifest: IndexManifest = {
+    ...unidentified,
+    buildId: sha256(serializeManifest(unidentified)),
+  };
+  const files = new Map(artifacts.files);
+  const binary = new Map(artifacts.binary);
+  if (typeof content === 'string') {
+    files.set(path, content);
+    binary.delete(path);
+  } else {
+    binary.set(path, content);
+  }
+  return { manifest, manifestText: serializeManifest(manifest), files, binary };
+}
+
+export interface Deferred<T> {
+  readonly promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: Error): void;
+}
+
+export function deferred<T>(): Deferred<T> {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: Error) => void = () => undefined;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Let pending promise reactions and stream reads run. */
+export const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
