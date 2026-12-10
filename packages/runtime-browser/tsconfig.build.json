@@ -5,6 +5,10 @@
     "outDir": "dist",
     "composite": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo",
+    // Host code (src/host) runs in a Worker or on the main thread. It uses only APIs that
+    // both scopes provide (fetch, Response, URL, TextDecoder, AbortSignal); the DOM library
+    // types them. The Worker entry gets its own WebWorker-typed config with that file (S6).
+    "lib": ["ES2022", "DOM"],
     "types": []
   },
   "include": ["src/**/*.ts"],
