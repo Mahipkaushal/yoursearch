@@ -1,6 +1,6 @@
 # YourSearch — Implementation Roadmap
 
-> Status: Proposed (Task 0, revision 2). **Implementation starts only after this plan is approved.**
+> Status: Accepted (Task 0, revision 2). M0–M2 accepted (M2: 2026-12-10, PR #2). M3 planning approved (TECHNICAL_DECISIONS TD-28); M3 implementation in progress.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -177,12 +177,12 @@ Test and measurement assets:
 - **Carried forward:**
   - pathological Markdown hardening: **required before v0.1** (M5, SECURITY §2.4);
   - npm scope and CLI name verification (Q11): at the first publication preparation (M5);
-  - `FileRef.gzipBytes`: decided in M3 planning (TD-26 #3).
+  - `FileRef.gzipBytes`: decided in M3 planning. It is not added; the manifest format is unchanged (TD-28, M3-D1).
 
 #### M3 — Browser Runtime and `examples/basic`
 
 - `@yoursearch/runtime-browser`:
-  - manifest and artifact loader with `maxIndexRawBytes` checked before and during download (and `maxIndexTransferBytes` against a compressed-size estimate, if the manifest gains one: `FileRef.gzipBytes` was deferred from M2 and is decided in M3 planning, TD-26 #3), and SHA-256 verification
+  - manifest and artifact loader with `maxIndexRawBytes` checked before and during download (the manifest gains no compressed-size estimate, so there is no client-side `maxIndexTransferBytes`; the compressed budget stays a build-time gate: TD-28, M3-D1), and SHA-256 verification
   - Worker execution with automatic main-thread fallback
   - the Worker protocol (latest-wins)
   - preload strategies

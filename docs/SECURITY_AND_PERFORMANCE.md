@@ -1,6 +1,6 @@
 # YourSearch — Security and Performance
 
-> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (§1–3) covers threats, safeguards, and default limits. Part B (§4–5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (§5).
@@ -298,8 +298,6 @@ The earlier single "25 MiB" limit always meant **uncompressed** bytes. It is unc
 | Uncompressed index, build budget (`budgets.maxIndexRawBytes`) | warning above **10 MiB**, failure above **25 MiB** | `yoursearch build` | Warning, then build error. Raising it is explicit and requires raising the client limit to match. |
 | Compressed index, build budget (`budgets.maxIndexTransferBytes`) | warning above **2 MiB**, failure above **5 MiB** (gzip) | `yoursearch build` | Warning, then build error. |
 | Compressed index, client (`maxIndexTransferBytes`) | **5 MiB** (gzip estimate) | `runtime-browser`, before download, against the build's gzip estimate recorded in the manifest. Fetch exposes only decoded bytes while streaming, so the actual transfer can't be metered then. It is reported afterwards from Resource Timing `transferSize` where available. | `INDEX_TOO_LARGE`. |
-
-*Format addition deferred to M3 (decided at M2, TD-26):* to let the client enforce the compressed limit before downloading, `FileRef` could gain an optional `gzipBytes` estimate written by the build. M2 keeps the manifest format unchanged. The compressed limit is enforced at build time (`budgets.maxIndexTransferBytes`) and the gzip and brotli sizes are reported in the publication report. The field is revisited in M3, when the browser runtime needs it.
 | Document-store chunk target (`docStore.chunkTargetBytes`) | **256 KiB** raw | `core.buildIndex` | A chunk only exceeds it when a single document is larger |
 | Document-store maximum chunk (`docStore.maxChunkBytes`) | **1 MiB** raw | `core.buildIndex` | Build error. Only reachable with `store.content: 'full'` and very large documents. |
 | Document-store cache (`docStoreCacheBytes`) | **8 MiB** raw, LRU; chunks for the current page are pinned | `runtime-browser` | Least-recently-used chunks are evicted |
@@ -307,6 +305,8 @@ The earlier single "25 MiB" limit always meant **uncompressed** bytes. It is unc
 | Query length and term count | 256 chars, 12 terms | `core` (§3.3) | Truncated, `truncated: true` |
 | `limit` and `offset` | max 50 and max 500 | `core` (§3.3) | `QUERY_INVALID` |
 | Client input debounce | 120 ms | `ui` controller | — |
+
+*Compressed-size estimate (decided in M3 planning, TECHNICAL_DECISIONS TD-28, M3-D1):* the manifest does **not** gain a `FileRef.gzipBytes` estimate, and `formatVersion` stays 1. A build-time gzip size can't bound the actual transfer, which depends on the host's encoding. So in v0.1 the compressed limit is enforced only at build time (`budgets.maxIndexTransferBytes`), and the client-side `maxIndexTransferBytes` row above is not implemented. The client enforces `maxIndexRawBytes` from the declared sizes before download and the exact sizes during download. Gzip and brotli sizes stay in the publication report, and observed transfer sizes are measured by the M5 benchmarks.
 
 Memory note: while the index loads, peak memory is roughly the response text plus the parsed JSON plus the deserialized index (§4.3). The steady-state footprint is the deserialized index plus the document-store cache. The benchmarks report both (§5.4). No browser capacity is claimed beyond what they measure.
 

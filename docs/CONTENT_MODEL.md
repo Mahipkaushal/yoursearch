@@ -1,6 +1,6 @@
 # YourSearch — Content Model
 
-> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document defines the normalized document contract, the path every document takes from source to index, and the `ContentAdapter` plugin interface. It also specifies how each built-in adapter produces documents. The types live in `@yoursearch/core` as type-only exports. Zod validation schemas for them live in `@yoursearch/indexing`, so the browser bundle never ships Zod.

@@ -1,11 +1,11 @@
 # YourSearch — Technical Decisions
 
-> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
 
-Exact dependency versions are pinned when the repository is scaffolded (M0). The major versions named here are the minimums the design assumes and will be checked against the registry at that time.
+Exact dependency versions were pinned when the repository was scaffolded (M0) and are recorded in the individual decisions (for example TD-01, TD-02, TD-06). The major versions named in the summary are the minimums the design assumes.
 
 ---
 
@@ -31,7 +31,7 @@ Exact dependency versions are pinned when the repository is scaffolded (M0). The
 | Index format | — | JSON, content-hashed files, versioned manifest | Added (TD-14) |
 | Config loading | — | JSON by default (data only). TS/JS configs only with the explicit `--allow-code-config` opt-in, through Node's native type stripping. No loader dependency. | **Changed** at M2 (TD-15) |
 | CLI | — | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
-| File discovery | — | `node:fs` `glob`, with `tinyglobby` as fallback | Added (TD-17) |
+| File discovery | — | In-house matcher and walker, no dependency (TD-26 #6) | Added (TD-17), changed at M2 |
 | Lint/format | — | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
 | Release | — | Changesets, lockstep versions before 1.0, npm provenance | Open (TD-19) |
 | Hashing | — | `node:crypto` at build time, `crypto.subtle` in browsers | Added (TD-20) |
@@ -39,7 +39,7 @@ Exact dependency versions are pinned when the repository is scaffolded (M0). The
 | Artifact publication | Temp directory + rename | Content-addressed files plus a single atomic manifest replacement | **Changed** (TD-22) |
 | Release scope | — (first Task 0 draft put everything in v0.1) | v0.1 is the static product. PDF, URL, server, and hybrid come after it. | **Changed** (TD-23) |
 
-Runtime dependency count per published package (target): `core` 1, `runtime-browser` 0 beyond `core`, `ui` 0 beyond `runtime-browser` (React is a peer), `config` 1, `adapters` about 10 small unified-ecosystem packages, `cli` 0 beyond workspace packages. Later: `adapter-pdf` 1–2 (M6), `runtime-server` 3 (M8). **This revision adds no new dependencies.**
+Runtime dependency count per published package (target): `core` 1, `runtime-browser` 0 beyond `core`, `ui` 0 beyond `runtime-browser` (React is a peer), `config` 1, `adapters` about 10 small unified-ecosystem packages, `cli` 0 beyond workspace packages. Later: `adapter-pdf` 1–2 (M6), `runtime-server` 3 (M8).
 
 ---
 
@@ -59,7 +59,6 @@ Runtime dependency count per published package (target): `core` 1, `runtime-brow
   - Dependency lifecycle scripts are blocked by default (pnpm 10 behaviour). Only packages that need a build step and have been reviewed go into `onlyBuiltDependencies`.
   - Set `minimumReleaseAge` so freshly published (possibly compromised) versions aren't installed straight away.
   - `strict-peer-dependencies`, plus a frozen lockfile in CI.
-- **Environment note:** this machine has Node 24 and Corepack 0.36 but no pnpm. Corepack is no longer bundled with Node starting at v25, so the contributor guide documents both `corepack enable` and a standalone pnpm install.
 - **Version pinned at M0: pnpm 11.29.0, not 12.x.** pnpm 12 ships as a native (Rust) executable. On the maintainer's Windows machine, Windows Application Control blocked the downloaded, not-yet-reputable binary. pnpm 11 is maintained, runs on Node.js, and is not subject to executable-blocking policies, so it is the more portable choice for contributors. Revisit when pnpm 12 binaries are reliably signed and trusted.
 - **As implemented at M0:** `minimumReleaseAge: 10080` (7 days) and `strictPeerDependencies: true` are set in `pnpm-workspace.yaml`. No dependency currently needs a lifecycle script, so no build-script allowlist exists yet. Catalogs will be introduced when a second package shares a dependency.
 - **File system requirement:** pnpm links workspace packages with symlinks, which exFAT and FAT32 drives can't create, even with `node-linker=hoisted`. Repositories must live on a file system with symlink support (documented in CONTRIBUTING.md).
@@ -358,13 +357,13 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 
 ## TD-26 M2 Implementation Decisions (Recorded at M2)
 
-Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design. Items 1–3 were decided by the maintainer before implementation (2026-12-08). **All 20 were accepted with M2 (2026-12-10, PR #2).** Item 3 is reopened in M3 planning.
+Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design. Items 1–3 were decided by the maintainer before implementation (2026-12-08). **All 20 were accepted with M2 (2026-12-10, PR #2).** Item 3 was resolved in M3 planning: no manifest format change (TD-28, M3-D1).
 
 | # | Decision | Reason |
 | --- | --- | --- |
 | 1 | Code configs need the explicit `--allow-code-config` opt-in (TD-15 changed) | A config file must never execute merely because it exists. JSON stays the default, data-only format. |
 | 2 | `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability`, and `SkipReason` are **type-only** exports of `@yoursearch/core` | An intentional M2 addition to the public API. Both `adapters` and `indexing` need them, and core is their only shared dependency (ARCHITECTURE §3.1). No runtime export, algorithm, or manifest change: a test asserts core's runtime exports are unchanged, and a third-party adapter is compiled against the types. |
-| 3 | `FileRef.gzipBytes` is **deferred to M3** | No manifest format change in M2. The gzip budget is enforced at build time and reported in the publication report. |
+| 3 | `FileRef.gzipBytes` is **deferred to M3** (*resolved in TD-28: not added*) | No manifest format change in M2. The gzip budget is enforced at build time and reported in the publication report. |
 | 4 | The adapter contract is minimal for v0.1: the only capability is `'filesystem'`, and `AdapterContext` has no `fetcher` or `cache` | No placeholder APIs (ARCHITECTURE §2.3). The URL adapter adds them in M7. |
 | 5 | `DiagnosticLogger` has two additions to the sketched info/warn/error: `invalid()` (a malformed document, handled by `onInvalid`) and `skip()` (a file excluded by a safety limit, with a reason code) | Adapters must report `INVALID`, `NOT_TEXT`, and `FILE_TOO_LARGE` exclusions so that the publication report can list them. |
 | 6 | File discovery uses an in-house glob matcher and directory walker instead of `node:fs` `glob` (TD-17) | Confinement stays under our control: symbolic links are followed only inside the root, with cycle detection; dotfiles, `node_modules`, `outDir`, and `.yoursearch` are excluded; names are NFC; case and normalization collisions are errors; order is by code point. Supported syntax: `*`, `?`, `**`, `{a,b}`, `[...]`. No dependency. |
@@ -398,6 +397,48 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - Pull-request run [48379097205](https://github.com/Mahipkaushal/yoursearch/actions/runs/48379097205): ran the partial matrix (four test jobs, all passed), with the determinism comparison skipped as designed.
 
   The commit was validated by exactly one matrix.
+
+## TD-28 M3 Browser Runtime Decisions (Approved in Planning, 2026-12-10)
+
+- **Context:** M3 builds `@yoursearch/runtime-browser` and `examples/basic`. Before implementation, the maintainer reviewed the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) in three revisions and approved decisions M3-D1 … M3-D16 and trade-offs T1–T6 on 2026-12-10.
+- **Status:** approved design, **not yet implemented**. Deviations found during implementation are added below as dated "As implemented (M3)" notes, as in TD-24 and TD-26. ARCHITECTURE §3.6 and §8.1 and SECURITY §2.7, §3.4, and §4.4 still describe the Task 0 sketch where it differs. They are updated as M3 lands (step S12).
+- **Scope boundaries:**
+  - No change to core's source or public API (the only core addition is a test, M3-D1b).
+  - No manifest format change.
+  - No change to M2 packages.
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| M3-D1 | **No `FileRef.gzipBytes`.** `formatVersion` stays 1, unchanged. No client-side `maxIndexTransferBytes`. The compressed budget remains a build-time gate (`budgets.maxIndexTransferBytes`). The client enforces `maxIndexRawBytes` from the declared sizes before download and the exact sizes during download. | A build-time gzip size can't bound the actual transfer, which depends on the host's encoding. The raw limit is the real memory and parse-time bound. Gzip output length hasn't been shown to be identical across CPU architectures and Node versions, and `buildId` would depend on it. Closes TD-26 #3. |
+| M3-D1b | Readers ignore unknown keys in `FileRef` and at the manifest top level; settings sections stay exact. Pinned by a core test, no core code change. | Current `parseManifest` already behaves this way, undocumented. Making it the rule lets future optional fields arrive without a format break. |
+| M3-D2 | **Runtime-owned errors.** Core's `ErrorCode` and `YourSearchError` are unchanged. `runtime-browser` defines `SearchClientError` (`code`, `retryable`) with `INDEX_FETCH_FAILED`, `INDEX_TOO_LARGE`, `INDEX_INTEGRITY_FAILED`, `WORKER_FAILED`, `ABORTED`, `INTERNAL_ERROR`. Errors raised by core are re-created as the caller's `YourSearchError` at the executor boundary. Every client rejection is one of the two classes. `SearchClientError` does not extend `YourSearchError`. | Core stays free of browser transport semantics. `YourSearchError.code` is typed `ErrorCode`, so a subclass can't widen it without a core change. Callers distinguish errors by `code`. |
+| M3-D3 | Artifacts resolve against the manifest's final URL. Every response (manifest after redirects, every artifact) must keep the configured manifest URL's origin, otherwise `INDEX_FETCH_FAILED` (not retryable). A cross-origin manifest is allowed with CORS. | Defense in depth on top of `parseManifest`'s bare-file-name rule; supports CDN-hosted indexes. |
+| M3-D4 | SHA-256 through `crypto.subtle`; `integrity: 'unavailable'` in insecure contexts; exact byte length always enforced; no JS SHA-256; no option to skip verification. | Keeps TD-20; no use case for turning a safety check off. |
+| M3-D5 | A transient chunk network error fails only that request. A chunk 404/410, size or hash mismatch, invalid UTF-8, or malformed chunk **invalidates the generation**: `ready → error` (retryable). Every outstanding and queued request of that generation (suggestions included) rejects with the same error (T6). A single main-thread delivery point guarantees that no result from an invalidated generation reaches a caller. No automatic reload. | Fresh CI builds publish one generation, so long-lived tabs lose old chunks on deploy. A reload is the only consistent recovery, and generations never mix. |
+| M3-D6 | Fall back to the main thread only for Worker-specific failures (no `Worker`, construction throws, `error` before `hello`, incompatible `hello`, unexpected failure before `ready`). Coded loading errors go to `error`. A crash after `ready` gives `WORKER_FAILED` (retryable). Optional `fallback` reason in the ready state. Full lifecycle contract (cases L1–L16): planning review §6.5. No startup timeout unless browser tests show an engine that fires no `error` event. | Main-thread retries of fetch, size, integrity, or format failures would only repeat them. Fallbacks must be visible to developers. |
+| M3-D7 | Strict latest-wins per lane (`search`, `suggest`), one engine slot, at most one pending request per lane. Superseded requests (queued or in flight) reject with `ABORTED`. The slot is released after core's synchronous engine phase. No cancel message. Caller signals reject immediately and are never forwarded to core. | A started engine query can't be interrupted. Dropping stale work before it starts and discarding late results gives every realistic guarantee. |
+| M3-D8 | Protocol v1. Main→Worker: `init`, `search`, `suggest`. Worker→main: `hello`, `progress`, `ready`, `released`, `result`, `error`. `ready` is the only readiness signal. `ready` and `result` carry `buildId`. Main checks that every result's envelope `buildId` and response `buildId` equal the generation's `buildId` from `ready`, and treats a mismatch as a protocol violation. Core response types are unchanged. | Explicit readiness; results provably belong to the generation that produced them. |
+| M3-D9 | A self-contained `worker.js` (esbuild), created by default from a relative `new URL('./worker.js', import.meta.url)`. The main-thread fallback is a code-split chunk loaded by dynamic `import()`. A standalone client build for pages without a bundler. | Core is downloaded once in the normal path; the same host code runs in both modes. |
+| M3-D10 | Public options: `manifestUrl`, `worker` (`false` or a factory), `preload` (`'none'` default, `'eager'`, `'idle'`), `maxIndexRawBytes`, `docStoreCacheBytes`. The §3.6 sketch's `integrity`, `maxIndexTransferBytes`, `fetch`, `'intent'`, and `worker: true` are removed. `preload()` never rejects. | Smallest useful API. "Intent" is a UI pattern (call `preload()` on focus), not something the runtime can detect. |
+| M3-D11 | Bundle budgets, gzip bytes: standalone Worker ≤ 20,000; main-thread fallback chunk(s) including the engine ≤ 20,000 (T4); main client entry ≤ 6,000, provisional until the first working build is measured. One script with identical minification and gzip-9 settings locally and in CI; raw and gzip sizes reported separately. The CI run (Linux, Node 24) is authoritative (T5). An overrun stops work for a decision; budgets are never raised silently. | Core plus MiniSearch already measures about 15,970 bytes gzip, so the limits are tight but evidence-based. |
+| M3-D12 | New dev dependencies `esbuild` and `@playwright/test` (exact pins, at least 7 days old), added when their steps start. An in-house fault-injecting static server. A Linux Playwright job (Chromium, Firefox, WebKit) and a bundle-size step in the partial CI tier. | TD-03 and TD-13 as designed. Real HTTP covers Worker-originated requests in every engine. |
+| M3-D13 | Parity tests require full `SearchResponse` equality across Node, the main thread, and the Worker. | Stronger than the ARCHITECTURE §9.1 minimum, which remains the contract. |
+| M3-D14 | Load-phase User Timing marks only; no per-query marks and no public debug hook until M5. | Bounded timeline entries on long-lived pages. |
+| M3-D15 | `examples/basic`: vanilla TypeScript compiled with `tsc`, standalone runtime files from the same origin, an index built by the workspace CLI, served by any static server, `preload()` on focus, text-node rendering only. | Proves I1 and I5 without a bundler. |
+| M3-D16 | The manifest is always fetched with `cache: 'no-cache'`. On retry, artifacts that failed size or hash checks are refetched with `cache: 'reload'`. Browser manifest cap 1 MiB. | Mid-deploy recovery; a corrupt response cached under an immutable name must not fail forever. |
+
+**Trade-offs (approved as recommended):**
+
+| # | Outcome |
+| --- | --- |
+| T1 | Runtime cancellations are `SearchClientError('ABORTED')`. Caller signals are not forwarded to core. Unexpected exceptions become `INTERNAL_ERROR`. |
+| T2 | Worker protocol violations fail closed: before `ready`, fall back to the main thread; after `ready`, `WORKER_FAILED`. Expected late messages for settled requests are dropped quietly. |
+| T3 | No timeout for a load that stalls after `hello` (also possible on the main thread) in M3; revisit with M5 data. |
+| T4 | The fallback budget covers only the chunks loaded because of fallback; the entry plus fallback sum is reported for information. |
+| T5 | The CI bundle measurement is authoritative; local runs use the identical script and record any difference. |
+| T6 | On generation invalidation, other outstanding requests reject with the same error as the failing request. |
+
+**Tests and sequence:** the planning review's testing matrix (§9) and steps S0–S12 (§13) are the M3 plan. S0 is this record plus the documentation status corrections.
 
 ## Dependency Admission Policy
 
