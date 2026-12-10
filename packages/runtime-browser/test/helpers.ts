@@ -9,7 +9,7 @@ import {
   type SearchDocument,
 } from '@yoursearch/core';
 
-import type { FetchLike } from '../src/host/load-manifest.ts';
+import type { FetchLike } from '../src/host/http.ts';
 
 export const SITE = 'https://site.test';
 export const MANIFEST_URL = new URL(`${SITE}/search/manifest.json`);
@@ -109,4 +109,10 @@ export function fakeFetch(handler: (url: URL, init: RequestInit) => Response | P
     return Promise.resolve(handler(url, init));
   };
   return { fetch, calls };
+}
+
+/** Unwrap a value the test requires to be present. */
+export function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('expected a value');
+  return value;
 }

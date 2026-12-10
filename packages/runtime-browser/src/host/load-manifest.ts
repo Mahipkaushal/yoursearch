@@ -16,13 +16,11 @@
 import { parseManifest, type FileRef, type IndexManifest } from '@yoursearch/core';
 
 import { SearchClientError } from '../errors.ts';
+import { aborted, describeCause, discardBody, ignore, type FetchLike } from './http.ts';
 import { assertSameOrigin, finalResponseUrl, resolveArtifactUrl } from './urls.ts';
 
 /** Largest manifest the browser reads (M3-D16). */
 export const MAX_MANIFEST_BYTES = 1024 * 1024;
-
-/** The subset of `fetch` the loader uses; injectable for tests (not public API). */
-export type FetchLike = (input: URL, init: RequestInit) => Promise<Response>;
 
 export interface LoadManifestOptions {
   /** The configured manifest URL, already validated by `resolveManifestUrl`. */
@@ -163,22 +161,8 @@ function decodeJson(bytes: Uint8Array, url: URL): unknown {
 /** A failed request or body read: cancelled by the attempt's signal, or a network failure. */
 function requestFailure(error: unknown, signal: AbortSignal, message: string): SearchClientError {
   if (signal.aborted) return aborted();
-  const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  return new SearchClientError('INDEX_FETCH_FAILED', `${message} (${reason})`, {
+  return new SearchClientError('INDEX_FETCH_FAILED', `${message} (${describeCause(error)})`, {
     retryable: true,
     cause: error,
   });
-}
-
-function aborted(): SearchClientError {
-  return new SearchClientError('ABORTED', 'loading was aborted', { retryable: false });
-}
-
-/** Release the connection of a response whose body will not be read. */
-function discardBody(response: Response): void {
-  response.body?.cancel().catch(ignore);
-}
-
-function ignore(): void {
-  // Cancelling a stream that already failed or finished may reject; nothing to do.
 }
