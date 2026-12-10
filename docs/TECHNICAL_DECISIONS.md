@@ -440,6 +440,14 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 **Tests and sequence:** the planning review's testing matrix (§9) and steps S0–S12 (§13) are the M3 plan. S0 is this record plus the documentation status corrections.
 
+**Clarifications approved during implementation** (the planning review lists the same ones under "Clarifications Approved During Implementation"; the other deviations reported per step are recorded with the M3 completion in S12):
+
+| Date | Topic | Clarification |
+| --- | --- | --- |
+| 2026-12-10 | T-G1 vs M3-D7 | Strict latest-wins takes precedence. If S2 supersedes S, S settles immediately with `ABORTED`. When generation loss is reported afterwards, A and S2 receive `E`. The in-flight-suggestion and queued-request loss cases are tested separately. |
+| 2026-12-10 | Worker `error.reloadPath` (M3-D8, M3-D16) | Optional. The Worker sets it only to an artifact path of its loaded manifest. The main thread validates the bare-file-name format and accepts it only for the current generation. A failure of either check is a protocol violation. The path is never used to build a URL. `ready` does not carry the artifact list. |
+| 2026-12-10 | `REQUEST_NOT_CLONEABLE` (M3-D2, M3-D8) | A request is structured-cloned at dispatch, by `postMessage` on the Worker path and explicitly by the local executor. A request that cannot be cloned rejects only itself with this new, not retryable client code. The Worker is unaffected, the generation stays valid, and the engine slot is freed. Requests are never transformed to make them cloneable. |
+
 ## Dependency Admission Policy
 
 A new runtime dependency must:

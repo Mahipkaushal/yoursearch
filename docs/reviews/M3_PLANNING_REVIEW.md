@@ -22,6 +22,14 @@
 
 Decisions are numbered **M3-D1 … M3-D16**. §4 lists them with their approval status. §14 lists trade-offs T1–T6 and their approved outcomes.
 
+## Clarifications Approved During Implementation
+
+Recorded as they are approved. They refine the plan without changing an approved decision; TD-28 carries the same notes.
+
+- **T-G1 (2026-12-10, S5 review).** Strict latest-wins (M3-D7) takes precedence over the T-G1 scenario as first written. If S2 supersedes S, S settles immediately with `ABORTED`. When generation loss is reported afterwards, A and S2 receive `E`. The intended cases are tested separately: an in-flight suggestion and a queued request both receive `E` (§9.12).
+- **Reload path in the Worker `error` message (2026-12-10, S5 review, for S6).** `error` gets an optional `reloadPath: string` (M3-D16). The Worker sets it only to an artifact path of its loaded manifest. The main thread checks the path format and accepts it only for the current generation. The format is a bare artifact file name: no scheme or absolute URL, no slash or backslash, no `.` or `..` segment, no query, fragment, or percent-encoding. A path that fails either check is a protocol violation. A received path is only ever compared against manifest paths and never used to build a URL. `ready` does not carry the artifact list.
+- **Requests that cannot be cloned (2026-12-10, S5 review, for S6).** A request is structured-cloned when it is dispatched. On the Worker path, `postMessage` clones it. On the main-thread path, the local executor clones it too, so both modes behave the same. A request that cannot be cloned rejects only itself, with the new client code `REQUEST_NOT_CLONEABLE` (not retryable). It does not reach the Worker, does not invalidate the generation, and frees the engine slot. Requests are never stringified or transformed to make them cloneable.
+
 ## Revision 2: Changes from Revision 1
 
 | Maintainer change | Where it lands |
@@ -184,7 +192,8 @@ export type ClientErrorCode =
   | 'INDEX_INTEGRITY_FAILED'  // size mismatch, SHA-256 mismatch, invalid UTF-8, malformed chunk
   | 'WORKER_FAILED'           // Worker crash or protocol violation after ready (§6.5)
   | 'ABORTED'                 // superseded, caller-aborted, or destroyed (§14 T1)
-  | 'INTERNAL_ERROR';         // an unexpected exception reached the client boundary (§7.0)
+  | 'INTERNAL_ERROR'          // an unexpected exception reached the client boundary (§7.0)
+  | 'REQUEST_NOT_CLONEABLE';  // added in S6: the request cannot be structured-cloned (see the clarifications)
 
 export type ClientState =
   | { status: 'idle' }
@@ -667,7 +676,7 @@ New in revision 2: **§9.11 Worker lifecycle**, **§9.12 Generation invalidation
 
 | ID | Scenario | Expected | Tool |
 | --- | --- | --- | --- |
-| T-G1 | Search A hydrating a chunk that returns 404, suggest S in flight, suggest S2 queued | A, S, and S2 all reject with the same error `E` (code `INDEX_FETCH_FAILED`, message naming the chunk); state `ready → error`, retryable | V, P |
+| T-G1 *(clarified 2026-12-10)* | Search A hydrating a chunk that returns 404, suggest S in flight, suggest S2 queued | Strict latest-wins takes precedence: issuing S2 supersedes S, which settles at once with client `ABORTED`. When the loss is then reported, A and S2 reject with the same error `E` (code `INDEX_FETCH_FAILED`, message naming the chunk); state `ready → error`, retryable. Tested separately: a hydrating search with an in-flight suggestion (both get `E`), and a request queued behind the slot (gets `E`, never dispatched). | V, P |
 | T-G2 | Result for request R posted by the Worker **before** it detects the failure of request A | R's result is delivered; A and everything after it reject with `E` | V (scripted fake Worker) |
 | T-G3 | Worker host: a request completes **after** invalidation | It posts error `E` with `generationLost: true`, never a result | V (host in-process) |
 | T-G4 | Main-thread host: a completion that resolves after invalidation | Discarded at the delivery point; the caller gets `E` | V |
