@@ -15,7 +15,7 @@
  * chunk) as plain `SerializedError` data and are re-created on the main thread, so callers
  * always receive their own `YourSearchError` class and `instanceof` holds.
  */
-import { YourSearchError, type ErrorCode } from '@yoursearch/core';
+import { YourSearchError, type ErrorCode } from '@yoursearch/core/errors';
 
 /** Error codes raised by the browser client itself. */
 export type ClientErrorCode =
@@ -86,6 +86,11 @@ export class SearchClientError extends Error {
     this.code = code;
     this.retryable = options.retryable;
   }
+}
+
+/** The error for a load attempt cancelled through its signal (for example `destroy()`). */
+export function aborted(): SearchClientError {
+  return new SearchClientError('ABORTED', 'loading was aborted', { retryable: false });
 }
 
 /** Plain, structured-cloneable form of an error crossing the executor boundary. */

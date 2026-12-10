@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { SearchClientError } from '../src/errors.ts';
-import {
-  assertSameOrigin,
-  finalResponseUrl,
-  resolveArtifactUrl,
-  resolveManifestUrl,
-} from '../src/host/urls.ts';
+import { assertSameOrigin, finalResponseUrl, resolveArtifactUrl } from '../src/host/urls.ts';
+import { resolveManifestUrl } from '../src/url-rules.ts';
 import { MANIFEST_URL, respond, SITE } from './helpers.ts';
 
 const clientError = (fn: () => unknown): SearchClientError => {

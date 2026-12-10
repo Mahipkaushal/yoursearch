@@ -17,8 +17,8 @@
  */
 import { parseManifest, type FileRef, type IndexManifest } from '@yoursearch/core';
 
-import { SearchClientError } from '../errors.ts';
-import { aborted, describeCause, discardBody, ignore, type FetchLike } from './http.ts';
+import { aborted, SearchClientError } from '../errors.ts';
+import { decodeUtf8, describeCause, discardBody, readBody, type FetchLike } from './http.ts';
 import { assertSameOrigin, finalResponseUrl, resolveArtifactUrl } from './urls.ts';
 
 /** Largest manifest the browser reads (M3-D16). */
@@ -117,16 +117,12 @@ async function readCapped(
   maxBytes: number,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  const body = response.body;
-  if (body === null) return new Uint8Array(0);
-  const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
+  await readBody(
+    response,
+    (chunk) => {
+      total += chunk.byteLength;
       if (total > maxBytes) {
         throw new SearchClientError(
           'INDEX_TOO_LARGE',
@@ -134,13 +130,10 @@ async function readCapped(
           { retryable: false },
         );
       }
-      chunks.push(value);
-    }
-  } catch (error) {
-    reader.cancel().catch(ignore);
-    if (error instanceof SearchClientError) throw error;
-    throw requestFailure(error, signal, 'reading the manifest failed');
-  }
+      chunks.push(chunk);
+    },
+    (error) => requestFailure(error, signal, 'reading the manifest failed'),
+  );
   const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -151,10 +144,8 @@ async function readCapped(
 }
 
 function decodeJson(bytes: Uint8Array, url: URL): unknown {
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
+  const text = decodeUtf8(bytes);
+  if (text === undefined) {
     throw new SearchClientError(
       'INDEX_FETCH_FAILED',
       `the manifest at ${url.href} is not valid UTF-8 text`,

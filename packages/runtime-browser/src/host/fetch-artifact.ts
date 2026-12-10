@@ -16,12 +16,12 @@
  */
 import type { FileRef } from '@yoursearch/core';
 
-import { SearchClientError, type ClientErrorCode } from '../errors.ts';
+import { aborted, SearchClientError, type ClientErrorCode } from '../errors.ts';
 import {
-  aborted,
+  decodeUtf8,
   describeCause,
   discardBody,
-  ignore,
+  readBody,
   throwIfAborted,
   type FetchLike,
 } from './http.ts';
@@ -185,15 +185,13 @@ export async function fetchArtifact(options: FetchArtifactOptions): Promise<Fetc
  * the content is not what a build produced (TD-28: `INDEX_INTEGRITY_FAILED`).
  */
 export function decodeArtifactText(bytes: Uint8Array, path: string): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    throw new ArtifactError('INDEX_INTEGRITY_FAILED', `artifact ${path} is not valid UTF-8`, {
-      path,
-      reason: 'encoding',
-      retryable: true,
-    });
-  }
+  const text = decodeUtf8(bytes);
+  if (text !== undefined) return text;
+  throw new ArtifactError('INDEX_INTEGRITY_FAILED', `artifact ${path} is not valid UTF-8`, {
+    path,
+    reason: 'encoding',
+    retryable: true,
+  });
 }
 
 /** Stream the body into a buffer of exactly the declared size. */
@@ -206,26 +204,18 @@ async function readExact(
   const declared = ref.bytes;
   const buffer = new Uint8Array(declared);
   let received = 0;
-  const body = response.body;
-  if (body !== null) {
-    const reader = body.getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (received + value.byteLength > declared) {
-          throw sizeMismatch(ref, `is longer than the declared ${declared} bytes`);
-        }
-        buffer.set(value, received);
-        received += value.byteLength;
-        onProgress?.(received);
+  await readBody(
+    response,
+    (chunk) => {
+      if (received + chunk.byteLength > declared) {
+        throw sizeMismatch(ref, `is longer than the declared ${declared} bytes`);
       }
-    } catch (error) {
-      reader.cancel().catch(ignore);
-      if (error instanceof SearchClientError) throw error;
-      throw networkFailure(error, signal, ref.path, `reading artifact ${ref.path} failed`);
-    }
-  }
+      buffer.set(chunk, received);
+      received += chunk.byteLength;
+      onProgress?.(received);
+    },
+    (error) => networkFailure(error, signal, ref.path, `reading artifact ${ref.path} failed`),
+  );
   if (received !== declared) {
     throw sizeMismatch(ref, `ended after ${received} of the declared ${declared} bytes`);
   }

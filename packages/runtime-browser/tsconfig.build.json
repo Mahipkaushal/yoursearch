@@ -12,5 +12,8 @@
     "types": []
   },
   "include": ["src/**/*.ts"],
+  // dist/worker.js is the self-contained esbuild bundle (scripts/build-runtime-browser.ts),
+  // not tsc output. worker.ts is still typechecked through tsconfig.json.
+  "exclude": ["src/worker.ts"],
   "references": [{ "path": "../core/tsconfig.build.json" }]
 }

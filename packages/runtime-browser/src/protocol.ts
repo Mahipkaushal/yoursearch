@@ -19,15 +19,16 @@ import type {
 } from '@yoursearch/core';
 
 import { parseSerializedError, type SerializedError } from './errors.ts';
-import { isArtifactName } from './host/urls.ts';
+import { isArtifactName } from './url-rules.ts';
 
 export const PROTOCOL_VERSION = 1;
 
 /**
- * Identifies the runtime build. A Worker whose `hello` reports another value (for example
- * a stale cached `worker.js` next to a newer client) is not used (fallback `'mismatch'`).
+ * Identifies the runtime build: `<package name>@<version>`, generated from package.json at
+ * build time. A Worker whose `hello` reports another value (for example a stale cached
+ * `worker.js` next to a newer client) is not used (fallback `'mismatch'`).
  */
-export const RUNTIME = '@yoursearch/runtime-browser@0.0.0';
+export { RUNTIME } from './runtime-version.ts';
 
 export interface InitMessage {
   readonly v: 1;

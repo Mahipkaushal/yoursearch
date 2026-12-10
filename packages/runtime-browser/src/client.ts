@@ -26,7 +26,7 @@ import type {
 import { SearchClientError, toCallerError, type ClientErrorCode } from './errors.ts';
 import type { CallerError, Launch, LaunchResult } from './executor/types.ts';
 import { createWorkerLaunch, type WorkerFactory } from './executor/worker-executor.ts';
-import { resolveManifestUrl } from './host/urls.ts';
+import { resolveManifestUrl } from './url-rules.ts';
 import { Generation, Scheduler, type Lane, type Start } from './scheduler.ts';
 
 const MiB = 1024 * 1024;

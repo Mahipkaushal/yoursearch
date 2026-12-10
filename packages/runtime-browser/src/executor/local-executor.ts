@@ -22,7 +22,7 @@ import { reloadPathOf } from '../host/fetch-artifact.ts';
 import { loadHost, type Host, type HostOutcome, type Integrity } from '../host/host.ts';
 import type { FetchLike } from '../host/http.ts';
 import { subtleSha256, type Sha256Hex } from '../host/integrity.ts';
-import { cloneFailure } from './clone.ts';
+import { cloneFailure, type RequestKind } from './clone.ts';
 import type { AttemptConfig, CallerError, Launch, RequestOutcome, Session } from './types.ts';
 
 export interface LocalEnvironment {
@@ -74,28 +74,30 @@ class LocalSession implements Session {
   // Requests are structured-cloned at dispatch, as postMessage does on the Worker path: the
   // host never sees the caller's object, and an uncloneable request fails the same way.
   search(request: SearchRequest, onReleased: () => void): Promise<RequestOutcome<SearchResponse>> {
-    let copy: SearchRequest;
-    try {
-      copy = structuredClone(request);
-    } catch (error) {
-      onReleased();
-      return Promise.resolve(cloneFailure('search', error));
-    }
-    return settle(this.host.search(copy, onReleased));
+    return this.run('search', request, onReleased, (copy) => this.host.search(copy, onReleased));
   }
 
   suggest(
     request: SuggestRequest,
     onReleased: () => void,
   ): Promise<RequestOutcome<SuggestResponse>> {
-    let copy: SuggestRequest;
+    return this.run('suggest', request, onReleased, (copy) => this.host.suggest(copy, onReleased));
+  }
+
+  private run<R, T>(
+    kind: RequestKind,
+    request: R,
+    onReleased: () => void,
+    call: (copy: R) => Promise<HostOutcome<T>>,
+  ): Promise<RequestOutcome<T>> {
+    let copy: R;
     try {
       copy = structuredClone(request);
     } catch (error) {
       onReleased();
-      return Promise.resolve(cloneFailure('suggest', error));
+      return Promise.resolve(cloneFailure(kind, error));
     }
-    return settle(this.host.suggest(copy, onReleased));
+    return settle(call(copy));
   }
 }
 

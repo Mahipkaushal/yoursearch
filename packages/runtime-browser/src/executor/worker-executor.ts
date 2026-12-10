@@ -29,8 +29,7 @@
  */
 import type { SearchResponse, SuggestResponse } from '@yoursearch/core';
 
-import { deserializeError, SearchClientError } from '../errors.ts';
-import { aborted } from '../host/http.ts';
+import { aborted, deserializeError, SearchClientError } from '../errors.ts';
 import { parseFromWorker, PROTOCOL_VERSION, RUNTIME, type FromWorker } from '../protocol.ts';
 import { cloneFailure, type RequestKind } from './clone.ts';
 import type {

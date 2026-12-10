@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { isArtifactName } from '../src/host/urls.ts';
+import { isArtifactName } from '../src/url-rules.ts';
 import { isBuildId, parseFromWorker, parseToWorker, PROTOCOL_VERSION } from '../src/protocol.ts';
 import { BUILD_A, fakeResponse } from './fake-executor.ts';
 
