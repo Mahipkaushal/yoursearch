@@ -108,6 +108,8 @@ export interface FetchArtifactOptions {
   readonly signal: AbortSignal;
   /** Called after each received chunk with the cumulative byte count. */
   readonly onProgress?: (receivedBytes: number) => void;
+  /** Called once the whole body is read, before it is hashed (load-phase timing). */
+  readonly onBodyRead?: () => void;
 }
 
 export interface FetchedArtifact {
@@ -163,6 +165,7 @@ export async function fetchArtifact(options: FetchArtifactOptions): Promise<Fetc
 
   const bytes = await readExact(response, ref, signal, options.onProgress);
   throwIfAborted(signal);
+  options.onBodyRead?.();
 
   if (options.sha256 === undefined) return { bytes, integrity: 'unavailable' };
   const actual = await options.sha256(bytes);

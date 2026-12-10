@@ -166,8 +166,14 @@ export function parseSerializedError(value: unknown): SerializedError | undefine
  * Re-create a serialized error on the caller's side: core errors as this module's (the
  * caller's) `YourSearchError`, client errors as `SearchClientError`, and unexpected errors
  * as `SearchClientError('INTERNAL_ERROR')` with the original name in the message.
+ *
+ * `options.cause` is the original exception. Only the main-thread path has it (a Worker
+ * cannot send one); it is attached to `INTERNAL_ERROR` only.
  */
-export function deserializeError(serialized: SerializedError): YourSearchError | SearchClientError {
+export function deserializeError(
+  serialized: SerializedError,
+  options?: { readonly cause: unknown },
+): YourSearchError | SearchClientError {
   switch (serialized.origin) {
     case 'core':
       return new YourSearchError(serialized.code, serialized.message);
@@ -176,10 +182,25 @@ export function deserializeError(serialized: SerializedError): YourSearchError |
         retryable: serialized.retryable,
       });
     case 'unexpected':
-      return new SearchClientError('INTERNAL_ERROR', `${serialized.name}: ${serialized.message}`, {
-        retryable: true,
-      });
+      return new SearchClientError(
+        'INTERNAL_ERROR',
+        `${serialized.name}: ${serialized.message}`,
+        options === undefined ? { retryable: true } : { retryable: true, cause: options.cause },
+      );
   }
+}
+
+/**
+ * Re-create any thrown value as a caller error on the main-thread path: the same classes,
+ * codes, and messages a Worker's serialized error would produce, plus the original
+ * exception as `cause` of an `INTERNAL_ERROR`.
+ */
+export function toCallerError(error: unknown): YourSearchError | SearchClientError {
+  const serialized = serializeError(error);
+  return deserializeError(
+    serialized,
+    serialized.origin === 'unexpected' ? { cause: error } : undefined,
+  );
 }
 
 function isErrorShape(

@@ -40,6 +40,7 @@ import { ArtifactError, decodeArtifactText, fetchArtifact } from './fetch-artifa
 import { throwIfAborted, type FetchLike } from './http.ts';
 import type { Sha256Hex } from './integrity.ts';
 import { loadManifest, type LoadedManifest } from './load-manifest.ts';
+import { startPhase } from './timing.ts';
 
 export type Integrity = 'verified' | 'unavailable';
 
@@ -85,12 +86,14 @@ export interface Host {
 /** Load one generation. Rejects with `SearchClientError` or core's `YourSearchError`. */
 export async function loadHost(options: HostOptions): Promise<Host> {
   const { signal } = options;
+  const endManifest = startPhase('manifest');
   const loaded = await loadManifest({
     manifestUrl: options.manifestUrl,
     maxIndexRawBytes: options.maxIndexRawBytes,
     fetch: options.fetch,
     signal,
   });
+  endManifest();
   const total = loaded.indexBytes;
   options.onProgress?.(0, total);
 
@@ -99,6 +102,9 @@ export async function loadHost(options: HostOptions): Promise<Host> {
   for (const partition of loaded.manifest.partitions) {
     const ref = partition.index;
     const base = done;
+    const endFetch = startPhase('index-fetch');
+    // An object, not a let: TypeScript does not track assignments made in callbacks.
+    const verify: { end?: () => void } = {};
     const artifact = await fetchArtifact({
       ref,
       url: loaded.artifactUrl(ref),
@@ -109,16 +115,26 @@ export async function loadHost(options: HostOptions): Promise<Host> {
       fetch: options.fetch,
       signal,
       onProgress: (received) => options.onProgress?.(base + received, total),
+      onBodyRead: () => {
+        endFetch();
+        if (options.sha256 !== undefined) verify.end = startPhase('verify');
+      },
     });
+    verify.end?.();
     done += ref.bytes;
+    const endParse = startPhase('parse');
     // The buffer is dropped here; only the parsed partition is kept until openIndex.
     partitions.set(
       partition.id,
       parseSerializedPartition(decodeArtifactText(artifact.bytes, ref.path)),
     );
+    endParse();
   }
   throwIfAborted(signal);
-  return new GenerationHost(loaded, partitions, options);
+  const endOpen = startPhase('open');
+  const host = new GenerationHost(loaded, partitions, options);
+  endOpen();
+  return host;
 }
 
 /**
