@@ -172,7 +172,7 @@ describe('parseSerializedError', () => {
 });
 
 describe('public API', () => {
-  it('exports only SearchClientError at runtime in step S1', () => {
-    expect(Object.keys(publicApi).sort()).toEqual(['SearchClientError']);
+  it('exports createSearchClient and SearchClientError at runtime, nothing else', () => {
+    expect(Object.keys(publicApi).sort()).toEqual(['SearchClientError', 'createSearchClient']);
   });
 });

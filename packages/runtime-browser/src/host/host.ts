@@ -60,6 +60,11 @@ export interface HostOptions {
   readonly signal: AbortSignal;
   /** Index bytes received so far, of the declared total. Never decreases. */
   readonly onProgress?: (loadedBytes: number, totalBytes: number) => void;
+  /**
+   * Called once the manifest is validated, with every artifact path it declares (index
+   * files and chunks). The Worker uses it to check reload paths before sending them.
+   */
+  readonly onManifest?: (artifactPaths: ReadonlySet<string>) => void;
 }
 
 export type HostOutcome<T> =
@@ -94,6 +99,14 @@ export async function loadHost(options: HostOptions): Promise<Host> {
     signal,
   });
   endManifest();
+  options.onManifest?.(
+    new Set(
+      loaded.manifest.partitions.flatMap((p) => [
+        p.index.path,
+        ...p.docStore.chunks.map((c) => c.path),
+      ]),
+    ),
+  );
   const total = loaded.indexBytes;
   options.onProgress?.(0, total);
 

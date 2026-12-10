@@ -30,7 +30,9 @@ export type ClientErrorCode =
   /** The request was superseded, aborted by its caller, or the client was destroyed. */
   | 'ABORTED'
   /** An exception that is neither a core nor a client error reached the client boundary. */
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  /** The request cannot be structured-cloned for the executor (for example, it holds a function). */
+  | 'REQUEST_NOT_CLONEABLE';
 
 /** Every client error code, for validating untrusted serialized errors. */
 export const CLIENT_ERROR_CODES = [
@@ -40,6 +42,7 @@ export const CLIENT_ERROR_CODES = [
   'WORKER_FAILED',
   'ABORTED',
   'INTERNAL_ERROR',
+  'REQUEST_NOT_CLONEABLE',
 ] as const satisfies readonly ClientErrorCode[];
 
 /**

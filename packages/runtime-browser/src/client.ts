@@ -5,7 +5,7 @@
  * whether the host runs on the main thread or in a Worker.
  *
  * **States.** `idle` → `loading` → `ready`, or → `error`. `ready` → `error` when the
- * generation is lost (M3-D5). A retry (`preload()` in a retryable `error`) goes back to
+ * generation is lost (M3-D5) or its Worker fails (`WORKER_FAILED`, M3-D6). A retry (`preload()` in a retryable `error`) goes back to
  * `loading` with a new generation. `destroy()` freezes the state.
  *
  * **Generations.** Every load attempt is a new generation: a new executor session with its
@@ -25,6 +25,7 @@ import type {
 
 import { SearchClientError, toCallerError, type ClientErrorCode } from './errors.ts';
 import type { CallerError, Launch, LaunchResult } from './executor/types.ts';
+import { createWorkerLaunch, type WorkerFactory } from './executor/worker-executor.ts';
 import { resolveManifestUrl } from './host/urls.ts';
 import { Generation, Scheduler, type Lane, type Start } from './scheduler.ts';
 
@@ -94,16 +95,37 @@ export const launchMainThread: Launch = async (config) => {
 };
 
 /**
- * Create a client over the given executor. `createSearchClient`, which chooses the
- * executor from `options.worker`, is built on this once the Worker executor exists (S6).
- * Invalid options throw `TypeError` synchronously.
+ * Create a search client. By default the search runs in a Web Worker and falls back to the
+ * main thread when a Worker cannot be used (M3-D6); `worker: false` runs it on the main
+ * thread, and a factory constructs the Worker. Invalid options throw `TypeError`
+ * synchronously.
  */
+export function createSearchClient(options: SearchClientOptions): SearchClient {
+  const parsed = parseOptions(options);
+  const launch =
+    parsed.worker === false
+      ? launchMainThread
+      : createWorkerLaunch(parsed.worker ?? createDefaultWorker, launchMainThread);
+  return new Client(parsed, launch);
+}
+
+/** Create a client over the given executor (internal; tests and `createSearchClient`). */
 export function createClient(options: SearchClientOptions, launch: Launch): SearchClient {
   return new Client(parseOptions(options), launch);
 }
 
+/**
+ * The bundled standalone Worker, next to this module (M3-D9). `undefined` where the
+ * environment has no `Worker` (fallback `'unsupported'`).
+ */
+function createDefaultWorker(): Worker | undefined {
+  if (typeof Worker === 'undefined') return undefined;
+  return new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+}
+
 interface ParsedOptions {
   readonly manifestUrl: URL;
+  readonly worker: false | WorkerFactory | undefined;
   readonly preload: 'none' | 'eager' | 'idle';
   readonly maxIndexRawBytes: number;
   readonly docStoreCacheBytes: number;
@@ -126,6 +148,7 @@ function parseOptions(options: SearchClientOptions): ParsedOptions {
   }
   return {
     manifestUrl,
+    worker,
     preload,
     // A NaN or negative limit would silently disable a size check; refuse it.
     maxIndexRawBytes: byteCount(
@@ -323,6 +346,12 @@ class Client implements SearchClient {
         onProgress: (loadedBytes, totalBytes) => {
           this.progress(attempt, loadedBytes, totalBytes);
         },
+        onFailed: (error) => {
+          // A Worker crash or protocol violation after ready (section 6.5 L8, L16).
+          if (attempt === this.attempt && attempt.generation !== undefined) {
+            this.loseGeneration(attempt.generation, error, undefined);
+          }
+        },
       });
     } catch (error) {
       // A launch never rejects by contract; a failed dynamic import of the executor does.
@@ -349,6 +378,7 @@ class Client implements SearchClient {
       status: 'ready',
       execution: session.execution,
       integrity: session.integrity,
+      ...(session.fallback === undefined ? {} : { fallback: session.fallback }),
     });
   }
 

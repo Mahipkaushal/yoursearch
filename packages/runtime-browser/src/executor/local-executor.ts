@@ -10,11 +10,19 @@
  * exception as its `cause`. Callers therefore see the same classes, codes, and messages in
  * both execution modes.
  */
+import type {
+  SearchRequest,
+  SearchResponse,
+  SuggestRequest,
+  SuggestResponse,
+} from '@yoursearch/core';
+
 import { toCallerError } from '../errors.ts';
 import { reloadPathOf } from '../host/fetch-artifact.ts';
 import { loadHost, type Host, type HostOutcome, type Integrity } from '../host/host.ts';
 import type { FetchLike } from '../host/http.ts';
 import { subtleSha256, type Sha256Hex } from '../host/integrity.ts';
+import { cloneFailure } from './clone.ts';
 import type { AttemptConfig, CallerError, Launch, RequestOutcome, Session } from './types.ts';
 
 export interface LocalEnvironment {
@@ -63,12 +71,31 @@ class LocalSession implements Session {
     this.integrity = host.integrity;
   }
 
-  search(...args: Parameters<Host['search']>) {
-    return settle(this.host.search(...args));
+  // Requests are structured-cloned at dispatch, as postMessage does on the Worker path: the
+  // host never sees the caller's object, and an uncloneable request fails the same way.
+  search(request: SearchRequest, onReleased: () => void): Promise<RequestOutcome<SearchResponse>> {
+    let copy: SearchRequest;
+    try {
+      copy = structuredClone(request);
+    } catch (error) {
+      onReleased();
+      return Promise.resolve(cloneFailure('search', error));
+    }
+    return settle(this.host.search(copy, onReleased));
   }
 
-  suggest(...args: Parameters<Host['suggest']>) {
-    return settle(this.host.suggest(...args));
+  suggest(
+    request: SuggestRequest,
+    onReleased: () => void,
+  ): Promise<RequestOutcome<SuggestResponse>> {
+    let copy: SuggestRequest;
+    try {
+      copy = structuredClone(request);
+    } catch (error) {
+      onReleased();
+      return Promise.resolve(cloneFailure('suggest', error));
+    }
+    return settle(this.host.suggest(copy, onReleased));
   }
 }
 

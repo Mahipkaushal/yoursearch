@@ -5,7 +5,8 @@
  * truncated queries, and invalid requests. The document-store budget never changes a
  * response: budgets 0, the default, and unbounded, cold and warm.
  *
- * The in-process Worker host joins this comparison in step S6.
+ * The Worker executor is compared with the main-thread executor in worker-integration.test.ts
+ * (T-P2), which closes the chain Node = local host = Worker.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

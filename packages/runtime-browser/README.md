@@ -2,7 +2,7 @@
 
 The browser runtime of YourSearch. It loads the static index artifacts produced by `yoursearch build`, enforces the loading limits, verifies every file against its SHA-256, and searches in a Web Worker, falling back automatically to the main thread. It depends only on `@yoursearch/core` and works without any UI framework.
 
-> **In development (milestone M3).** Not published yet. The package is being built step by step (see TECHNICAL_DECISIONS TD-28). At this step its public API is only the runtime's error type, `SearchClientError`. Internally, the loader (manifest, verified downloads, document store), the request scheduler, and the search client running on the main thread exist; `createSearchClient` is exported together with the Worker executor in the next step.
+> **In development (milestone M3).** Not published yet. The package is being built step by step (see TECHNICAL_DECISIONS TD-28). Its public API is `createSearchClient` (with the types `SearchClientOptions`, `SearchClient`, and `ClientState`) and the error type `SearchClientError`. The search runs in a Web Worker by default and falls back to the main thread. The self-contained `worker.js` bundle and the `./worker` export arrive in the next step; until then the default Worker cannot start and the client falls back.
 
 ## Errors
 

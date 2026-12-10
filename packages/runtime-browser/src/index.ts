@@ -1,8 +1,9 @@
 // @yoursearch/runtime-browser public API. Everything not exported here is internal.
 //
-// Built step by step in M3 (TECHNICAL_DECISIONS TD-28). The client and its main-thread
-// executor exist (step S5, src/client.ts). createSearchClient is exported with the Worker
-// executor (step S6): the Worker is its default, so exporting it earlier would ship a stub.
+// Built step by step in M3 (TECHNICAL_DECISIONS TD-28). The Worker entry (`./worker`) is
+// exported once its self-contained bundle exists (step S7).
 
+export { createSearchClient } from './client.ts';
+export type { ClientState, SearchClient, SearchClientOptions } from './client.ts';
 export { SearchClientError } from './errors.ts';
 export type { ClientErrorCode } from './errors.ts';

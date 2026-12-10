@@ -17,6 +17,16 @@ const ALLOWED_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
 const ARTIFACT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/;
 
 /**
+ * Whether `value` is a bare artifact file name: the rule `parseManifest` applies, without
+ * `..`. It rules out absolute URLs, separators, traversal, queries, fragments, and percent
+ * encoding. Used for paths received from a Worker (reload paths), which are compared
+ * against manifest paths and never used to build a URL.
+ */
+export function isArtifactName(value: unknown): value is string {
+  return typeof value === 'string' && ARTIFACT_NAME.test(value) && !value.includes('..');
+}
+
+/**
  * Resolve and validate the configured manifest URL. `base` is the page's base URL
  * (`document.baseURI`) on the main thread. A Worker resolves relative URLs against its own
  * script URL, so the manifest URL is always resolved here, before it reaches a Worker.
@@ -63,7 +73,7 @@ export function assertSameOrigin(url: URL, expectedOrigin: string, what: string)
  * the result to be a file in the same directory on the expected origin.
  */
 export function resolveArtifactUrl(path: string, manifestUrl: URL, expectedOrigin: string): URL {
-  if (!ARTIFACT_NAME.test(path) || path.includes('..')) {
+  if (!isArtifactName(path)) {
     throw new SearchClientError(
       'INDEX_FETCH_FAILED',
       `artifact path ${JSON.stringify(path)} is not a bare file name`,
