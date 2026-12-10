@@ -65,6 +65,24 @@ describe('parseManifest', () => {
     tampered.analyzer.options.minTokenLength = 3; // fingerprint no longer matches
     expect(codeOf(() => parseManifest(tampered))).toBe('ANALYZER_MISMATCH');
   });
+
+  // Forward-compatibility rule (TECHNICAL_DECISIONS TD-28, M3-D1b): readers ignore unknown
+  // keys in file references and at the manifest top level, so a later optional field does
+  // not break existing runtimes. Settings sections stay exact (see 'unknown extra settings
+  // key' above). This pins existing behaviour; parseManifest is unchanged.
+  it('accepts and keeps unknown keys in file references and at the top level', () => {
+    const m = valid() as Record<string, any>;
+    m.futureTopLevel = { note: 'added by a newer build' };
+    m.partitions[0].index.futureField = 123;
+    m.partitions[0].docStore.chunks[0].futureField = 'x';
+    const parsed = parseManifest(m) as unknown as Record<string, any>;
+    expect(parsed.futureTopLevel).toEqual({ note: 'added by a newer build' });
+    expect(parsed.partitions[0].index.futureField).toBe(123);
+    expect(parsed.partitions[0].docStore.chunks[0].futureField).toBe('x');
+    // The known fields are still validated next to unknown ones.
+    m.partitions[0].index.sha256 = 'not-a-hash';
+    expect(codeOf(() => parseManifest(m))).toBe('INDEX_FORMAT_UNSUPPORTED');
+  });
 });
 
 describe('serializeManifest and assembleManifest', () => {

@@ -94,6 +94,7 @@ for (const { manifest } of packages) {
 // Rules 7-8: the workspace dependency graph and Node engine constraints.
 const ALLOWED_WORKSPACE_DEPS: Record<string, readonly string[]> = {
   '@yoursearch/core': [],
+  '@yoursearch/runtime-browser': ['@yoursearch/core'],
   '@yoursearch/config': ['@yoursearch/core'],
   '@yoursearch/adapters': ['@yoursearch/core'],
   '@yoursearch/indexing': ['@yoursearch/core', '@yoursearch/config'],
