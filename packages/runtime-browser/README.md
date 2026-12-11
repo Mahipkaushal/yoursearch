@@ -19,6 +19,11 @@ Only `worker.js` (and its standalone copy) has side effects on import, so `sideE
 
 M3 bundle budgets, gzip bytes (TD-28, M3-D11): Worker 22,000; main-thread fallback 21,500; client initial load (entry plus the chunks it imports statically) 6,750. `pnpm bundle-size` fails on an overrun; the Ubuntu CI run with Node 24 is authoritative.
 
+## Tests
+
+- `test/` (Vitest, Node; part of `pnpm test`): unit and integration tests, the Worker protocol over `MessageChannel`, and the built package.
+- `e2e/` (Playwright; `pnpm test:e2e` from the repository root): the built standalone client and Worker in Chromium, Firefox, and WebKit. A global setup builds `fixtures/project-mixed` with the CLI, and every test gets its own fault-injecting server (`e2e/server.ts`: per-path status, headers, body, delay, held or stalled responses, connection resets, deploy swaps, and a request log). Install the browsers once with `pnpm exec playwright install chromium firefox webkit`.
+
 ## Errors
 
 Every rejection from the client is one of two classes:

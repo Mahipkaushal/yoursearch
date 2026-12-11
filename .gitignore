@@ -6,3 +6,5 @@ coverage/
 *.log
 .DS_Store
 determinism-*.json
+# Playwright output (packages/runtime-browser/playwright.config.ts).
+test-results/
