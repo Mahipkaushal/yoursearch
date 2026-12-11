@@ -23,12 +23,12 @@ import { subtleSha256 } from '../src/host/integrity.ts';
 import { FakeExecutor } from './fake-executor.ts';
 import {
   buildArtifacts,
+  deferred,
   fileName,
   MANIFEST_URL,
   must,
   respond,
   serveSite,
-  settle,
   type Artifacts,
   type FetchCall,
   waitFor,
@@ -236,16 +236,33 @@ describe('T-WL8: a malformed message to the Worker', () => {
   });
 
   it('before ready it falls back to the main thread', async () => {
-    const { client, workers, fallback } = workerClient(golden);
+    // Hold the index response: the Worker cannot reach `ready` while it is held, so the
+    // malformed message is guaranteed to arrive before `ready` (L4, not L8).
+    const indexName = must(golden.manifest.partitions[0]).index.path;
+    const held = deferred<Response>();
+    const { client, calls, workers, fallback } = workerClient(golden, (url) =>
+      fileName(url) === indexName ? held.promise : undefined,
+    );
     const loading = client.preload();
-    await settle();
+    await waitFor(
+      () => calls.some((call) => fileName(new URL(call.url)) === indexName),
+      'the Worker to request the index',
+    );
     expect(client.state.status).toBe('loading');
-    must(workers[0]).inject('garbage');
+    const worker = must(workers[0]);
+    worker.inject('garbage');
+    // Delivered and handled: the Worker threw, and the client terminated it and fell back.
     await waitFor(() => fallback.launches.length > 0, 'the main-thread fallback launch');
+    expect(worker.terminated).toBe(true);
+    // Only now let the terminated Worker's index request finish.
+    held.resolve(
+      respond(must(golden.files.get(indexName)), { url: new URL(indexName, MANIFEST_URL).href }),
+    );
     expect(fallback.launches).toHaveLength(1);
     fallback.last.succeed();
     await loading;
     expect(client.state).toMatchObject({ fallback: 'failed', execution: 'main-thread' });
+    expect(fallback.launches).toHaveLength(1);
   });
 });
 
