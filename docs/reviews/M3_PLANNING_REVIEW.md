@@ -22,14 +22,16 @@
 
 Decisions are numbered **M3-D1 … M3-D16**. §4 lists them with their approval status. §14 lists trade-offs T1–T6 and their approved outcomes.
 
-## Clarifications Approved During Implementation
+## Clarifications and Amendments Approved During Implementation
 
-Recorded as they are approved. They refine the plan without changing an approved decision; TD-28 carries the same notes.
+Recorded as they are approved; TD-28 carries the same notes. Clarifications refine the plan without changing an approved decision. An amendment changes an approved decision with the maintainer's explicit approval and is marked as such.
 
 - **T-G1 (2026-12-10, S5 review).** Strict latest-wins (M3-D7) takes precedence over the T-G1 scenario as first written. If S2 supersedes S, S settles immediately with `ABORTED`. When generation loss is reported afterwards, A and S2 receive `E`. The intended cases are tested separately: an in-flight suggestion and a queued request both receive `E` (§9.12).
 - **Reload path in the Worker `error` message (2026-12-10, S5 review, for S6).** `error` gets an optional `reloadPath: string` (M3-D16). The Worker sets it only to an artifact path of its loaded manifest. The main thread checks the path format and accepts it only for the current generation. The format is a bare artifact file name: no scheme or absolute URL, no slash or backslash, no `.` or `..` segment, no query, fragment, or percent-encoding. A path that fails either check is a protocol violation. A received path is only ever compared against manifest paths and never used to build a URL. `ready` does not carry the artifact list.
 - **Requests that cannot be cloned (2026-12-10, S5 review, for S6).** A request is structured-cloned when it is dispatched. On the Worker path, `postMessage` clones it. On the main-thread path, the local executor clones it too, so both modes behave the same. A request that cannot be cloned rejects only itself, with the new client code `REQUEST_NOT_CLONEABLE` (not retryable). It does not reach the Worker, does not invalidate the generation, and frees the engine slot. Requests are never stringified or transformed to make them cloneable.
 - **Core `./errors` subpath export (2026-12-11, S7 review, decision 1).** `@yoursearch/core` gains the public subpath `@yoursearch/core/errors` (`dist/errors.js` and `dist/errors.d.ts`; `YourSearchError` and `ErrorCode`). Only core's `package.json` changes; no core source changes. The module has no imports, and both entry points export the same class. The runtime's `errors.ts` imports from it, so the client's initial load carries core's error class only, never the search implementation or MiniSearch (M3-D9). Tests cover the export, the class identity, the error behaviour, the dependency boundary, and the built client's initial load. This amends the revision-2 note "no core change in M3 except one test". A build-script-only alias was rejected. The budgets stay unchanged (decision 2).
+- **Amendment of M3-D11: M3 bundle budgets (2026-12-11, S7 budget review).** The first working build, after a focused optimization pass, measured (locally: esbuild 0.28.2, gzip 9, Node 24.23.0) Worker 21,592, fallback 20,734, and client initial 6,356 (entry 5,040 plus shared chunk 1,316). Core plus MiniSearch, as the host uses them, is 16,583 on its own, not the 15,970 assumed in §2. The approved M3 budgets are **Worker 22,000, fallback 21,500, client initial 6,750** gzip bytes. The split client stays: no bundler switch and no separate fallback build, because a single-file initial load (5,948 in an experiment) would need either duplicated error classes in the fallback, breaking error identity, or a bundler other than esbuild. The overrun rule stays: any future overrun needs a separate review and approval. These are M3 budgets, reviewed again at M5. §10.1 shows the amended values.
+- **S11 size gate (2026-12-11, S7 budget review).** S11 runs the authoritative size check in Ubuntu CI with Node 24 on the actual generated files at gzip level 9, and reports whole-bundle sizes, never sums of per-module estimates. It records any difference between local and CI results (T5). It adds the `dist/index.js` bundler-consumer measurement from §10.1, or documents why it is excluded. Engine and runtime contributions are reported separately, as diagnostics only.
 
 ## Revision 2: Changes from Revision 1
 
@@ -235,7 +237,7 @@ export type ClientState =
 | **M3-D8** | **Protocol v1.** Main→Worker: `init`, `search`, `suggest`. Worker→main: `hello`, `progress`, `ready`, `released`, `result`, `error`. `ready` is explicit and the only readiness signal. No `preload`, `dispose`, or `cancel` messages. `ready` and `result` carry `buildId`, validated against the current generation (revision 3, §6.3). | Approved as revised (`ready` restored; `buildId` added in revision 3) |
 | **M3-D9** | Standalone self-contained `worker.js` (esbuild), created by default from `new URL('./worker.js', import.meta.url)`. The main-thread fallback is loaded by dynamic `import()` of a code-split chunk. Standalone client build for no-bundler pages. | Approved |
 | **M3-D10** | Public API reductions (§3); `preload()` never rejects; `fallback` field. | Approved |
-| **M3-D11** | Budgets, gzip bytes: **standalone Worker ≤ 20,000**; **main-thread fallback including the engine code ≤ 20,000**; **main client entry ≤ 6,000 (provisional)**. One script and identical minification and gzip settings locally and in CI. Raw and gzip sizes reported separately. The first working build is measured before the client budget is finalized; an overrun is reported, never absorbed by raising a budget. (§10) | Approved as revised (with §14 T4, T5) |
+| **M3-D11** | Budgets, gzip bytes: **standalone Worker ≤ 20,000**; **main-thread fallback including the engine code ≤ 20,000**; **main client entry ≤ 6,000 (provisional)**. One script and identical minification and gzip settings locally and in CI. Raw and gzip sizes reported separately. The first working build is measured before the client budget is finalized; an overrun is reported, never absorbed by raising a budget. (§10) | Approved as revised (with §14 T4, T5). **Amended 2026-12-11:** Worker 22,000, fallback 21,500, client initial 6,750 (see "Clarifications and Amendments") |
 | **M3-D12** | Add `esbuild` and `@playwright/test` (exact pins, at least 7 days old), an in-house fault-injecting server, and a Playwright job on `ubuntu-latest` (3 browsers) plus a bundle-size step in the partial CI tier. | Approved (applied only in S7, S8, S11) |
 | **M3-D13** | Parity: full `SearchResponse` equality across Node, main thread, and Worker. | Approved |
 | **M3-D14** | Load-phase User Timing marks only; no public debug hook until M5. | Approved |
@@ -650,7 +652,7 @@ New in revision 2: **§9.11 Worker lifecycle**, **§9.12 Generation invalidation
 | T-P4 | Characters newer than the oldest engine's Unicode tables | Informative boundary record, not a gate | P |
 | T-E1 | `examples/basic` from a plain static server | Search works in 3 browsers on the Worker path; same-origin requests only; no console errors; text-node highlights | P |
 | T-E2 | `examples/basic` under the strict CSP | Same, zero violations | P |
-| T-B1 *(rev 2)* | Bundle sizes | Worker ≤ 20,000, fallback ≤ 20,000, client entry ≤ 6,000 bytes gzip. Raw and gzip reported separately. Same script and settings locally and in CI (§10). | Script, CI |
+| T-B1 *(rev 2)* | Bundle sizes | Worker ≤ 22,000, fallback ≤ 21,500, client initial load ≤ 6,750 bytes gzip (amended 2026-12-11; first 20,000 / 20,000 / 6,000). Raw and gzip reported separately. Same script and settings locally and in CI (§10). | Script, CI |
 | T-B2 | Built bundles | No `eval`, `new Function`, or `Function(`; no `node:` | V |
 | T-B3 | Standalone Worker and client | No bare import specifiers | V |
 | T-B4 *(rev 2)* | Size script determinism | Two runs of the script on one machine give identical numbers; the report records the esbuild, Node, and zlib versions | V |
@@ -705,19 +707,22 @@ New in revision 2: **§9.11 Worker lifecycle**, **§9.12 Generation invalidation
 
 **Principle [D]:** no browser performance claims from Node data. M3 builds the measurement harness and records **labelled, non-reference** numbers. Reference profiles and calibration stay in M5. In M3 only bundle size gates CI.
 
-### 10.1 Bundle budgets (M3-D11, approved values)
+### 10.1 Bundle budgets (M3-D11, amended 2026-12-11)
 
-| Entry | Limit (gzip bytes) | Measured as |
-| --- | --- | --- |
-| Standalone Worker (`dist/worker.js`) | **20,000** | The single file |
-| Main-thread fallback, including the engine code | **20,000** | Every chunk the main thread loads **only** on fallback (host + core + MiniSearch), summed per file (§14 T4) |
-| Main client entry (`dist/index.js` as bundled, and `dist/standalone/client.js`) | **6,000, provisional** | The entry without the fallback chunk |
+| Entry | Limit (gzip bytes) | First approved | Measured at S7 (local) | Measured as |
+| --- | --- | --- | --- | --- |
+| Standalone Worker (`dist/worker.js`) | **22,000** | 20,000 | 21,592 | The single file |
+| Main-thread fallback, including the engine code | **21,500** | 20,000 | 20,734 | Every chunk the main thread loads **only** on fallback (host + core + MiniSearch), summed per file (§14 T4) |
+| Client initial load (`dist/index.js` as bundled, and `dist/standalone/client.js`) | **6,750** | 6,000, provisional | 6,356 (entry 5,040 + shared chunk 1,316) | The entry plus every chunk it imports statically; not the fallback chunk |
+
+These are **M3 budgets**, reviewed again at M5. The client stays code-split (no bundler switch, no separate fallback build).
 
 - **One script, identical settings.** `scripts/build-runtime-browser.ts` produces the bundles and the size report, and is the only measurement locally and in CI. Settings, fixed in the script: esbuild (exact pinned version), `minify: true`, `format: 'esm'`, `target: 'es2022'`; gzip through `node:zlib` at **level 9**. The report lists **raw (minified) bytes and gzip bytes separately** for every entry and records the esbuild, Node, and zlib versions (T-B4).
 - **Authoritative run.** zlib's output length can differ slightly across Node versions and CPUs (the same concern as in §5). The CI gate runs on `ubuntu-latest` with Node 24, and that number decides. A local run with the same script that differs is recorded, not argued away (§14 T5).
-- **Measure first.** S7 builds the first working runtime and measures before anything is finalized. The provisional 6,000-byte client budget is then proposed as final, or tighter, for approval.
+- **Measure first.** S7 builds the first working runtime and measures before anything is finalized. The provisional 6,000-byte client budget is then proposed as final, or tighter, for approval. *Outcome (2026-12-11):* all three entries were over their first limits; after an optimization pass the budgets were amended as above.
 - **Overrun rule.** If any entry exceeds its limit, implementation stops at that point and reports the measured sizes, the largest contributors (from the esbuild metafile), and options (move code into the lazy chunk, trim host code, or change the design). **A budget is never raised to absorb an overrun** without an explicit maintainer decision.
-- **Evidence today:** core + MiniSearch = about 15,970 bytes gzip, so about 4,000 bytes remain for host code in each 20,000-byte bundle.
+- **Evidence today:** core + MiniSearch = about 15,970 bytes gzip, so about 4,000 bytes remain for host code in each 20,000-byte bundle. *Measured at S7:* 16,583 for the part the host uses, and about 5,000 of runtime code in the Worker (whole bundle minus engine; approximate, because modules compress together).
+- **S11 gate (2026-12-11).** Ubuntu CI, Node 24, the actual generated files, gzip level 9; whole-bundle sizes only, never sums of per-module estimates; local and CI differences recorded; the `dist/index.js` bundler-consumer measurement added or its exclusion documented; engine and runtime contributions reported as diagnostics only.
 
 ### 10.2 Load and query measurements
 
@@ -784,7 +789,7 @@ Corpora within budget only (the M1 1k synthetic corpus and the fixture projects)
 
 | # | Risk | Impact | Mitigation |
 | --- | --- | --- | --- |
-| R1 | About 4,000 bytes of headroom in each 20,000-byte bundle | Overrun at S7 | Measure first; overrun rule (§10.1); dynamic fallback chunk |
+| R1 | About 4,000 bytes of headroom in each 20,000-byte bundle | Overrun at S7 | Measure first; overrun rule (§10.1); dynamic fallback chunk. *Occurred:* budgets amended 2026-12-11 (§10.1) |
 | R2 | Bundler handling of `new URL('./worker.js', import.meta.url)` in dependencies (Vite dev) | M4 friction | Document `optimizeDeps.exclude`; `worker` factory; smoke check |
 | R3 | Fresh CI builds publish one generation, so long-lived tabs lose chunks on every deploy | Common | §7.5 recovery path; deploy guidance; automatic reload stays open |
 | R4 | Engines use different Unicode versions for `\p{…}` and NFKC | Parity boundary | T-P4 records it; stable fixture characters |
@@ -834,6 +839,6 @@ Each step ends green on `pnpm verify` (plus Playwright from S8) and can be revie
 | **T1** | Cancellation code and the instanceof question (M3-D2) | Runtime cancellations are `SearchClientError('ABORTED')`; caller signals are never forwarded to core, so core's `ABORTED` never reaches a caller. Unexpected exceptions become `SearchClientError('INTERNAL_ERROR')`, so every rejection is one of the two classes. `SearchClientError` does not extend `YourSearchError` (§7.0). | Reuse core's `YourSearchError('ABORTED')` for runtime cancellations (one class for all cancellations, but the runtime would construct a core error). |
 | **T2** | Protocol violations (§6.5 rule 3) | **Fail closed:** before `ready`, fallback `'failed'`; after `ready`, `WORKER_FAILED`. Expected late messages for settled requests are still dropped quietly (L10). | Ignore violations (masks Worker bugs, and a stray message could change state). |
 | **T3** | Stalled load after `hello` (L3, also on the main thread) | No timeout in M3; revisit with M5 data | A no-progress timeout (for example, no bytes for N seconds gives `INDEX_FETCH_FAILED`), which adds wall-clock behaviour to loading |
-| **T4** | What "main-thread fallback including the engine code" measures | Only the chunk(s) loaded **because of** fallback (host + core + MiniSearch), ≤ 20,000; the entry + fallback sum is reported for information | Entry + fallback chunk together ≤ 20,000 (leaves about 0 bytes of slack given the 6,000-byte entry) |
+| **T4** | What "main-thread fallback including the engine code" measures | Only the chunk(s) loaded **because of** fallback (host + core + MiniSearch), ≤ 20,000 (21,500 since 2026-12-11, §10.1); the entry + fallback sum is reported for information | Entry + fallback chunk together ≤ 20,000 (leaves about 0 bytes of slack given the 6,000-byte entry) |
 | **T5** | Authoritative size measurement | The CI run (`ubuntu-latest`, Node 24) decides; local runs use the identical script and record any difference | Require identical numbers across platforms (could fail on zlib differences unrelated to the code) |
 | **T6** | What other outstanding requests receive on invalidation (§7.5) | The same error `E` as the failing request | `ABORTED` (a UI would swallow it), or a dedicated `GENERATION_INVALIDATED` code (one more code) |

@@ -373,7 +373,15 @@ These are **performance goals, not a guaranteed core-search SLA**. As of the M1 
 
 Whether the goals hold in the browser, together with input debouncing and Worker cancellation, is first measured in M5. Core prefix semantics, exact totals, and facets are not changed to chase the target.
 
-**Bundle budgets (CI-enforced, hypotheses):** `core` + `runtime-browser` + MiniSearch ≤ 20 KB min+gzip. `ui/react` bindings ≤ 10 KB min+gzip, excluding React.
+**Bundle budgets (M3, CI-enforced, gzip bytes; TD-28 M3-D11, amended 2026-12-11):**
+
+| Bundle | Budget | Contents |
+| --- | --- | --- |
+| Standalone Worker | 22,000 | Host, protocol, core, and MiniSearch in one file |
+| Main-thread fallback | 21,500 | The chunks loaded only when the search runs on the main thread: host, core, MiniSearch |
+| Client initial load | 6,750 | The client entry plus every chunk it imports statically. No core search code and no MiniSearch |
+
+Measured with esbuild (exact pin), minified ESM for ES2022, gzip level 9; the Ubuntu CI run with Node 24 is authoritative. Core plus MiniSearch, as the runtime uses them, is about 16,600 of each engine bundle. These are M3 budgets and are reviewed again at M5; an overrun needs a separate review and approval. `ui/react` bindings ≤ 10 KB min+gzip, excluding React (hypothesis, M4).
 
 ### 4.5 Web Worker Execution
 

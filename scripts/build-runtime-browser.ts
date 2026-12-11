@@ -42,8 +42,17 @@ export const BUNDLE_SETTINGS = {
 } as const satisfies esbuild.BuildOptions;
 export const GZIP_LEVEL = 9;
 
-/** Budgets in gzip bytes (TD-28 M3-D11). Never raised to absorb an overrun. */
-export const BUDGETS = { worker: 20_000, fallback: 20_000, clientInitial: 6_000 } as const;
+/**
+ * M3 budgets in gzip bytes (TD-28 M3-D11, amended 2026-12-11 after the S7 measurement;
+ * first approved as 20,000 / 20,000 / 6,000). Reviewed again at M5. Never raised to absorb
+ * an overrun: an overrun needs a separate review and approval.
+ */
+export const BUDGETS = { worker: 22_000, fallback: 21_500, clientInitial: 6_750 } as const;
+
+/** Recorded in every report next to the budgets. */
+export const BUDGET_POLICY =
+  'M3 budgets (TD-28 M3-D11, amended 2026-12-11), reviewed again at M5. ' +
+  'An overrun needs a separate review and approval; budgets are never raised to absorb one.';
 
 export interface Built {
   readonly outDir: string;
@@ -99,6 +108,7 @@ export interface Group {
 export interface Report {
   readonly versions: { readonly esbuild: string; readonly node: string; readonly zlib: string };
   readonly settings: typeof BUNDLE_SETTINGS & { readonly gzipLevel: number };
+  readonly budgetPolicy: string;
   readonly groups: readonly Group[];
   readonly overBudget: readonly string[];
 }
@@ -158,6 +168,7 @@ export function measure(built: Built): Report {
       zlib: process.versions.zlib,
     },
     settings: { ...BUNDLE_SETTINGS, gzipLevel: GZIP_LEVEL },
+    budgetPolicy: BUDGET_POLICY,
     groups,
     overBudget: groups
       .filter((g) => g.budget !== undefined && g.gzip > g.budget)
@@ -265,6 +276,7 @@ function formatReport(report: Report): string {
   const lines = [
     `esbuild ${report.versions.esbuild}, Node ${report.versions.node}, zlib ${report.versions.zlib}; ` +
       `minify, esm, ${report.settings.target}, ${report.settings.platform}; gzip level ${report.settings.gzipLevel}`,
+    report.budgetPolicy,
     '',
     `${'group / file'.padEnd(52)}${'raw'.padStart(9)}${'gzip'.padStart(9)}${'budget'.padStart(9)}`,
   ];
