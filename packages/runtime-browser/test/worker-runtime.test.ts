@@ -6,7 +6,7 @@
 import type { SearchResponse } from '@yoursearch/core';
 import { describe, expect, it } from 'vitest';
 
-import { subtleSha256 } from '../src/host/integrity.ts';
+import { subtleSha256, type Sha256Hex } from '../src/host/integrity.ts';
 import { PROTOCOL_VERSION, RUNTIME, type FromWorker } from '../src/protocol.ts';
 import { serveWorker, type WorkerEnvironment } from '../src/worker-runtime.ts';
 import {
@@ -17,8 +17,8 @@ import {
   must,
   respond,
   serveSite,
-  settle,
   type Artifacts,
+  waitFor,
 } from './helpers.ts';
 
 const artifacts = buildArtifacts(
@@ -71,14 +71,26 @@ function start(
   };
   const of = <T extends FromWorker['type']>(type: T) =>
     posted.filter((m): m is Extract<FromWorker, { type: T }> => m.type === type);
-  return { posted, send, calls, of };
+  /** Wait for the outcome of init: `ready`, or an init error (`id: null`). */
+  const initialized = (): Promise<void> =>
+    waitFor(
+      () => posted.some((m) => m.type === 'ready' || (m.type === 'error' && m.id === null)),
+      'the outcome of init',
+    );
+  /** Wait for the `result` or `error` of request `id`. */
+  const answered = (id: number): Promise<void> =>
+    waitFor(
+      () => posted.some((m) => (m.type === 'result' || m.type === 'error') && m.id === id),
+      `the answer to request ${id}`,
+    );
+  return { posted, send, calls, of, initialized, answered };
 }
 
+/** Start a Worker, send init, and wait for the actual outcome of init. */
 async function ready(...args: Parameters<typeof start>) {
   const worker = start(...args);
   worker.send(INIT);
-  await settle();
-  await settle();
+  await worker.initialized();
   return worker;
 }
 
@@ -110,6 +122,16 @@ describe('startup and init', () => {
     expect(calls.map((c) => fileName(new URL(c.url)))).toEqual(['manifest.json', indexPath]);
   });
 
+  it('waits for a delayed init: a digest slower than any fixed number of event-loop turns', async () => {
+    const digest = must(sha256);
+    const slow: Sha256Hex = async (bytes) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return digest(bytes);
+    };
+    const { posted } = await ready(artifacts, { environment: { sha256: slow } });
+    expect(posted.at(-1)).toMatchObject({ type: 'ready', integrity: 'verified' });
+  });
+
   it("reports integrity 'unavailable' without crypto.subtle", async () => {
     const { posted } = await ready(artifacts, { environment: { sha256: undefined } });
     expect(posted.at(-1)).toMatchObject({ type: 'ready', integrity: 'unavailable' });
@@ -118,8 +140,7 @@ describe('startup and init', () => {
   it('fetches init reload paths with cache: reload', async () => {
     const worker = start();
     worker.send({ ...INIT, reloadPaths: [indexPath] });
-    await settle();
-    await settle();
+    await worker.initialized();
     expect(worker.calls.find((c) => c.url.endsWith(indexPath))?.init.cache).toBe('reload');
   });
 
@@ -179,11 +200,10 @@ describe('startup and init', () => {
 
 describe('requests', () => {
   it('posts released before the result; the envelope carries the generation buildId', async () => {
-    const { posted, send } = await ready();
+    const { posted, send, answered } = await ready();
     const before = posted.length;
     send(search(1, 'unique3'));
-    await settle();
-    await settle();
+    await answered(1);
     const after = posted.slice(before);
     expect(after.map((m) => m.type)).toEqual(['released', 'result']);
     const result = after[1] as Extract<FromWorker, { type: 'result' }>;
@@ -194,9 +214,9 @@ describe('requests', () => {
   });
 
   it('answers suggest with a suggestions result', async () => {
-    const { posted, send } = await ready();
+    const { posted, send, answered } = await ready();
     send({ v: 1, type: 'suggest', id: 4, request: { q: 'uniq' } });
-    await settle();
+    await answered(4);
     expect(posted.at(-1)).toMatchObject({
       type: 'result',
       id: 4,
@@ -205,9 +225,9 @@ describe('requests', () => {
   });
 
   it('an invalid request is a core error; the generation stays valid', async () => {
-    const { posted, send } = await ready();
+    const { posted, send, answered } = await ready();
     send({ v: 1, type: 'search', id: 2, request: { q: 'x', limit: 0 } });
-    await settle();
+    await answered(2);
     expect(posted.at(-1)).toMatchObject({
       type: 'error',
       id: 2,
@@ -218,15 +238,14 @@ describe('requests', () => {
 
   it('a chunk failing verification ends the generation and carries the chunk path', async () => {
     const target = chunkOf('d05');
-    const { posted, send } = await ready(artifacts, {
+    const { posted, send, answered } = await ready(artifacts, {
       intercept: (url) =>
         fileName(url) === target
           ? respond(must(artifacts.files.get(target)).replace('Words', 'Wordz'))
           : undefined,
     });
     send(search(1, 'unique5'));
-    await settle();
-    await settle();
+    await answered(1);
     expect(posted.at(-1)).toMatchObject({
       type: 'error',
       id: 1,
@@ -235,18 +254,17 @@ describe('requests', () => {
       reloadPath: target,
     });
     send({ v: 1, type: 'suggest', id: 2, request: { q: 'uniq' } });
-    await settle();
+    await answered(2);
     expect(posted.at(-1)).toMatchObject({ type: 'error', id: 2, generationLost: true });
   });
 
   it('a chunk 404 ends the generation without a reload path', async () => {
     const target = chunkOf('d07');
-    const { posted, send } = await ready(artifacts, {
+    const { posted, send, answered } = await ready(artifacts, {
       intercept: (url) => (fileName(url) === target ? respond('x', { status: 404 }) : undefined),
     });
     send(search(1, 'unique7'));
-    await settle();
-    await settle();
+    await answered(1);
     const last = posted.at(-1);
     expect(last).toMatchObject({
       type: 'error',

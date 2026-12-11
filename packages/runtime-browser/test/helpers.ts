@@ -205,3 +205,25 @@ export function deferred<T>(): Deferred<T> {
 
 /** Let pending promise reactions and stream reads run. */
 export const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Default bound of `waitFor`: far above any real wait, so only a hang reaches it. */
+export const WAIT_FOR_TIMEOUT_MS = 5_000;
+
+/**
+ * Wait until `condition()` holds, letting timers, promise reactions, message ports, and
+ * stream reads run between checks. Rejects once `timeoutMs` has passed without it. The
+ * bound exists only in tests: the runtime itself has no startup or loading timeout (T3).
+ */
+export async function waitFor(
+  condition: () => boolean,
+  what: string,
+  timeoutMs: number = WAIT_FOR_TIMEOUT_MS,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() >= deadline) {
+      throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
+    }
+    await settle();
+  }
+}

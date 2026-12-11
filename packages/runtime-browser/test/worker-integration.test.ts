@@ -31,6 +31,7 @@ import {
   settle,
   type Artifacts,
   type FetchCall,
+  waitFor,
 } from './helpers.ts';
 import { ChannelWorker } from './workers.ts';
 
@@ -228,7 +229,7 @@ describe('T-WL8: a malformed message to the Worker', () => {
     const { client, workers } = workerClient(golden);
     await client.preload();
     must(workers[0]).inject({ v: 1, type: 'search', id: 0, request: { q: 'x' } });
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => client.state.status === 'error', 'the error state');
     expect(client.state).toMatchObject({ status: 'error', error: { code: 'WORKER_FAILED' } });
     expect(must(workers[0]).terminated).toBe(true);
     await expect(client.search({ q: 'react' })).rejects.toMatchObject({ code: 'WORKER_FAILED' });
@@ -238,8 +239,9 @@ describe('T-WL8: a malformed message to the Worker', () => {
     const { client, workers, fallback } = workerClient(golden);
     const loading = client.preload();
     await settle();
+    expect(client.state.status).toBe('loading');
     must(workers[0]).inject('garbage');
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => fallback.launches.length > 0, 'the main-thread fallback launch');
     expect(fallback.launches).toHaveLength(1);
     fallback.last.succeed();
     await loading;
