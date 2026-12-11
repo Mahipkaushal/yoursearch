@@ -174,5 +174,31 @@ export default defineConfig(
       'no-new-func': 'error',
     },
   },
+  {
+    // Example pages render text from the index. They build DOM nodes and never parse
+    // strings as HTML or code, so index content cannot inject markup and a strict CSP
+    // works (TD-28 M3-D15).
+    files: ['examples/basic/src/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment'].map(
+          (property) => ({
+            property,
+            message: 'Build DOM nodes (textContent, append) instead of parsing HTML.',
+          }),
+        ),
+        ...['write', 'writeln'].map((property) => ({
+          object: 'document',
+          property,
+          message: 'Build DOM nodes instead of writing HTML.',
+        })),
+      ],
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-implied-eval': 'off',
+      '@typescript-eslint/no-implied-eval': 'error',
+    },
+  },
   prettier,
 );

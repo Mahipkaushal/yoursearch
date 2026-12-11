@@ -1,0 +1,14 @@
+{
+  "$schema": "../../packages/config/schema/yoursearch.config.schema.json",
+  "outDir": "dist/search",
+  "site": { "baseUrl": "https://example.com" },
+  "sources": [
+    {
+      "id": "guides",
+      "adapter": "markdown",
+      "type": "doc",
+      "options": { "include": ["content/**/*.md"], "url": { "pattern": "/guides/{slug}" } }
+    }
+  ],
+  "filters": ["type", "tags"]
+}

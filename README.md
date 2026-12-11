@@ -23,7 +23,8 @@ packages/config/     @yoursearch/config: config schema, defineConfig, loader (M2
 packages/adapters/   @yoursearch/adapters: markdown, mdx, json adapters (M2)
 packages/indexing/   @yoursearch/indexing: build pipeline, atomic publication, reports (M2)
 packages/cli/        yoursearch: init, build, validate, query, inspect (M2)
-examples/            m1-playground: an interactive terminal prompt for trying the core
+examples/            m1-playground: an interactive terminal prompt for trying the core;
+                     basic: a vanilla TypeScript search page on the browser runtime (M3)
 fixtures/            test corpora and fixture projects (mixed sources, adversarial inputs)
 benchmarks/          core algorithm benchmarks and their results
 scripts/             dependency-boundary and determinism checks
@@ -39,6 +40,7 @@ pnpm install
 pnpm run verify      # format check, lint, typecheck, dependency boundaries, tests
 pnpm bench:core      # core algorithm benchmarks (1k, 10k, 50k documents)
 pnpm playground      # interactive search prompt over a sample corpus (examples/m1-playground)
+pnpm example:basic   # build and serve the browser search page (examples/basic)
 ```
 
 ## Using the CLI (from this repository)

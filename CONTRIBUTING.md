@@ -16,6 +16,7 @@
 | `pnpm build`                        | Compile `@yoursearch/core` to `packages/core/dist`                      |
 | `pnpm test`                         | Run all Vitest suites                                                   |
 | `pnpm test:e2e`                     | Build, then run the Playwright suites in Chromium, Firefox, and WebKit  |
+| `pnpm example:basic`                | Build `examples/basic` and serve it at http://127.0.0.1:8080/           |
 | `pnpm lint`                         | ESLint with type-aware rules                                            |
 | `pnpm format` / `pnpm format:check` | Prettier                                                                |
 | `pnpm typecheck`                    | Build, then type-check every package, script, and fixture               |
@@ -26,7 +27,7 @@
 
 Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
 
-`pnpm test:e2e` is not part of `verify`. It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
+`pnpm test:e2e` runs the runtime-browser suites, then the `examples/basic` suite. It is not part of `verify`. It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
 
 ## Rules that CI enforces
 

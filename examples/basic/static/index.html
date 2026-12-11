@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YourSearch basic example</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app/main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>YourSearch basic example</h1>
+      <form id="search" role="search">
+        <label for="q">Search the guides</label>
+        <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" />
+        <ul id="suggestions" aria-label="Suggestions"></ul>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button id="retry" type="button" hidden>Try again</button>
+      <p id="summary" aria-live="polite"></p>
+      <ol id="results"></ol>
+    </main>
+  </body>
+</html>

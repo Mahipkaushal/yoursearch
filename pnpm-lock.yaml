@@ -66,6 +66,19 @@ importers:
         specifier: workspace:*
         version: link:../packages/core
 
+  examples/basic:
+    dependencies:
+      '@yoursearch/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@yoursearch/runtime-browser':
+        specifier: workspace:*
+        version: link:../../packages/runtime-browser
+    devDependencies:
+      yoursearch:
+        specifier: workspace:*
+        version: link:../../packages/cli
+
   examples/m1-playground:
     dependencies:
       '@yoursearch/core':
