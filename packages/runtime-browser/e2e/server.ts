@@ -9,6 +9,9 @@
  * fault can apply to the next N requests only. Files can be replaced or removed while a test
  * runs (deploy swaps). Every request is logged with its headers and how it ended, including
  * whether the client closed the connection before the response was complete.
+ *
+ * A server started with `{ cors: true }` plays a second origin (another port): every
+ * response allows any origin, and preflight requests are answered.
  */
 import {
   createServer,
@@ -39,6 +42,12 @@ export interface Fault {
   readonly stallAfterBytes?: number;
   /** Close the connection without a response. */
   readonly reset?: boolean;
+  /**
+   * The `Content-Length` header to send instead of the body's length, or `'none'` to send
+   * none (chunked transfer). A wrong value also sends `Connection: close`, so the bytes it
+   * misframes cannot leak into the next response on the connection.
+   */
+  readonly contentLength?: number | 'none';
   /** Apply to the next `times` requests for the path only. Default: every request. */
   readonly times?: number;
 }
@@ -52,6 +61,11 @@ export type RequestOutcome =
   | 'reset'
   /** The client closed the connection before the response was complete. */
   | 'closed-by-client';
+
+export interface ServerOptions {
+  /** Answer as a CORS-enabled second origin (`Access-Control-Allow-Origin: *`). */
+  readonly cors?: boolean;
+}
 
 export interface LoggedRequest {
   readonly path: string;
@@ -74,18 +88,28 @@ export class FaultServer {
   readonly origin: string;
   private readonly server: Server;
   private readonly files: Map<string, SiteFile>;
+  private readonly cors: boolean;
   private readonly faults = new Map<string, ActiveFault>();
   private readonly held = new Map<string, Array<() => void>>();
   private readonly log: Array<{ -readonly [K in keyof LoggedRequest]: LoggedRequest[K] }> = [];
 
-  private constructor(server: Server, origin: string, files: Map<string, SiteFile>) {
+  private constructor(
+    server: Server,
+    origin: string,
+    files: Map<string, SiteFile>,
+    options: ServerOptions,
+  ) {
     this.server = server;
     this.origin = origin;
     this.files = files;
+    this.cors = options.cors === true;
   }
 
   /** Serve `files` (keyed by URL path, for example `/search/manifest.json`). */
-  static async start(files: ReadonlyMap<string, SiteFile>): Promise<FaultServer> {
+  static async start(
+    files: ReadonlyMap<string, SiteFile>,
+    options: ServerOptions = {},
+  ): Promise<FaultServer> {
     const server = createServer();
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
@@ -94,7 +118,7 @@ export class FaultServer {
       });
     });
     const { port } = server.address() as AddressInfo;
-    const instance = new FaultServer(server, `http://127.0.0.1:${port}`, new Map(files));
+    const instance = new FaultServer(server, `http://127.0.0.1:${port}`, new Map(files), options);
     server.on('request', (request: IncomingMessage, response: ServerResponse) => {
       instance.handle(request, response).catch((error: unknown) => {
         response.destroy(error instanceof Error ? error : new Error(String(error)));
@@ -174,6 +198,19 @@ export class FaultServer {
       if (entry.outcome === 'pending') entry.outcome = 'closed-by-client';
     });
 
+    const corsHeaders: Record<string, string> = this.cors
+      ? { 'access-control-allow-origin': '*' }
+      : {};
+    if (this.cors && request.method === 'OPTIONS') {
+      response.writeHead(204, {
+        ...corsHeaders,
+        'access-control-allow-methods': 'GET, HEAD',
+        'access-control-allow-headers': '*',
+      });
+      response.end();
+      return;
+    }
+
     const fault = this.take(path);
     if (fault?.delayMs !== undefined) {
       await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
@@ -199,6 +236,7 @@ export class FaultServer {
     const headers: Record<string, string> = {
       'content-type': file?.contentType ?? TEXT,
       'cache-control': 'no-store',
+      ...corsHeaders,
       ...fault?.headers,
     };
     if (fault?.stallAfterBytes !== undefined) {
@@ -206,7 +244,10 @@ export class FaultServer {
       response.write(body.subarray(0, fault.stallAfterBytes));
       return;
     }
-    response.writeHead(status, { 'content-length': String(body.byteLength), ...headers });
+    const length = fault?.contentLength ?? body.byteLength;
+    if (length !== 'none') headers['content-length'] = String(length);
+    if (typeof length === 'number' && length !== body.byteLength) headers.connection = 'close';
+    response.writeHead(status, headers);
     response.end(request.method === 'HEAD' ? undefined : body);
   }
 }

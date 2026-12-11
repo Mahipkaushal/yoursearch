@@ -2,7 +2,9 @@
  * Retry in real browsers (planning review section 7.3), in both execution modes: a network
  * failure, then `preload()` (T-R1); no requests of its own after a failure (T-R7); and an
  * index that failed its hash check is refetched with `cache: 'reload'` (T-I4), so a
- * corrupt response the browser cached as `immutable` cannot fail the retry again.
+ * corrupt response the browser cached as `immutable` cannot fail the retry again; and the
+ * manifest is always requested with `cache: 'no-cache'`, so a cached copy is revalidated
+ * (T-R4).
  */
 import { expect, fixture, MANIFEST_PATH, MODES, test } from './fixtures.ts';
 
@@ -80,6 +82,46 @@ for (const mode of MODES) {
       expect(await harness.state(id)).toMatchObject({ status: 'ready', execution: mode.name });
       // The retry reached the server instead of the cached corrupt copy.
       expect(site.requestsFor(fixture.indexPath)).toHaveLength(before + 1);
+    });
+
+    test('T-R4: the retry revalidates a cached manifest (cache: no-cache)', async ({
+      browserName,
+      harness,
+      page,
+      site,
+    }) => {
+      const ETAG = '"manifest-n"';
+      site.fault(MANIFEST_PATH, { headers: { 'cache-control': 'max-age=3600', etag: ETAG } });
+      site.fault(fixture.indexPath, { status: 503, times: 1 });
+      const id = await harness.create(mode.spec);
+      await harness.preload(id);
+      expect(await harness.state(id)).toMatchObject({
+        status: 'error',
+        error: { code: 'INDEX_FETCH_FAILED', retryable: true },
+      });
+      // Control: the manifest is fresh in the HTTP cache, so an ordinary fetch does not reach
+      // the server. (WebKit on Windows does not reuse cached responses here; see T-I4.)
+      await page.evaluate(async (path) => {
+        await (await fetch(path)).arrayBuffer();
+      }, MANIFEST_PATH);
+      const cached = site.requestsFor(MANIFEST_PATH).length === 1;
+      if (browserName !== 'webkit') expect(cached).toBe(true);
+      const before = site.requestsFor(MANIFEST_PATH).length;
+
+      await harness.preload(id);
+      expect(await harness.state(id)).toMatchObject({ status: 'ready', execution: mode.name });
+      const manifestRequests = site.requestsFor(MANIFEST_PATH);
+      // The retry's manifest request reached the server although a fresh copy was cached ...
+      expect(manifestRequests).toHaveLength(before + 1);
+      // ... as a conditional request: revalidation, not a plain refetch.
+      const conditional = manifestRequests.at(-1)?.headers['if-none-match'] === ETAG;
+      if (cached) expect(conditional).toBe(true);
+      else {
+        test.info().annotations.push({
+          type: 'limitation',
+          description: `${browserName} did not cache the manifest: this run shows the retry reaches the server, not that it revalidates`,
+        });
+      }
     });
   });
 }

@@ -9,14 +9,8 @@
  * and one from the main-thread fallback chunk are instances of the same class object in the
  * page, and that class is not `SearchClientError`.
  */
-import type { SearchRequest, SuggestRequest } from '@yoursearch/core';
-import { openIndexFromDirectory } from '@yoursearch/indexing';
-
-import { expect, fixture, MODES, test, type Outcome } from './fixtures.ts';
-
-type Request =
-  | { readonly kind: 'search'; readonly request: SearchRequest }
-  | { readonly kind: 'suggest'; readonly request: SuggestRequest };
+import { expect, fixture, MODES, test } from './fixtures.ts';
+import { comparable, expected as expectedFor, type Request } from './reference.ts';
 
 const REQUESTS: readonly Request[] = [
   ...['search', 'install', 'configuration', 'cafe', 'café', 'tide tables', 'notes', 'zeta'].map(
@@ -45,45 +39,10 @@ interface ResponseShape {
   readonly buildId?: string;
 }
 
-type Comparable =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: { name: string; code: unknown; message: string } };
-
-async function expectedResponses(): Promise<Comparable[]> {
-  const loaded = await openIndexFromDirectory(fixture.dir);
-  const out: Comparable[] = [];
-  for (const r of REQUESTS) {
-    try {
-      const value =
-        r.kind === 'search'
-          ? await loaded.index.search(r.request)
-          : await loaded.index.suggest(r.request);
-      // Through JSON: the page returns plain data, so compare plain data.
-      out.push({ ok: true, value: JSON.parse(JSON.stringify(value)) as unknown });
-    } catch (error) {
-      const e = error as { name: string; code: unknown; message: string };
-      out.push({ ok: false, error: { name: e.name, code: e.code, message: e.message } });
-    }
-  }
-  return out;
-}
-
-const comparable = (outcome: Outcome): Comparable =>
-  outcome.ok
-    ? { ok: true, value: JSON.parse(JSON.stringify(outcome.value)) as unknown }
-    : {
-        ok: false,
-        error: {
-          name: outcome.error.name,
-          code: outcome.error.code,
-          message: outcome.error.message,
-        },
-      };
-
 test('T-P2, T-P3, T-W13: Node = main thread = Worker, and core errors share one class', async ({
   harness,
 }) => {
-  const expected = await expectedResponses();
+  const expected = await expectedFor(REQUESTS);
   const values = expected.flatMap((e) => (e.ok ? [e.value as ResponseShape] : []));
   // The request set exercises every response kind.
   expect(values.some((v) => (v.results?.length ?? 0) > 1)).toBe(true);

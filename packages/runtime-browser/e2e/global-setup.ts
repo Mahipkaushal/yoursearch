@@ -5,6 +5,11 @@
  * `yoursearch build` there. The tests read the artifact directory from
  * `YOURSEARCH_E2E_ARTIFACTS`. The returned function removes the copy.
  *
+ * A second build of the same content with a larger chunk target stands in for the next
+ * deploy (build N+1, planning review section 9.6): another `buildId`, and different index
+ * and chunk files. Artifact names carry content hashes, so both builds can be served from
+ * one directory. Its directory is `YOURSEARCH_E2E_ARTIFACTS_NEXT`.
+ *
  * Needs `pnpm build` first (the CLI and the runtime-browser bundles); `pnpm test:e2e` does
  * both.
  */
@@ -21,6 +26,8 @@ const standalone = join(root, 'packages', 'runtime-browser', 'dist', 'standalone
 
 /** Small enough that the 10 fixture documents land in several chunks. */
 const CHUNK_TARGET_BYTES = 1024;
+/** Build N+1: the same content, chunked differently, so none of N's chunk files survive. */
+const NEXT_CHUNK_TARGET_BYTES = 2048;
 
 export default function globalSetup(): () => void {
   for (const required of [cli, standalone]) {
@@ -36,16 +43,20 @@ export default function globalSetup(): () => void {
   });
   const configFile = join(dir, 'yoursearch.config.json');
   const config = JSON.parse(readFileSync(configFile, 'utf8')) as Record<string, unknown>;
-  writeFileSync(
-    configFile,
-    JSON.stringify({ ...config, docStore: { chunkTargetBytes: CHUNK_TARGET_BYTES } }),
-  );
-  const built = spawnSync(process.execPath, [cli, 'build'], { cwd: dir, encoding: 'utf8' });
-  if (built.status !== 0) {
-    rmSync(dir, { recursive: true, force: true });
-    throw new Error(`yoursearch build failed:\n${built.stdout}\n${built.stderr}`);
-  }
-  process.env.YOURSEARCH_E2E_ARTIFACTS = join(dir, 'public', 'search');
+  const build = (outDir: string, chunkTargetBytes: number): string => {
+    writeFileSync(
+      configFile,
+      JSON.stringify({ ...config, outDir, docStore: { chunkTargetBytes } }),
+    );
+    const built = spawnSync(process.execPath, [cli, 'build'], { cwd: dir, encoding: 'utf8' });
+    if (built.status !== 0) {
+      rmSync(dir, { recursive: true, force: true });
+      throw new Error(`yoursearch build failed:\n${built.stdout}\n${built.stderr}`);
+    }
+    return join(dir, outDir);
+  };
+  process.env.YOURSEARCH_E2E_ARTIFACTS = build('public/search', CHUNK_TARGET_BYTES);
+  process.env.YOURSEARCH_E2E_ARTIFACTS_NEXT = build('public/next', NEXT_CHUNK_TARGET_BYTES);
   return () => {
     rmSync(dir, { recursive: true, force: true });
   };

@@ -13,6 +13,12 @@
 import type * as Api from '../../src/index.ts';
 import type { ClientState, SearchClient, SearchClientOptions } from '../../src/index.ts';
 
+/** `securitypolicyviolation` events of this document (T-W4, T-W5), from the first script on. */
+const violations: Array<{ readonly directive: string; readonly blockedURI: string }> = [];
+document.addEventListener('securitypolicyviolation', (event) => {
+  violations.push({ directive: event.effectiveDirective, blockedURI: event.blockedURI });
+});
+
 const api = (await import(new URL('/runtime/client.js', location.href).href)) as typeof Api;
 
 export interface ErrorInfo {
@@ -103,6 +109,9 @@ function op(id: number): Op {
 const harness = {
   /** `SearchClientError`'s constructor id, to tell client errors from core errors by class. */
   clientErrorClassId: (): number => classId(api.SearchClientError),
+
+  cspViolations: (): ReadonlyArray<{ readonly directive: string; readonly blockedURI: string }> =>
+    violations.map((v) => ({ ...v })),
 
   create(spec: ClientSpec): number {
     const id = clients.size + 1;

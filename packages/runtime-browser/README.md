@@ -22,7 +22,15 @@ M3 bundle budgets, gzip bytes (TD-28, M3-D11): Worker 22,000; main-thread fallba
 ## Tests
 
 - `test/` (Vitest, Node; part of `pnpm test`): unit and integration tests, the Worker protocol over `MessageChannel`, and the built package.
-- `e2e/` (Playwright; `pnpm test:e2e` from the repository root): the built standalone client and Worker in Chromium, Firefox, and WebKit. A global setup builds `fixtures/project-mixed` with the CLI, and every test gets its own fault-injecting server (`e2e/server.ts`: per-path status, headers, body, delay, held or stalled responses, connection resets, deploy swaps, and a request log). Install the browsers once with `pnpm exec playwright install chromium firefox webkit`.
+- `e2e/` (Playwright; `pnpm test:e2e` from the repository root): the built standalone client and Worker in Chromium, Firefox, and WebKit. A global setup builds `fixtures/project-mixed` twice with the CLI: build N, and build N+1 with another chunk size, which stands in for the next deploy. Every test gets its own fault-injecting server (`e2e/server.ts`: per-path status, headers, body, delay, held or stalled responses, connection resets, `Content-Length` overrides, deploy swaps, and a request log). Tests that need a second origin also get a CORS-enabled server on another port. `e2e/page/test-worker.ts` is the real Worker with one injected fault (a crash, a stale `hello`, or a failing `crypto.subtle`). Install the browsers once with `pnpm exec playwright install chromium firefox webkit`.
+
+Browser behaviour the suites account for:
+
+- **Connection resets.** Browsers retry a GET on their own when a reused keep-alive connection is reset (Chromium and WebKit once, Firefox several times), so a reset can reach the server more than once. Tests never count requests for a reset path.
+- **WebKit's HTTP cache.** Playwright's WebKit on Windows did not reuse cached responses (observed with WebKit 27.2). There T-I4 cannot show that a retry bypasses an `immutable` cached copy, and T-R4 cannot show that the manifest is revalidated rather than refetched. Both tests record that as an annotation; Chromium and Firefox must pass the full check.
+- **Worker shutdown in Firefox.** Firefox appears to close a dedicated Worker that nothing references any more, so a Worker leaving `page.workers()` does not by itself prove that `terminate()` ran. The destroy and crash tests check other evidence too (aborted connections, factory calls).
+- **CORS.** When a redirect leads to another origin without CORS headers, the browser blocks it before the runtime sees a response: a retryable network failure. The runtime's own non-retryable origin check is tested with a CORS-enabled second origin.
+- **Insecure contexts.** The path without `crypto.subtle` (T-I3) runs in Chromium only, through a host name mapped to 127.0.0.1.
 
 ## Errors
 

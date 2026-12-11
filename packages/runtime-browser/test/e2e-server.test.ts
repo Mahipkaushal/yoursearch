@@ -106,6 +106,52 @@ describe('FaultServer', () => {
     );
   });
 
+  it('sends a chosen Content-Length, or none (chunked transfer)', async () => {
+    const site = await start();
+    site.fault('/search/a.json', { contentLength: 'none', times: 1 });
+    const chunked = await fetch(`${site.origin}/search/a.json`);
+    expect(chunked.headers.get('content-length')).toBeNull();
+    expect(chunked.headers.get('transfer-encoding')).toBe('chunked');
+    expect(await chunked.text()).toHaveLength(1000);
+
+    site.fault('/search/a.json', { contentLength: 600, times: 1 });
+    const short = await fetch(`${site.origin}/search/a.json`);
+    expect(short.headers.get('content-length')).toBe('600');
+    expect(short.headers.get('connection')).toBe('close');
+    expect(await short.text()).toHaveLength(600);
+
+    site.fault('/search/a.json', { contentLength: 1100, times: 1 });
+    const long = await fetch(`${site.origin}/search/a.json`);
+    expect(long.headers.get('content-length')).toBe('1100');
+    await expect(long.text()).rejects.toThrow();
+  });
+
+  it('answers as a CORS-enabled second origin only when asked to', async () => {
+    const site = await start();
+    expect(
+      (await fetch(`${site.origin}/search/a.json`)).headers.get('access-control-allow-origin'),
+    ).toBeNull();
+    const remote = await FaultServer.start(new Map([['/search/a.json', file('{}')]]), {
+      cors: true,
+    });
+    try {
+      expect(remote.origin).not.toBe(site.origin);
+      const response = await fetch(`${remote.origin}/search/a.json`);
+      expect(response.headers.get('access-control-allow-origin')).toBe('*');
+      const preflight = await fetch(`${remote.origin}/search/a.json`, { method: 'OPTIONS' });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-origin')).toBe('*');
+      expect(preflight.headers.get('access-control-allow-methods')).toBe('GET, HEAD');
+      // Faults keep the CORS header.
+      remote.fault('/search/a.json', { status: 302, headers: { location: '/elsewhere' } });
+      const redirect = await fetch(`${remote.origin}/search/a.json`, { redirect: 'manual' });
+      expect(redirect.status).toBe(302);
+      expect(redirect.headers.get('access-control-allow-origin')).toBe('*');
+    } finally {
+      await remote.close();
+    }
+  });
+
   it('replaces and removes files (deploy swaps)', async () => {
     const site = await start();
     site.put('/search/manifest.json', file('{"build":2}'));
