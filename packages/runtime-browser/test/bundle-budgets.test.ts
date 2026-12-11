@@ -1,7 +1,7 @@
 /**
  * The approved M3 bundle budgets (TD-28 M3-D11, amended 2026-12-11). This pins the values
  * and the policy the size report records. It does not gate on sizes: the authoritative size
- * check is the Ubuntu CI run with Node 24 (T5, step S11).
+ * check is `pnpm bundle-size` in the Ubuntu Node 24 CI job (T5).
  */
 import { describe, expect, it } from 'vitest';
 

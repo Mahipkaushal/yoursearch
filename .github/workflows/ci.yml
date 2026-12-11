@@ -76,15 +76,16 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           if [ "$run" = true ]; then
             if [ "$FULL" = true ]; then
-              tier="Full validation: Linux, macOS, and Windows x Node 22, 24, then cross-platform determinism over all six reports."
+              tier="Full validation: Linux, macOS, and Windows x Node 22, 24, then cross-platform determinism over all six reports. Playwright (Chromium, Firefox, WebKit) and the bundle-size gate run on Linux."
             else
-              tier="Partial validation: Linux and Windows x Node 22, 24 only. macOS and cross-platform determinism did not run. For full validation, run the CI workflow manually (TD-27)."
+              tier="Partial validation: Linux and Windows x Node 22, 24, plus Playwright (Chromium, Firefox, WebKit) and the bundle-size gate on Linux. macOS and cross-platform determinism did not run. For full validation, run the CI workflow manually (TD-27)."
             fi
             echo "::notice title=Validation tier::$tier"
             echo "$tier" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # Check names: "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+  # Check names: "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)",
+  # and "validate / cross-platform determinism".
   # When skipped, only "validate" is reported as skipped; the matrix check names never
   # appear, so a skipped run cannot satisfy a required check that names them.
   # full is true only for a manual run with the full input set (inputs is empty otherwise).

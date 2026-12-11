@@ -5,7 +5,7 @@
  * a real worker thread over real HTTP, and the code-split main-thread fallback.
  *
  * Needs `pnpm build` first (as `pnpm verify` and CI run it). Bundle sizes are not gated
- * here: the authoritative size check is the Ubuntu CI run (T5, step S11).
+ * here: the authoritative size check is `pnpm bundle-size` in the Ubuntu Node 24 CI job (T5).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -20,7 +20,16 @@ import { Worker as ThreadWorker } from 'node:worker_threads';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { bundleRuntimeBrowser, scan } from '../../../scripts/build-runtime-browser.ts';
+import {
+  BUDGETS,
+  bundleConsumer,
+  bundleRuntimeBrowser,
+  classifyClient,
+  DIST_DIR,
+  measure,
+  scan,
+  scanConsumer,
+} from '../../../scripts/build-runtime-browser.ts';
 import {
   runtimeId,
   runtimeVersionSource,
@@ -175,6 +184,30 @@ describe('bundle scans and determinism (T-B2, T-B3, T-B4)', () => {
     } finally {
       for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('the bundler-consumer build of dist/index.js is measured, budgeted, and scanned', async () => {
+    const consumer = await bundleConsumer();
+    expect(scanConsumer(consumer)).toEqual([]);
+    // The fallback stays a lazy chunk for bundler consumers too.
+    const { initial, fallback } = classifyClient(consumer.meta, 'dist/index.js');
+    expect(initial.length).toBeGreaterThan(0);
+    expect(fallback.length).toBeGreaterThan(0);
+    const dir = mkdtempSync(join(tmpdir(), 'ys-consumer-'));
+    try {
+      const report = measure(await bundleRuntimeBrowser(dir), consumer);
+      const group = report.groups.find(
+        (g) => g.name === 'consumer initial (dist/index.js bundled)',
+      );
+      expect(group?.budget).toBe(BUDGETS.clientInitial);
+      expect(group?.files.map((f) => f.file)).toEqual(
+        initial.map((o) => `bundler-consumer/${o.split('/').at(-1) ?? ''}`),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // Measured in memory only: nothing is written next to the package output.
+    expect(existsSync(join(DIST_DIR, 'bundler-consumer'))).toBe(false);
   });
 });
 

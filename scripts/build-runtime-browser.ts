@@ -12,6 +12,14 @@
  *   standalone/worker.js   a copy of worker.js, where the standalone client looks for it
  *   bundle-size-report.json
  *
+ * Also measured, never written: the bundler-consumer build. A project with a bundler
+ * imports the package's `dist/index.js` (the tsc output) and bundles it itself. That build
+ * is reproduced in memory with the same fixed settings (splitting on, so the fallback stays
+ * a lazy chunk), its initial load is held to the same client budget, and its outputs are
+ * scanned like the shipped bundles. A consumer's own bundler and settings will differ
+ * somewhat; this is the same code under the measurement settings, not a promise about
+ * every bundler (planning review section 10.1, the S11 gate).
+ *
  * Fixed settings (identical locally and in CI): esbuild (exact pinned version), bundle,
  * minify, format esm, target es2022, platform browser; gzip through node:zlib at level 9.
  * Raw (minified) and gzip bytes are reported separately for every file.
@@ -60,6 +68,15 @@ export interface Built {
   readonly client: esbuild.Metafile;
 }
 
+/** The bundler-consumer build of `dist/index.js`, in memory (output path -> bytes). */
+export interface ConsumerBuild {
+  readonly meta: esbuild.Metafile;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+/** Where the consumer build's outputs would go; nothing is written there. */
+const CONSUMER_DIR = join(DIST_DIR, 'bundler-consumer');
+
 /** Build the Worker and the standalone client into `outDir`. */
 export async function bundleRuntimeBrowser(outDir: string = DIST_DIR): Promise<Built> {
   const standalone = join(outDir, 'standalone');
@@ -88,6 +105,28 @@ export async function bundleRuntimeBrowser(outDir: string = DIST_DIR): Promise<B
   return { outDir, worker: worker.metafile, client: client.metafile };
 }
 
+/**
+ * Bundle `dist/index.js` (the tsc output, as a bundler consumer imports it) with the fixed
+ * settings, in memory. Needs `tsc -b` to have run (`pnpm build` does).
+ */
+export async function bundleConsumer(): Promise<ConsumerBuild> {
+  const result = await esbuild.build({
+    ...BUNDLE_SETTINGS,
+    absWorkingDir: root,
+    entryPoints: [join(DIST_DIR, 'index.js')],
+    outdir: CONSUMER_DIR,
+    splitting: true,
+    chunkNames: '[name]-[hash]',
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+  });
+  const files = new Map(
+    result.outputFiles.map((f) => [toPosix(relative(root, f.path)), f.contents]),
+  );
+  return { meta: result.metafile, files };
+}
+
 export interface FileSize {
   /** Path relative to the output directory, with forward slashes. */
   readonly file: string;
@@ -103,6 +142,23 @@ export interface Group {
   readonly budget?: number;
   /** Largest inputs by minified bytes in this group's files. */
   readonly contributors: ReadonlyArray<{ readonly input: string; readonly bytes: number }>;
+  /**
+   * Diagnostics only, never gated: minified bytes (before gzip) by origin. `engine` is core
+   * plus MiniSearch, `runtime` is runtime-browser's own code. Modules compress together, so
+   * these do not split the gzip size.
+   */
+  readonly composition: {
+    readonly engine: number;
+    readonly runtime: number;
+    readonly other: number;
+  };
+}
+
+/** Which part of the code a metafile input (by `contributorName`) belongs to. */
+function originOf(input: string): 'engine' | 'runtime' | 'other' {
+  if (input.startsWith('minisearch:') || input.startsWith('core/')) return 'engine';
+  if (input.startsWith('runtime-browser/')) return 'runtime';
+  return 'other';
 }
 
 export interface Report {
@@ -115,18 +171,26 @@ export interface Report {
 
 const toPosix = (path: string): string => path.split(sep).join('/');
 
-/** Measure the build: every output file and the budgeted groups. */
-export function measure(built: Built): Report {
-  const outputs = { ...built.worker.outputs, ...built.client.outputs };
+type GroupOf = (name: string, files: readonly string[], budget?: number) => Group;
+
+/**
+ * A group builder over one build's metafile outputs. `read` returns an output's bytes;
+ * file names are shown relative to `base`.
+ */
+function groupsOf(
+  outputs: esbuild.Metafile['outputs'],
+  read: (output: string) => Uint8Array,
+  base: string,
+): GroupOf {
   const size = (output: string): FileSize => {
-    const bytes = readFileSync(resolve(root, output));
+    const bytes = read(output);
     return {
-      file: toPosix(relative(built.outDir, resolve(root, output))),
+      file: toPosix(relative(base, resolve(root, output))),
       raw: bytes.length,
       gzip: gzipSync(bytes, { level: GZIP_LEVEL }).length,
     };
   };
-  const group = (name: string, files: readonly string[], budget?: number): Group => {
+  return (name, files, budget) => {
     const sizes = files.map(size);
     const contributions = new Map<string, number>();
     for (const file of files) {
@@ -145,8 +209,24 @@ export function measure(built: Built): Report {
         .map(([input, bytes]) => ({ input, bytes }))
         .sort((a, b) => b.bytes - a.bytes || a.input.localeCompare(b.input))
         .slice(0, 12),
+      composition: [...contributions].reduce(
+        (sum, [input, bytes]) => ({ ...sum, [originOf(input)]: sum[originOf(input)] + bytes }),
+        { engine: 0, runtime: 0, other: 0 },
+      ),
     };
   };
+}
+
+/**
+ * Measure the build: every output file and the budgeted groups, plus the bundler-consumer
+ * build when given (its initial load has the same budget as the standalone client's).
+ */
+export function measure(built: Built, consumer?: ConsumerBuild): Report {
+  const group = groupsOf(
+    { ...built.worker.outputs, ...built.client.outputs },
+    (output) => readFileSync(resolve(root, output)),
+    built.outDir,
+  );
 
   const workerFile = Object.keys(built.worker.outputs).find((o) => o.endsWith('.js'));
   if (workerFile === undefined) throw new Error('the Worker build produced no output');
@@ -161,6 +241,27 @@ export function measure(built: Built): Report {
     group('main-thread fallback', fallback, BUDGETS.fallback),
     group('client initial + fallback (information, T4)', [...initial, ...fallback]),
   ];
+  if (consumer !== undefined) {
+    const consumerGroup = groupsOf(
+      consumer.meta.outputs,
+      (output) => {
+        const bytes = consumer.files.get(output);
+        if (bytes === undefined) throw new Error(`no bytes for consumer output ${output}`);
+        return bytes;
+      },
+      // The consumer build belongs to the package's dist/, wherever `built` was written.
+      DIST_DIR,
+    );
+    const split = classifyClient(consumer.meta, 'dist/index.js');
+    groups.push(
+      consumerGroup(
+        'consumer initial (dist/index.js bundled)',
+        split.initial,
+        BUDGETS.clientInitial,
+      ),
+      consumerGroup('consumer fallback (information)', split.fallback),
+    );
+  }
   return {
     versions: {
       esbuild: esbuild.version,
@@ -180,13 +281,16 @@ export function measure(built: Built): Report {
  * The client entry, its static closure (initial load), and the chunks reachable only
  * through dynamic imports (the fallback).
  */
-export function classifyClient(meta: esbuild.Metafile): {
+export function classifyClient(
+  meta: esbuild.Metafile,
+  entryPoint = 'src/index.ts',
+): {
   entry: string;
   initial: string[];
   fallback: string[];
 } {
   const js = Object.keys(meta.outputs).filter((o) => o.endsWith('.js'));
-  const entry = js.find((o) => meta.outputs[o]?.entryPoint?.endsWith('src/index.ts') === true);
+  const entry = js.find((o) => meta.outputs[o]?.entryPoint?.endsWith(entryPoint) === true);
   if (entry === undefined) throw new Error('the client build has no entry output');
   const closure = (start: readonly string[], kinds: ReadonlySet<string>): string[] => {
     const seen = new Set<string>();
@@ -229,23 +333,38 @@ export interface Finding {
 
 /** T-B2, T-B3: forbidden constructs and bare specifiers in every output of the build. */
 export function scan(built: Built): Finding[] {
-  const findings: Finding[] = [];
   const files = [...Object.keys(built.worker.outputs), ...Object.keys(built.client.outputs)].filter(
     (o) => o.endsWith('.js'),
   );
-  for (const output of files) {
-    const file = toPosix(relative(built.outDir, resolve(root, output)));
-    const code = readFileSync(resolve(root, output), 'utf8');
-    for (const [problem, pattern] of FORBIDDEN) {
-      if (pattern.test(code)) findings.push({ file, problem });
-    }
-    for (const specifier of importSpecifiers(code)) {
-      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-        findings.push({
-          file,
-          problem: `bare or absolute import specifier ${JSON.stringify(specifier)}`,
-        });
-      }
+  return files.flatMap((output) =>
+    scanCode(
+      toPosix(relative(built.outDir, resolve(root, output))),
+      readFileSync(resolve(root, output), 'utf8'),
+    ),
+  );
+}
+
+/** The same scan over the bundler-consumer build's outputs. */
+export function scanConsumer(consumer: ConsumerBuild): Finding[] {
+  const decoder = new TextDecoder();
+  return [...consumer.files]
+    .filter(([output]) => output.endsWith('.js'))
+    .flatMap(([output, bytes]) =>
+      scanCode(toPosix(relative(DIST_DIR, resolve(root, output))), decoder.decode(bytes)),
+    );
+}
+
+function scanCode(file: string, code: string): Finding[] {
+  const findings: Finding[] = [];
+  for (const [problem, pattern] of FORBIDDEN) {
+    if (pattern.test(code)) findings.push({ file, problem });
+  }
+  for (const specifier of importSpecifiers(code)) {
+    if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+      findings.push({
+        file,
+        problem: `bare or absolute import specifier ${JSON.stringify(specifier)}`,
+      });
     }
   }
   return findings;
@@ -290,6 +409,12 @@ function formatReport(report: Report): string {
     for (const f of group.files) {
       lines.push(`  ${f.file.padEnd(50)}${String(f.raw).padStart(9)}${String(f.gzip).padStart(9)}`);
     }
+    const { engine, runtime, other } = group.composition;
+    if (group.budget !== undefined) {
+      lines.push(
+        `  diagnostics, minified bytes before gzip: engine ${engine}, runtime ${runtime}, other ${other}`,
+      );
+    }
   }
   return lines.join('\n');
 }
@@ -297,8 +422,9 @@ function formatReport(report: Report): string {
 async function main(): Promise<void> {
   const check = process.argv.includes('--check');
   const built = await bundleRuntimeBrowser();
-  const findings = scan(built);
-  const report = measure(built);
+  const consumer = await bundleConsumer();
+  const findings = [...scan(built), ...scanConsumer(consumer)];
+  const report = measure(built, consumer);
   writeFileSync(join(DIST_DIR, 'bundle-size-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   console.log(formatReport(report));
   if (findings.length > 0) {

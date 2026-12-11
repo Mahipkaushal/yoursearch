@@ -17,7 +17,7 @@ The browser runtime of YourSearch. It loads the static index artifacts produced 
 
 Only `worker.js` (and its standalone copy) has side effects on import, so `sideEffects` lists just those two files.
 
-M3 bundle budgets, gzip bytes (TD-28, M3-D11): Worker 22,000; main-thread fallback 21,500; client initial load (entry plus the chunks it imports statically) 6,750. `pnpm bundle-size` fails on an overrun; the Ubuntu CI run with Node 24 is authoritative.
+M3 bundle budgets, gzip bytes (TD-28, M3-D11): Worker 22,000; main-thread fallback 21,500; client initial load (entry plus the chunks it imports statically) 6,750. `pnpm bundle-size` fails on an overrun; the Ubuntu CI run with Node 24 is authoritative, and it is the only CI job that gates on size (the others record their numbers). The client budget also applies to what a bundler consumer ships: the size script bundles `dist/index.js` in memory with the same settings and holds its initial load to 6,750 as well. Each budgeted group also reports how many minified bytes come from the engine (core and MiniSearch) and from the runtime, as diagnostics only.
 
 ## Tests
 

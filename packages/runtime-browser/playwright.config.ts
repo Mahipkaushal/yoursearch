@@ -3,7 +3,8 @@
  * standalone runtime in real Chromium, Firefox, and WebKit, against the in-house
  * fault-injecting server. Run from the repository root with `pnpm test:e2e`, which builds
  * first. Not part of `pnpm verify`: browsers are installed separately
- * (`pnpm exec playwright install chromium firefox webkit`), and the CI job arrives in S11.
+ * (`pnpm exec playwright install chromium firefox webkit`). CI runs it on Linux in the
+ * "browsers" job of .github/workflows/ci-matrix.yml.
  */
 import { defineConfig, devices } from '@playwright/test';
 
@@ -16,7 +17,8 @@ export default defineConfig({
   // No retries: a flaky browser test is a finding, not something to absorb.
   retries: 0,
   forbidOnly: process.env.CI !== undefined,
-  reporter: [['list']],
+  // In CI, the github reporter also turns failures into check annotations, which are public.
+  reporter: process.env.CI === undefined ? [['list']] : [['list'], ['github']],
   timeout: 30_000,
   expect: { timeout: 10_000 },
   projects: [

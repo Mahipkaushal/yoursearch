@@ -27,13 +27,14 @@
 
 Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
 
-`pnpm test:e2e` runs the runtime-browser suites, then the `examples/basic` suite. It is not part of `verify`. It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
+`pnpm test:e2e` runs the runtime-browser suites, then the `examples/basic` suite. It is not part of `verify`; CI runs it on Linux (`validate / browsers`). It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
 
 ## Rules that CI enforces
 
 - **Core stays portable (invariant I1).** `packages/core/src` must not import Node.js built-ins or UI frameworks, or use `window`, `document`, `fetch`, or `process`. ESLint and `scripts/check-deps.ts` both check this.
 - **Determinism.** Artifact hashes for the fixture corpora are committed as Vitest snapshots (`packages/core/test/__snapshots__`). Every OS and Node version in CI must reproduce them byte for byte. A change that intentionally alters artifacts must update the snapshot and explain why in the pull request.
 - **Golden relevance suite.** `fixtures/corpus-dev/golden.ts` pins down expected ranking. A change that breaks an expectation needs either a fix or a reviewed update to the expectation, with a rationale (see `fixtures/corpus-dev/README.md`).
+- **Browser runtime.** The Playwright suites pass in Chromium, Firefox, and WebKit on Linux, and the runtime bundles stay within the M3 budgets (`pnpm bundle-size`, gzip level 9). The size gate runs only in the Linux Node 24 job, which is authoritative. Budgets are never raised to absorb an overrun.
 - **No new runtime dependencies** without an entry in `docs/TECHNICAL_DECISIONS.md` (dependency admission policy).
 - **Milestone scope.** Work follows `docs/IMPLEMENTATION_ROADMAP.md`. Don't add packages, options, or placeholder APIs for features scheduled in later milestones.
 
