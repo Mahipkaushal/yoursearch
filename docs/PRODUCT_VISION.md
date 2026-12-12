@@ -1,6 +1,6 @@
 # YourSearch — Product Vision
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Summary

@@ -2,7 +2,7 @@
 
 A self-hosted, static-first search engine for developer content: documentation sites, portfolios, blogs, and technical knowledge bases. Build a search index from your own content at build time and search it in the browser, with no database, external API, or paid service.
 
-> **Status: early development.** Milestone M2 is accepted; M3 (browser runtime) is in progress. The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, and the `yoursearch` CLI exist. The browser runtime and the UI come in later milestones. Nothing is published to npm yet.
+> **Status: early development.** Milestones M2 and M3 are accepted. The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, the `yoursearch` CLI, the browser runtime (`@yoursearch/runtime-browser`), and a basic browser example exist. The UI comes in a later milestone. Nothing is published to npm yet.
 
 ## Documentation
 
@@ -23,10 +23,11 @@ packages/config/     @yoursearch/config: config schema, defineConfig, loader (M2
 packages/adapters/   @yoursearch/adapters: markdown, mdx, json adapters (M2)
 packages/indexing/   @yoursearch/indexing: build pipeline, atomic publication, reports (M2)
 packages/cli/        yoursearch: init, build, validate, query, inspect (M2)
+packages/runtime-browser/  @yoursearch/runtime-browser: browser loader, Worker, fallback (M3)
 examples/            m1-playground: an interactive terminal prompt for trying the core;
                      basic: a vanilla TypeScript search page on the browser runtime (M3)
 fixtures/            test corpora and fixture projects (mixed sources, adversarial inputs)
-benchmarks/          core algorithm benchmarks and their results
+benchmarks/          core algorithm and browser smoke benchmarks, and their results
 scripts/             dependency-boundary and determinism checks
 docs/                architecture documents
 ```

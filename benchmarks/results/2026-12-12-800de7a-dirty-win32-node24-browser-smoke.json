@@ -1,0 +1,2144 @@
+{
+  "schema": "yoursearch-browser-smoke/1",
+  "label": "development machine, not a reference profile",
+  "gating": false,
+  "note": "Measured on one development machine. Not a reference profile and not a performance guarantee; reference profiles and calibration are M5 work. Compare only runs from the same machine and session.",
+  "generatedAt": "2026-12-12T06:32:51.383Z",
+  "gitSha": "800de7a-dirty",
+  "environment": {
+    "os": "Windows_NT 10.0.26300 (win32, x64)",
+    "cpu": "Intel(R) Core(TM) i7-10510U CPU @ 1.80GHz",
+    "logicalCores": 8,
+    "totalMemGb": 15.8,
+    "node": "v24.23.0",
+    "playwright": "1.65.2",
+    "browsers": {
+      "chromium": "159.0.8154.6",
+      "firefox": "159.0",
+      "webkit": "27.2"
+    }
+  },
+  "method": {
+    "server": "In-process static server on 127.0.0.1: cache-control no-store (every load downloads again), COOP same-origin and COEP require-corp (cross-origin isolation) on every response.",
+    "runs": "One fresh browser context per (browser, corpus, mode). Worker mode: the bundled standalone Worker. Main-thread mode: worker: false.",
+    "browsers": "Chromium runs use the full Chromium build in new headless mode (Playwright channel \"chromium\"): the default headless shell refuses measureUserAgentSpecificMemory. Firefox and WebKit: Playwright defaults.",
+    "clock": "performance.now() in the page; resolution is the browser timer resolution.",
+    "load": "loadMs: preload() call to settling. timeToFirstResultMs: preload() call to the first resolved search.",
+    "loadPhases": "The runtime User Timing measures (yoursearch:*), read from the Worker in the Worker mode and from the page in the main-thread mode.",
+    "queries": "Sequential round trips of client.search/suggest in the page; 1 warm-up pass(es), then 3 measured pass(es) over the query set; percentiles over all measured samples.",
+    "steadyMemory": "Chromium only: performance.measureUserAgentSpecificMemory() after loading and the queries, with --enable-blink-features=ForceEagerMeasureMemory; covers the page and its Worker; same instrumentation in both modes. pageBaselineBytes is the measurement before the client was created.",
+    "mainThreadPeakDuringLoad": "Chromium, main-thread mode only: V8 heap usedSize polled through CDP Runtime.getHeapUsage during load(); a sampled peak that can miss short spikes; page JS heap only. Not comparable with the Worker mode, whose peak is not measured (deferred to M5)."
+  },
+  "corpora": [
+    {
+      "name": "synthetic-1k",
+      "description": "M1 synthetic corpus, 1,000 documents (benchmarks/src/synthetic.ts)",
+      "documents": 1000,
+      "buildId": "dee0edebc99f83df78f93cd80762a20987a6b46d466743db53b6807f2cd5a3e9",
+      "indexBytes": 3382020,
+      "docStoreChunks": 17,
+      "docStoreBytes": 4196392,
+      "searches": 360,
+      "suggestions": 65,
+      "generatorVersion": 1,
+      "corpusHash": "dee8682fbc5a0a1ac9caefd917c5496aa999deaad7069cfa097f920bec17b1df",
+      "querySetHash": "d4310432e6638c45d5147d077411928f23c200ad6adcf46ab5bd11f5e250d368",
+      "settings": "fixtures/corpus-dev/settings.ts (DEV_CORPUS_SETTINGS)"
+    },
+    {
+      "name": "project-mixed",
+      "description": "fixtures/project-mixed (Markdown, MDX, JSON), built with the workspace CLI",
+      "documents": 10,
+      "buildId": "8b1edcc0123e63ae3575cf6562415bf826b88f83228a49f904d448c14c9847c6",
+      "indexBytes": 13123,
+      "docStoreChunks": 1,
+      "docStoreBytes": 5450,
+      "searches": 9,
+      "suggestions": 5,
+      "source": "fixtures/project-mixed",
+      "config": "unchanged (default chunking)"
+    }
+  ],
+  "runs": [
+    {
+      "browser": "chromium",
+      "corpus": "synthetic-1k",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 970.61,
+      "timeToFirstResultMs": 1192.3,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 28.63,
+        "yoursearch:index-fetch": 60.19,
+        "yoursearch:verify": 83.99,
+        "yoursearch:parse": 256.68,
+        "yoursearch:open": 468.43
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 5.545000076293945
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 48.045000076293945
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 11.924999952316284
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 12.06000006198883
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 30.55999994277954
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 30.00499999523163
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 29.574999928474426
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 29.865000009536743
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 29.359999895095825
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 5.545000076293945
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 5.579999923706055
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 10.944999933242798
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 11.590000033378601
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 5.445000052452087
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 3.9950000047683716
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 4.569999933242798
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 4.189999938011169
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 6.009999990463257
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 4.240000009536743
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 23.755,
+          "p95Ms": 55.735,
+          "p99Ms": 100.315,
+          "maxMs": 113.675
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 18.185,
+          "p95Ms": 51.59,
+          "p99Ms": 71.805,
+          "maxMs": 82.465
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 29.41,
+          "p95Ms": 76.125,
+          "p99Ms": 88.95,
+          "maxMs": 111.27
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 17.505,
+          "p95Ms": 45.805,
+          "p99Ms": 60.775,
+          "maxMs": 61.335
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 18.93,
+          "p95Ms": 49.27,
+          "p99Ms": 61.425,
+          "maxMs": 63.51
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 24.24,
+          "p95Ms": 52.93,
+          "p99Ms": 64.96,
+          "maxMs": 88.655
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 33.89,
+          "p95Ms": 79.235,
+          "p99Ms": 145.37,
+          "maxMs": 159.46
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 31.245,
+          "p95Ms": 78.75,
+          "p99Ms": 136.645,
+          "maxMs": 143.455
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 1.13,
+          "p95Ms": 4.165,
+          "p99Ms": 9.65,
+          "maxMs": 14.3
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 0.47,
+          "p95Ms": 1.595,
+          "p99Ms": 3.405,
+          "maxMs": 7.585
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 22.29,
+          "p95Ms": 62.61,
+          "p99Ms": 90,
+          "maxMs": 159.46
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 20400828,
+          "byScope": {
+            "unattributed": 984908,
+            "DedicatedWorkerGlobalScope": 18979653,
+            "Window": 436267
+          },
+          "pageBaselineBytes": 1045831,
+          "aboveBaselineBytes": 19354997
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "Worker peak memory is deferred to M5 (planning review section 10.2)"
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "corpus": "synthetic-1k",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 921.16,
+      "timeToFirstResultMs": 1162.05,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 31.36,
+        "yoursearch:index-fetch": 57.87,
+        "yoursearch:verify": 62.13,
+        "yoursearch:parse": 311.35,
+        "yoursearch:open": 413.59
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 4.884999990463257
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 41.09500002861023
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 16.75
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 17.6599999666214
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 67.01500010490417
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 64.99500000476837
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 65.40499997138977
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 77.42999994754791
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 76.92999994754791
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 5.364999890327454
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 6.0950000286102295
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 12.134999990463257
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 12.90499997138977
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 4.620000004768372
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 4.865000009536743
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 5.340000033378601
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 4.739999890327454
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 6.560000061988831
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 6.409999966621399
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 7.075,
+          "p95Ms": 11.575,
+          "p99Ms": 14.455,
+          "maxMs": 17.64
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 5.42,
+          "p95Ms": 10.2,
+          "p99Ms": 12.56,
+          "maxMs": 16.705
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 7.98,
+          "p95Ms": 14.395,
+          "p99Ms": 17.445,
+          "maxMs": 18.325
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 4.93,
+          "p95Ms": 9.29,
+          "p99Ms": 14.375,
+          "maxMs": 15.265
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 5.485,
+          "p95Ms": 10.6,
+          "p99Ms": 11.92,
+          "maxMs": 17.48
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 6.545,
+          "p95Ms": 13.585,
+          "p99Ms": 16.675,
+          "maxMs": 19.655
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 9.89,
+          "p95Ms": 19.865,
+          "p99Ms": 29.06,
+          "maxMs": 29.7
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 9.365,
+          "p95Ms": 15.585,
+          "p99Ms": 24.425,
+          "maxMs": 26.94
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 0.235,
+          "p95Ms": 0.495,
+          "p99Ms": 0.675,
+          "maxMs": 0.685
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 0.035,
+          "p95Ms": 0.235,
+          "p99Ms": 0.39,
+          "maxMs": 0.56
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 6.655,
+          "p95Ms": 13.565,
+          "p99Ms": 19.26,
+          "maxMs": 29.7
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 19924720,
+          "byScope": {
+            "unattributed": 866480,
+            "Window": 19058240
+          },
+          "pageBaselineBytes": 1046263,
+          "aboveBaselineBytes": 18878457
+        },
+        "mainThreadPeakDuringLoad": {
+          "baselineUsedBytes": 1239260,
+          "peakUsedBytes": 30563880,
+          "peakAboveBaselineBytes": 29324620,
+          "samples": 21,
+          "meanSampleIntervalMs": 56.09
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "corpus": "project-mixed",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 73.47,
+      "timeToFirstResultMs": 116.13,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 17.07,
+        "yoursearch:index-fetch": 5.69,
+        "yoursearch:verify": 1.15,
+        "yoursearch:parse": 1.54,
+        "yoursearch:open": 10.57
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 3.5450000762939453
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 2.2399998903274536
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 5.830000042915344
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 0.865,
+          "p95Ms": 1.405,
+          "p99Ms": 2.115,
+          "maxMs": 2.115
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 1.18,
+          "p95Ms": 1.33,
+          "p99Ms": 1.33,
+          "maxMs": 1.33
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 1.04,
+          "p95Ms": 1.49,
+          "p99Ms": 1.49,
+          "maxMs": 1.49
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 0.315,
+          "p95Ms": 0.805,
+          "p99Ms": 0.805,
+          "maxMs": 0.805
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 0.88,
+          "p95Ms": 1.49,
+          "p99Ms": 2.115,
+          "maxMs": 2.115
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 2452180,
+          "byScope": {
+            "DedicatedWorkerGlobalScope": 1276029,
+            "Window": 895531,
+            "unattributed": 280620
+          },
+          "pageBaselineBytes": 1045955,
+          "aboveBaselineBytes": 1406225
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "Worker peak memory is deferred to M5 (planning review section 10.2)"
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "corpus": "project-mixed",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 65.38,
+      "timeToFirstResultMs": 102.05,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 16.51,
+        "yoursearch:index-fetch": 6.54,
+        "yoursearch:verify": 1.04,
+        "yoursearch:parse": 1.17,
+        "yoursearch:open": 9.01
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 2.740000009536743
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 2.8450000286102295
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 2.9499999284744263
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 0.705,
+          "p95Ms": 1.4,
+          "p99Ms": 1.68,
+          "maxMs": 1.68
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 0.74,
+          "p95Ms": 0.97,
+          "p99Ms": 0.97,
+          "maxMs": 0.97
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 0.52,
+          "p95Ms": 0.575,
+          "p99Ms": 0.575,
+          "maxMs": 0.575
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 0.085,
+          "p95Ms": 0.155,
+          "p99Ms": 0.155,
+          "maxMs": 0.155
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 0.695,
+          "p95Ms": 1.4,
+          "p99Ms": 1.68,
+          "maxMs": 1.68
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 1993675,
+          "byScope": {
+            "Window": 1655798,
+            "unattributed": 337877
+          },
+          "pageBaselineBytes": 1045847,
+          "aboveBaselineBytes": 947828
+        },
+        "mainThreadPeakDuringLoad": {
+          "baselineUsedBytes": 1239220,
+          "peakUsedBytes": 2334932,
+          "peakAboveBaselineBytes": 1095712,
+          "samples": 19,
+          "meanSampleIntervalMs": 5.73
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "corpus": "synthetic-1k",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 3329.34,
+      "timeToFirstResultMs": 3532.06,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 65.98,
+        "yoursearch:index-fetch": 114.9,
+        "yoursearch:verify": 88.7,
+        "yoursearch:parse": 1666.88,
+        "yoursearch:open": 763.04
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 11.659999999999968
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 83.34000000000003
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 27.420000000000073
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 28.580000000000382
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 33.86000000000013
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 32.85999999999967
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 35.5
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 35.86000000000013
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 36.29999999999973
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 13.259999999999764
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 14.960000000000036
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 22.960000000000036
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 28.38000000000011
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 6.820000000000164
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 6.539999999999964
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 6.579999999999927
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 8.020000000000437
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 11.860000000000582
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 11.600000000000364
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 7.86,
+          "p95Ms": 12.38,
+          "p99Ms": 16.66,
+          "maxMs": 17.18
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 6.36,
+          "p95Ms": 11.46,
+          "p99Ms": 15.68,
+          "maxMs": 99.9
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 8.8,
+          "p95Ms": 13.84,
+          "p99Ms": 15.46,
+          "maxMs": 16.56
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 5.72,
+          "p95Ms": 9.06,
+          "p99Ms": 10.32,
+          "maxMs": 10.84
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 6.22,
+          "p95Ms": 10.92,
+          "p99Ms": 13.16,
+          "maxMs": 13.42
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 7.28,
+          "p95Ms": 12.18,
+          "p99Ms": 17.5,
+          "maxMs": 55.94
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 10.88,
+          "p95Ms": 16.14,
+          "p99Ms": 21.1,
+          "maxMs": 21.66
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 10.24,
+          "p95Ms": 14.02,
+          "p99Ms": 16.18,
+          "maxMs": 17.1
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 0.64,
+          "p95Ms": 1.1,
+          "p99Ms": 1.68,
+          "maxMs": 1.86
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 0.3,
+          "p95Ms": 0.56,
+          "p99Ms": 0.94,
+          "maxMs": 1.12
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 7.6,
+          "p95Ms": 13.08,
+          "p99Ms": 16.66,
+          "maxMs": 99.9
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "corpus": "synthetic-1k",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 1339.22,
+      "timeToFirstResultMs": 1484.26,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 20.94,
+        "yoursearch:index-fetch": 38.28,
+        "yoursearch:verify": 54.62,
+        "yoursearch:parse": 655.42,
+        "yoursearch:open": 532.4
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 7.639999999999986
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 26.159999999999968
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 9.839999999999918
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 31.74000000000001
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 33.24000000000001
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 36.6400000000001
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 38.72000000000003
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 38.399999999999864
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 42.37999999999988
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 8.639999999999873
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 17.11999999999989
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 17.579999999999927
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 29.039999999999964
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 6.940000000000055
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 7.519999999999982
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 7.039999999999964
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 9.259999999999764
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 8.200000000000273
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 7.960000000000036
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 7.84,
+          "p95Ms": 12.04,
+          "p99Ms": 15.92,
+          "maxMs": 17.02
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 5.7,
+          "p95Ms": 9.2,
+          "p99Ms": 11.52,
+          "maxMs": 12.76
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 8.46,
+          "p95Ms": 13.12,
+          "p99Ms": 16.86,
+          "maxMs": 17.08
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 5.28,
+          "p95Ms": 9.1,
+          "p99Ms": 10.34,
+          "maxMs": 12.5
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 5.76,
+          "p95Ms": 10.04,
+          "p99Ms": 11.24,
+          "maxMs": 14.02
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 7.18,
+          "p95Ms": 11.98,
+          "p99Ms": 15.26,
+          "maxMs": 18.62
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 11.06,
+          "p95Ms": 15.04,
+          "p99Ms": 19.02,
+          "maxMs": 27.06
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 10.2,
+          "p95Ms": 14.1,
+          "p99Ms": 15.88,
+          "maxMs": 16.6
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 0.38,
+          "p95Ms": 0.66,
+          "p99Ms": 0.72,
+          "maxMs": 0.88
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 0.1,
+          "p95Ms": 0.34,
+          "p99Ms": 0.54,
+          "maxMs": 0.56
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 7.16,
+          "p95Ms": 12.76,
+          "p99Ms": 15.92,
+          "maxMs": 27.06
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "corpus": "project-mixed",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 166.42,
+      "timeToFirstResultMs": 222.76,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 20.96,
+        "yoursearch:index-fetch": 14,
+        "yoursearch:verify": 1.36,
+        "yoursearch:parse": 1.12,
+        "yoursearch:open": 19.82
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 5.299999999999997
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 6.740000000000009
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 6.0800000000000125
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 1.78,
+          "p95Ms": 4.2,
+          "p99Ms": 4.64,
+          "maxMs": 4.64
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 1.7,
+          "p95Ms": 2.76,
+          "p99Ms": 2.76,
+          "maxMs": 2.76
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 1.28,
+          "p95Ms": 2.96,
+          "p99Ms": 2.96,
+          "maxMs": 2.96
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 0.58,
+          "p95Ms": 2.06,
+          "p99Ms": 2.06,
+          "maxMs": 2.06
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 1.76,
+          "p95Ms": 4.2,
+          "p99Ms": 4.64,
+          "maxMs": 4.64
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "corpus": "project-mixed",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 68.92,
+      "timeToFirstResultMs": 113.58,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 15.78,
+        "yoursearch:index-fetch": 7.42,
+        "yoursearch:verify": 0.9,
+        "yoursearch:parse": 0.56,
+        "yoursearch:open": 11.68
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 4.82000000000005
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 4.580000000000041
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 6.059999999999945
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 1.72,
+          "p95Ms": 3.12,
+          "p99Ms": 3.74,
+          "maxMs": 3.74
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 1.32,
+          "p95Ms": 2.06,
+          "p99Ms": 2.06,
+          "maxMs": 2.06
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 1,
+          "p95Ms": 1.4,
+          "p99Ms": 1.4,
+          "maxMs": 1.4
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 0.26,
+          "p95Ms": 0.82,
+          "p99Ms": 0.82,
+          "maxMs": 0.82
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 1.54,
+          "p95Ms": 3.12,
+          "p99Ms": 3.74,
+          "maxMs": 3.74
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "corpus": "synthetic-1k",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 1034,
+      "timeToFirstResultMs": 1196.22,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 26.94,
+        "yoursearch:index-fetch": 99.1,
+        "yoursearch:verify": 65.52,
+        "yoursearch:parse": 416.64,
+        "yoursearch:open": 370.64
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 2.020000000000003
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 48.519999999999996
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 13.600000000000136
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 15.720000000000027
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 15.980000000000018
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 23.24000000000001
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 15.099999999999909
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 14.38000000000011
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 35.3599999999999
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 5.220000000000027
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 6.480000000000018
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 22.460000000000036
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 21.960000000000036
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 4.740000000000009
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 5
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 7.059999999999945
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 6.400000000000091
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 5.120000000000118
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 5
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 17.04,
+          "p95Ms": 27.48,
+          "p99Ms": 48.02,
+          "maxMs": 72.12
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 15.72,
+          "p95Ms": 29.82,
+          "p99Ms": 142.76,
+          "maxMs": 156.4
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 16.36,
+          "p95Ms": 31.26,
+          "p99Ms": 62.38,
+          "maxMs": 77.84
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 15.44,
+          "p95Ms": 21.1,
+          "p99Ms": 40.56,
+          "maxMs": 42.86
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 15.96,
+          "p95Ms": 21.42,
+          "p99Ms": 25.78,
+          "maxMs": 31.5
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 16.08,
+          "p95Ms": 27.1,
+          "p99Ms": 33.88,
+          "maxMs": 34.5
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 16.88,
+          "p95Ms": 43,
+          "p99Ms": 46.36,
+          "maxMs": 50.88
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 16.76,
+          "p95Ms": 35.22,
+          "p99Ms": 44.62,
+          "maxMs": 51.8
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 13.36,
+          "p95Ms": 17.24,
+          "p99Ms": 20.3,
+          "maxMs": 34.08
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 15.62,
+          "p95Ms": 18.14,
+          "p99Ms": 19.5,
+          "maxMs": 19.76
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 16.14,
+          "p95Ms": 30.4,
+          "p99Ms": 45.86,
+          "maxMs": 156.4
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "corpus": "synthetic-1k",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 1184,
+      "timeToFirstResultMs": 1388.32,
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 24.96,
+        "yoursearch:index-fetch": 105.64,
+        "yoursearch:verify": 59.06,
+        "yoursearch:parse": 518.32,
+        "yoursearch:open": 447.64
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 4348,
+          "encodedBodySize": 4048,
+          "decodedBodySize": 4048,
+          "duration": 2.259999999999991
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 3382320,
+          "encodedBodySize": 3382020,
+          "decodedBodySize": 3382020,
+          "duration": 71.63999999999999
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 254712,
+          "encodedBodySize": 254412,
+          "decodedBodySize": 254412,
+          "duration": 14.319999999999936
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 262155,
+          "encodedBodySize": 261855,
+          "decodedBodySize": 261855,
+          "duration": 21.339999999999918
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 262194,
+          "encodedBodySize": 261894,
+          "decodedBodySize": 261894,
+          "duration": 21.440000000000055
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 260173,
+          "encodedBodySize": 259873,
+          "decodedBodySize": 259873,
+          "duration": 16.019999999999982
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 262419,
+          "encodedBodySize": 262119,
+          "decodedBodySize": 262119,
+          "duration": 23.37999999999988
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 260753,
+          "encodedBodySize": 260453,
+          "decodedBodySize": 260453,
+          "duration": 23.40000000000009
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 254109,
+          "encodedBodySize": 253809,
+          "decodedBodySize": 253809,
+          "duration": 29.039999999999964
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0005.a2ce4c1b672288aa.json",
+          "transferSize": 261973,
+          "encodedBodySize": 261673,
+          "decodedBodySize": 261673,
+          "duration": 20.860000000000127
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0007.5b962f97efa08063.json",
+          "transferSize": 261873,
+          "encodedBodySize": 261573,
+          "decodedBodySize": 261573,
+          "duration": 17.299999999999727
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0009.4559c82bd423879e.json",
+          "transferSize": 253943,
+          "encodedBodySize": 253643,
+          "decodedBodySize": 253643,
+          "duration": 18.54000000000042
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0013.0151a7eb8d56daa8.json",
+          "transferSize": 256542,
+          "encodedBodySize": 256242,
+          "decodedBodySize": 256242,
+          "duration": 18.519999999999982
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0002.2837d69599d3729b.json",
+          "transferSize": 262218,
+          "encodedBodySize": 261918,
+          "decodedBodySize": 261918,
+          "duration": 3.119999999999891
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0003.b63e8d48b7910049.json",
+          "transferSize": 259396,
+          "encodedBodySize": 259096,
+          "decodedBodySize": 259096,
+          "duration": 5.179999999999836
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0010.490b687eb3542b88.json",
+          "transferSize": 260298,
+          "encodedBodySize": 259998,
+          "decodedBodySize": 259998,
+          "duration": 4.940000000000055
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0011.569a8b5d0f642381.json",
+          "transferSize": 261480,
+          "encodedBodySize": 261180,
+          "decodedBodySize": 261180,
+          "duration": 3.0599999999999454
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0000.72a4e3826586dae9.json",
+          "transferSize": 257746,
+          "encodedBodySize": 257446,
+          "decodedBodySize": 257446,
+          "duration": 4.3400000000001455
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0016.43906703758b06f2.json",
+          "transferSize": 49508,
+          "encodedBodySize": 49208,
+          "decodedBodySize": 49208,
+          "duration": 3.519999999999982
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "common-single": {
+          "count": 120,
+          "p50Ms": 6.38,
+          "p95Ms": 10.3,
+          "p99Ms": 12.2,
+          "maxMs": 18.06
+        },
+        "rare-single": {
+          "count": 120,
+          "p50Ms": 4.74,
+          "p95Ms": 8.34,
+          "p99Ms": 10.6,
+          "maxMs": 11.06
+        },
+        "multi-term": {
+          "count": 120,
+          "p50Ms": 7,
+          "p95Ms": 11.42,
+          "p99Ms": 14.2,
+          "maxMs": 14.98
+        },
+        "code-identifier": {
+          "count": 120,
+          "p50Ms": 4.66,
+          "p95Ms": 7.88,
+          "p99Ms": 11.58,
+          "maxMs": 46.8
+        },
+        "typo": {
+          "count": 120,
+          "p50Ms": 4.68,
+          "p95Ms": 8.96,
+          "p99Ms": 10.12,
+          "maxMs": 56.16
+        },
+        "filter-heavy": {
+          "count": 120,
+          "p50Ms": 5.52,
+          "p95Ms": 9.78,
+          "p99Ms": 13.46,
+          "maxMs": 36.92
+        },
+        "broad-facets": {
+          "count": 120,
+          "p50Ms": 9.3,
+          "p95Ms": 13.44,
+          "p99Ms": 15.02,
+          "maxMs": 15.52
+        },
+        "broad-no-facets": {
+          "count": 120,
+          "p50Ms": 8.22,
+          "p95Ms": 12.68,
+          "p99Ms": 13.82,
+          "maxMs": 13.82
+        },
+        "zero-result": {
+          "count": 120,
+          "p50Ms": 0.26,
+          "p95Ms": 0.46,
+          "p99Ms": 0.64,
+          "maxMs": 0.7
+        },
+        "suggest-type-ahead": {
+          "count": 195,
+          "p50Ms": 0.02,
+          "p95Ms": 0.2,
+          "p99Ms": 0.34,
+          "maxMs": 0.38
+        },
+        "search-all": {
+          "count": 1080,
+          "p50Ms": 5.94,
+          "p95Ms": 11.12,
+          "p99Ms": 14.2,
+          "maxMs": 56.16
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "corpus": "project-mixed",
+      "mode": "worker",
+      "execution": "worker",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 105.4,
+      "timeToFirstResultMs": 161.32,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 22.58,
+        "yoursearch:index-fetch": 10.6,
+        "yoursearch:verify": 2.58,
+        "yoursearch:parse": 1.52,
+        "yoursearch:open": 15.5
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 1.6599999999999966
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 3.280000000000001
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 1.3800000000000097
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 15.46,
+          "p95Ms": 16.52,
+          "p99Ms": 17.98,
+          "maxMs": 17.98
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 14.88,
+          "p95Ms": 15.96,
+          "p99Ms": 15.96,
+          "maxMs": 15.96
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 14.8,
+          "p95Ms": 14.84,
+          "p99Ms": 14.84,
+          "maxMs": 14.84
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 15.34,
+          "p95Ms": 16.06,
+          "p99Ms": 16.06,
+          "maxMs": 16.06
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 15.34,
+          "p95Ms": 16.52,
+          "p99Ms": 17.98,
+          "maxMs": 17.98
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "corpus": "project-mixed",
+      "mode": "main-thread",
+      "execution": "main-thread",
+      "fallback": null,
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "loadMs": 106.36,
+      "timeToFirstResultMs": 168.02,
+      "firstSearchTotal": 3,
+      "loadPhases": {
+        "yoursearch:manifest": 32.54,
+        "yoursearch:index-fetch": 13.38,
+        "yoursearch:verify": 13.5,
+        "yoursearch:parse": 1.16,
+        "yoursearch:open": 13.36
+      },
+      "resources": [
+        {
+          "name": "/corpus/project-mixed/manifest.json",
+          "transferSize": 2181,
+          "encodedBodySize": 1881,
+          "decodedBodySize": 1881,
+          "duration": 1.7200000000000273
+        },
+        {
+          "name": "/corpus/project-mixed/default.index.a58c7d6814d288b3.json",
+          "transferSize": 13423,
+          "encodedBodySize": 13123,
+          "decodedBodySize": 13123,
+          "duration": 2.1000000000000227
+        },
+        {
+          "name": "/corpus/project-mixed/default.docs.0000.681c3ebfbfa87452.json",
+          "transferSize": 5750,
+          "encodedBodySize": 5450,
+          "decodedBodySize": 5450,
+          "duration": 4.040000000000077
+        }
+      ],
+      "queryFailures": 0,
+      "queries": {
+        "fixture-search": {
+          "count": 21,
+          "p50Ms": 1.82,
+          "p95Ms": 3.06,
+          "p99Ms": 3.62,
+          "maxMs": 3.62
+        },
+        "fixture-facets": {
+          "count": 3,
+          "p50Ms": 1.4,
+          "p95Ms": 1.76,
+          "p99Ms": 1.76,
+          "maxMs": 1.76
+        },
+        "fixture-filter": {
+          "count": 3,
+          "p50Ms": 0.54,
+          "p95Ms": 0.6,
+          "p99Ms": 0.6,
+          "maxMs": 0.6
+        },
+        "fixture-suggest": {
+          "count": 15,
+          "p50Ms": 0.1,
+          "p95Ms": 0.24,
+          "p99Ms": 0.24,
+          "maxMs": 0.24
+        },
+        "search-all": {
+          "count": 27,
+          "p50Ms": 1.62,
+          "p95Ms": 3.06,
+          "p99Ms": 3.62,
+          "maxMs": 3.62
+        }
+      },
+      "memory": {
+        "steady": {
+          "available": false,
+          "reason": "measureUserAgentSpecificMemory is Chromium-only"
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "needs the Chromium DevTools Protocol"
+        }
+      }
+    }
+  ]
+}

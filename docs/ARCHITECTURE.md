@@ -1,6 +1,6 @@
 # YourSearch — Architecture
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
 > Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).
@@ -225,7 +225,7 @@ interface SearchEngine {
 | `SearchIndex.search(request, { signal?, explain? })` | method | `explain: true` attaches `ResultExplanation` (engine score, multipliers, field matches, heading candidates) for `query --explain` in M2. |
 | `SearchIndex.suggest(request, { signal? })` | method | Completes the **last** query term using the build-time completion dictionary (TD-25). Single-term suggestions without filters are ranked by field-weighted document frequency. With earlier terms or filters, the dictionary candidates are ranked by the relevance of matching documents. Only between equal scores, the completion needing fewer additional characters comes first, followed by the previous deterministic order. Suggestions are normalized (lowercased, folded) query text. |
 | `createAnalyzer(options?)` | function | Returns the public `Analyzer` (index terms, query terms, tokens with offsets). |
-| `YourSearchError`, `ErrorCode` | class, type | Codes used in M1: `QUERY_INVALID`, `INVALID_SETTINGS`, `INVALID_DOCUMENTS`, `CHUNK_TOO_LARGE`, `INDEX_FORMAT_UNSUPPORTED`, `ANALYZER_MISMATCH`, `DOCSTORE_INVALID`, `ABORTED`. The network loading codes are added with the browser runtime (M3). |
+| `YourSearchError`, `ErrorCode` | class, type | Codes used in M1: `QUERY_INVALID`, `INVALID_SETTINGS`, `INVALID_DOCUMENTS`, `CHUNK_TOO_LARGE`, `INDEX_FORMAT_UNSUPPORTED`, `ANALYZER_MISMATCH`, `DOCSTORE_INVALID`, `ABORTED`. The network loading codes are added with the browser runtime (M3). *As implemented (M3):* they are defined by `@yoursearch/runtime-browser` (`SearchClientError`, `ClientErrorCode`); core's `ErrorCode` is unchanged (TD-28 M3-D2). M3 also added the subpath `@yoursearch/core/errors` (same `YourSearchError` class as the root). |
 | Contract types | types | `SearchDocument`, `StoredDocument`, `IndexManifest`, `ManifestDraft`, `FileRef`, request and response types, settings types. |
 
 Other implementation notes:
@@ -409,6 +409,31 @@ stateDiagram-v2
 
 The Worker entry is `@yoursearch/runtime-browser/worker`. Bundlers resolve it with `new Worker(new URL('@yoursearch/runtime-browser/worker', import.meta.url), { type: 'module' })`. A prebuilt, self-contained Worker file is also shipped for setups without a bundler (`examples/basic`).
 
+**As implemented (M3, TD-28):** the sketch above differs from the implementation in these points. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) section 2 lists the API.
+
+- **Options (M3-D10):** `manifestUrl`, `worker` (`false` or a factory; the default is the bundled Worker), `preload` (`'none'` default, `'eager'`, `'idle'`), `maxIndexRawBytes` (also bounds each document-store chunk's declared size), `docStoreCacheBytes`. There is no `integrity` option (no `'skip'`, M3-D4), no `maxIndexTransferBytes` (M3-D1), no `fetch`, no `'intent'` (a UI calls `preload()` on focus), and no `worker: true`. `preload()` never rejects.
+- **`ClientState`:** `loading.totalBytes` is `null` until the manifest is read. `ready.integrity` is `'verified' | 'unavailable'`, and `ready` has an optional `fallback` (`'unsupported' | 'blocked' | 'failed' | 'mismatch'`). `error.code` is `ErrorCode | ClientErrorCode` (M3-D2): core codes only for errors core raised, client codes otherwise.
+- **Errors (M3-D2):** client-side failures are `SearchClientError` with `INDEX_FETCH_FAILED`, `INDEX_TOO_LARGE`, `INDEX_INTEGRITY_FAILED`, `WORKER_FAILED`, `ABORTED`, `INTERNAL_ERROR`, or `REQUEST_NOT_CLONEABLE`. Core-raised errors reach callers as their own `YourSearchError`. `INDEX_TOO_LARGE` comes only from declared sizes (and the 1 MiB manifest cap); a download longer than declared is `INDEX_INTEGRITY_FAILED`. A Worker failure before `ready` is a fallback, not an error (planning review §7.4). A crash or protocol violation after `ready` is `WORKER_FAILED`, retryable.
+- **States:** `ready → error` exists. A chunk 404 or 410, a chunk size or SHA-256 mismatch, invalid UTF-8, or a malformed chunk invalidates the generation, and every outstanding request rejects with the same error (M3-D5, planning review §7.5). `WORKER_FAILED` after `ready` does the same. `destroy()` freezes the state; later calls reject with `ABORTED`.
+- **Caching (M3-D16):** the manifest is always fetched with `cache: 'no-cache'`, not only on retry. Artifacts that failed size, hash, or UTF-8 checks are refetched with `cache: 'reload'` on the next attempt.
+- **Worker URL (M3-D9):** the client creates the bundled Worker from the relative `new URL('./worker.js', import.meta.url)`, not from a bare package specifier. `./worker` is exported for custom factories.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> loading: preload, eager or idle strategy, or first call
+  loading --> ready: loaded and verified (Worker, or main thread after a fallback)
+  loading --> error: fetch, size, integrity, or format failure
+  ready --> error: generation lost, or Worker failed after ready
+  error --> loading: preload() if retryable (new generation)
+  idle --> destroyed: destroy()
+  loading --> destroyed: destroy()
+  ready --> destroyed: destroy()
+  error --> destroyed: destroy()
+```
+
+(`destroyed` is not a `ClientState` value: the state stays frozen at its last value, and calls reject with `ABORTED`.)
+
 ### 3.7 `@yoursearch/runtime-server` (deferred to M8, post-v0.1)
 
 **Responsibility:** optional Node.js execution of the same core over the same artifacts. The package doesn't exist before M8. The sketch below is a design target that v0.1 must not rule out, not a commitment to these exact signatures.
@@ -524,6 +549,8 @@ sequenceDiagram
 ```
 
 Only the final page of hydrated results crosses `postMessage`, so payloads stay small whatever the index size. If the Worker can't start, the same sequence runs on the main thread (§8.1). Loading, error, and retry states are defined in §3.6.
+
+*As implemented (M3):* the Worker first posts `hello`; the client sends `init` only to a compatible Worker. `ready` and every result carry the manifest `buildId`, which the client checks (protocol v1, §8.1). The index is fetched with `cache: 'default'` (or `'reload'` after a failed check), not with a fixed `immutable` request mode; `immutable` describes how hosts should serve it (§6.1).
 
 ### 5.3 Server and Hybrid Execution (Deferred Design Outline)
 
@@ -663,7 +690,7 @@ A runtime declares the `formatVersion` range it supports. Format changes are doc
 
 ### 6.5 Loading and Consumption
 
-- **Browser:** fetch the manifest → validate it → check the declared uncompressed size against `maxIndexRawBytes` (and, once the manifest carries it, the compressed estimate against `maxIndexTransferBytes`) **before** downloading → stream the index file, aborting if it exceeds its declared size or the limit → verify SHA-256 (`crypto.subtle`, where available) → parse → `openIndex`. Document-store chunks are fetched lazily for the documents on the current result page.
+- **Browser:** fetch the manifest → validate it → check the declared uncompressed size against `maxIndexRawBytes` **before** downloading → stream the index file, aborting if it exceeds its declared size or the limit → verify SHA-256 (`crypto.subtle`, where available) → parse → `openIndex`. Document-store chunks are fetched lazily for the documents on the current result page. *As implemented (M3):* the manifest carries no compressed estimate, so there is no client-side `maxIndexTransferBytes`; the compressed budget stays a build-time gate (TD-28 M3-D1). The download is cut at the declared size, so a longer body is `INDEX_INTEGRITY_FAILED`, never `INDEX_TOO_LARGE`.
 - **CLI `query` / `inspect`:** a Node file loader in `indexing` reads the same files and verifies them.
 - **Server (M8):** will read the same files from disk with the same verification.
 
@@ -781,7 +808,7 @@ interface SearchResult {
 }
 ```
 
-Timing data (`tookMs`) is exposed only through the client's debug hook (and later as a `Server-Timing` header), so response bodies stay deterministic. *Change from the first Task 0 draft:* `execution` and `stale` are removed from `SearchResponse` until server and hybrid execution exist (§5.3).
+Timing data (`tookMs`) is exposed only through the client's debug hook (and later as a `Server-Timing` header), so response bodies stay deterministic. *As implemented (M3, M3-D14):* there is no debug hook yet (deferred to M5). The browser runtime records load-phase User Timing measures only (`yoursearch:manifest`, `yoursearch:index-fetch`, `yoursearch:verify`, `yoursearch:parse`, `yoursearch:open`), with no query text. *Change from the first Task 0 draft:* `execution` and `stale` are removed from `SearchResponse` until server and hybrid execution exist (§5.3).
 
 ### 7.2 Complete Match Evaluation, Filters, and Facets
 
@@ -870,6 +897,13 @@ type WorkerResponse = { v: 1; id: number; ok: true; result: unknown }
 - **Limits** (`maxIndexRawBytes`, `maxIndexTransferBytes`, `docStoreCacheBytes`) are enforced the same way in both execution paths.
 - No `eval` or `new Function` anywhere, so a strict CSP without `'unsafe-eval'` works.
 
+**As implemented (M3, protocol v1, TD-28 M3-D7, M3-D8; full contract in the [planning review](./reviews/M3_PLANNING_REVIEW.md) §6.3 and §6.5):**
+
+- Main to Worker: `init`, `search`, `suggest`. Worker to main: `hello`, `progress`, `ready`, `released`, `result`, `error`. There are no `preload`, `dispose`, or `cancel` messages: the main thread ends a generation by terminating the Worker. `ready` is the only readiness signal; `ready` and `result` carry `buildId`.
+- **Latest-wins** is strict per lane (`search`, `suggest`), with one engine slot: a newer request supersedes both a queued and an in-flight one, and the superseded caller settles with `ABORTED` at once; a late result is dropped. A caller's signal rejects immediately and is never passed to core.
+- **Fallback** happens only for Worker-specific failures before `ready`: no `Worker` (`unsupported`), construction throws (`blocked`), an `error` before `hello` or an unexpected failure or protocol violation before `ready` (`failed`), an incompatible `hello` (`mismatch`). A coded loading error from the Worker is final (no main-thread repeat). After `ready`, a crash or protocol violation is `WORKER_FAILED`. Every message is validated; violations fail closed (T2). There is no startup timeout (T3); all three engines report a broken Worker script through its `error` event (T-W6, T-W7).
+- **Limits:** `maxIndexRawBytes` and `docStoreCacheBytes` apply the same way in both paths; there is no `maxIndexTransferBytes`.
+
 ### 8.2 Server HTTP API (Deferred to M8)
 
 A design target, recorded so that v0.1 contracts stay compatible with it. Nothing here is built before M8.
@@ -899,6 +933,7 @@ Query-string schemas are defined in Zod and converted to JSON Schema (`z.toJSONS
 | **Determinism** (cross-platform) | Vitest, CI on Linux, macOS, Windows + comparison job | The §6.3 test matrix and build identity | — |
 | **Atomic publication** (platform-specific) | Vitest + child processes, CI on Linux, macOS, Windows | The §6.6 scenario table | — |
 | `runtime-browser` | Playwright (Chromium, Firefox, WebKit) against a static fixture server | Loading, error, and retry states. Size limits (declared and streamed). Integrity failures. Worker and main-thread paths. Cancellation. Document-store cache eviction. | UI |
+| `runtime-browser` *(as implemented, M3)* | Vitest in Node (protocol over `MessageChannel`, a scriptable fake Worker, the built package) and Playwright against an in-house fault-injecting server; `examples/basic` has its own Playwright suite | The planning review §9 matrix; mapping in the [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) section 6 | UI |
 | `ui` controller | Vitest | State transitions (including loading, error, and retry), debounce, keyboard model, ARIA ID wiring | DOM rendering |
 | `ui` React and a11y | Playwright + axe on `examples/documentation` | Keyboard flows, focus management, screen-reader attributes, highlight rendering safety | Search relevance |
 | **Cross-runtime parity** | Playwright + Vitest | Same query set → identical ranked IDs, totals, and facets for `core` in Node, the Worker, and the main thread (the server joins in M8) | — |

@@ -1,6 +1,6 @@
 # YourSearch — Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
@@ -253,6 +253,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 ## TD-20 Hashing
 
 - **Decision:** SHA-256 via `node:crypto` at build time and `crypto.subtle.digest` in browsers. In non-secure contexts (plain HTTP, not localhost) where `crypto.subtle` is missing, the browser skips verification and reports `integrity: 'unavailable'` in client state. No hashing dependency.
+- **As implemented (M3, TD-28 M3-D4):** there is no option to skip verification (no `integrity: 'skip'`). Without `crypto.subtle` the client reports `integrity: 'unavailable'`, and the exact byte length of every artifact is still enforced. There is no JavaScript SHA-256.
 
 ---
 
@@ -402,7 +403,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 ## TD-28 M3 Browser Runtime Decisions (Approved in Planning, 2026-12-10)
 
 - **Context:** M3 builds `@yoursearch/runtime-browser` and `examples/basic`. Before implementation, the maintainer reviewed the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) in three revisions and approved decisions M3-D1 … M3-D16 and trade-offs T1–T6 on 2026-12-10.
-- **Status:** approved design, **not yet implemented**. Deviations found during implementation are added below as dated "As implemented (M3)" notes, as in TD-24 and TD-26. ARCHITECTURE §3.6 and §8.1 and SECURITY §2.7, §3.4, and §4.4 still describe the Task 0 sketch where it differs. They are updated as M3 lands (step S12).
+- **Status:** **implemented and accepted** (2026-12-12; full CI run [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a`; merged to `main` by PR #4, merge commit `4994515`; S12 full run [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6`). The clarifications and amendment approved during implementation are in the table below; the implementation deviations are under "As implemented (M3)" at the end of this record. ARCHITECTURE (§3.2.1, §3.6, §5.2, §6.5, §7.1, §8.1, §9) and SECURITY_AND_PERFORMANCE (§2.7, §3.4, §4.4, §5) carry "As implemented (M3)" notes where they differ from the Task 0 sketch. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) has the complete per-step list, the test coverage, the browser limitations, and the acceptance evidence.
 - **Scope boundaries:**
   - No change to core's source or public API (the only core addition is a test, M3-D1b).
   - No manifest format change.
@@ -451,6 +452,22 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | 2026-12-11 | Core `./errors` subpath (M3-D1, M3-D9, M3-D11) | Public API addition: `@yoursearch/core/errors` exports `YourSearchError` and `ErrorCode` from `dist/errors.js`, a module without imports. The class is the one the package root exports. The only core change is `package.json`. The runtime client imports core errors through it, so its initial load holds no core search code and no MiniSearch. A build-only alias was rejected. Budgets unchanged. |
 | 2026-12-11 | **Amendment of M3-D11:** M3 bundle budgets | After the S7 measurement and the optimization pass (local esbuild 0.28.2, gzip 9: Worker 21,592, fallback 20,734, client initial 6,356 = entry 5,040 + shared chunk 1,316), the budgets are Worker 22,000, fallback 21,500, and client initial 6,750. The split client stays: no bundler switch, no separate fallback build (a single-file initial load would break error identity or replace esbuild). The overrun rule stays; any future overrun needs a separate review and approval. These are M3 budgets and are reviewed again at M5. |
 | 2026-12-11 | S11 size gate (M3-D11, M3-D12, T5) | S11 runs the authoritative size check in Ubuntu CI with Node 24, on the actual generated files at gzip level 9. It reports whole-bundle sizes, never sums of per-module estimates, and records any difference between local and CI results. It adds the planned `dist/index.js` bundler-consumer measurement, or documents why it is excluded. Engine (core plus MiniSearch) and runtime contributions are reported separately, as diagnostics only. |
+
+**As implemented (M3).** Deviations from the approved design, each approved at its step (tests and step scope are in the implementation report, section 5):
+
+| # | Deviation | Reason |
+| --- | --- | --- |
+| 1 | `maxIndexRawBytes` also bounds each document-store chunk's declared size, checked when the manifest is read (`INDEX_TOO_LARGE`, not retryable) | Every download is pre-allocated from its declared size, so it needs a ceiling; failing at load beats a `ready` client whose searches fail on one chunk |
+| 2 | Size options must be safe integers (rejects `NaN` and `Infinity`) | A `NaN` limit would silently disable a size check |
+| 3 | A manifest that is not valid UTF-8 is a retryable `INDEX_FETCH_FAILED`, like non-JSON; credentials in `manifestUrl` throw `TypeError` | Same causes as non-JSON (fallback pages, truncation); `fetch` refuses credentials anyway |
+| 4 | A chunk redirected to another origin fails that request (`INDEX_FETCH_FAILED`, not retryable) without invalidating the generation | Not in M3-D5's list of generation-loss signals |
+| 5 | Reload paths accumulate for the client's lifetime | A chunk that failed in one generation may be fetched lazily in a later one |
+| 6 | Loading progress is throttled (every min(256 KiB, 5 %), on a total change, at completion) and never decreases across a fallback restart | Bounded notifications; no visible regression when the main thread restarts the load |
+| 7 | Protocol checks stricter than §6.5, all fail-closed: a `reloadPath` on a non-ending request error, `totalBytes` changing mid-load, `hello` after `ready` | T2 |
+| 8 | Worker `error` events are not suppressed, so browsers still log Worker errors | Diagnostics for developers |
+| 9 | No separate WebWorker tsconfig; `RUNTIME` is generated from `package.json` at build time | The Worker entry uses only members the DOM global has; one source for the version |
+| 10 | The client's bundler-consumer initial load (`dist/index.js` bundled in memory with the fixed settings) is measured and held to the client budget | The S11 gate's option "measure", taken; 6,359 at acceptance |
+| 11 | `examples/basic` ships a dependency-free static server, and T-E2 uses a stricter CSP than T-W5 | The example runs without other tools; the stricter policy proves more |
 
 ## Dependency Admission Policy
 

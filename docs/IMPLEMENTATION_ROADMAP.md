@@ -1,6 +1,6 @@
 # YourSearch — Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0–M2 accepted (M2: 2026-12-10, PR #2). M3 planning approved (TECHNICAL_DECISIONS TD-28); M3 implementation in progress.
+> Status: Accepted (Task 0, revision 2). M0–M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -201,6 +201,19 @@ Test and measurement assets:
 - *Consideration from the M1 closure (TD-25):* type-ahead must not queue stale work. A superseded request should be cancelled or dropped before it reaches the engine, latest-wins, so that a slow three-character prefix query does not delay the next keystroke.
 
 **Exit criteria:** parity is green in all three browsers. Every `ClientState` transition is covered by a test. The bundle-size budget is enforced in CI. The basic example works served from a plain static file server.
+
+**As implemented (M3):** `@yoursearch/runtime-browser` and `examples/basic` exist as planned in the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) (TD-28). The approved decisions, the clarifications made during implementation, and the deviations of each step are in TD-28 and in the [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md), which also maps every planned test to where it runs.
+
+**M3 acceptance (2026-12-12).** Accepted by the maintainer at `800de7a` on branch `milestone/m3-browser-runtime`, and merged to `main` on 2026-12-12 through PR #4 (merge commit `4994515`), with `800de7a` as the merged head. Step S12 and the T-K10 follow-up (`7d6669d`, `16cfcd6`, `52862d6`) came after that merge.
+
+- **Exit criteria:** met. Parity (T-P2, T-P3) passes in Chromium, Firefox, and WebKit in both execution modes. Every `ClientState` transition is covered (T-C1 in the browsers, and the Vitest suites). CI enforces the bundle budgets. The basic example passes T-E1 and T-E2 from a plain static server in all three browsers. Details and the per-browser skips are in the implementation report.
+- **Full CI run** [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a` (TD-27):
+  - Attempt 1 (2026-12-11): GitHub cancelled both macOS jobs before they started ("The job was not acquired by Runner of type hosted even after multiple attempts"; macOS capacity, not a test failure). Every other job passed.
+  - Attempts 2 and 3 (2026-12-12, all jobs re-run): every job passed. That is all six test jobs (Linux, macOS, and Windows × Node 22 and Node 24), `browsers (ubuntu-latest, Node 24)` (runtime suites 324 passed and 12 skipped, the T-I3 tests that run in Chromium only; example suite 6 passed), and the cross-platform determinism comparison over six reports from the same attempt.
+  - Authoritative bundle sizes (Linux, Node 24, gzip level 9): Worker 21,592 of 22,000; client initial load 6,356 of 6,750; bundler-consumer initial load (`dist/index.js` bundled) 6,359 of 6,750; main-thread fallback 20,734 of 21,500. They equal the local Windows measurement.
+- **Partial run** [48857906091](https://github.com/Mahipkaushal/yoursearch/actions/runs/48857906091) on `800de7a` (push): passed.
+- **Step S12** (documentation and the browser smoke-performance harness) and the T-K10 follow-up: full CI run [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6` (2026-12-12, attempt 1) passed. Every job passed: the six test jobs (Linux, macOS, and Windows × Node 22 and Node 24), `browsers (ubuntu-latest, Node 24)` (runtime suites 324 passed and 12 skipped, the Chromium-only T-I3 tests; example suite 6 passed), and the cross-platform determinism comparison over six reports from this run. Bundle sizes unchanged (Worker 21,592; client initial load 6,356; bundler-consumer initial load 6,359; fallback 20,734). An earlier push run on the same commit ([48945620992](https://github.com/Mahipkaushal/yoursearch/actions/runs/48945620992)) failed before any test ran, at the step that installs the browsers' Linux system packages; the full run passed that step.
+- **Carried forward:** see the implementation report, section "Deferred and open items". The one test gap open at acceptance, T-K10 (no runtime-level test for a chunk missing an indexed document with integrity unavailable), was closed afterwards by the test-only commit `16cfcd6` (implementation report, section 7).
 
 #### M4 — Search UI and `examples/documentation`
 

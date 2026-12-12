@@ -10,20 +10,21 @@
 
 ## Everyday commands
 
-| Command                             | What it does                                                            |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| `pnpm install`                      | Install dependencies (CI uses `--frozen-lockfile`)                      |
-| `pnpm build`                        | Compile `@yoursearch/core` to `packages/core/dist`                      |
-| `pnpm test`                         | Run all Vitest suites                                                   |
-| `pnpm test:e2e`                     | Build, then run the Playwright suites in Chromium, Firefox, and WebKit  |
-| `pnpm example:basic`                | Build `examples/basic` and serve it at http://127.0.0.1:8080/           |
-| `pnpm lint`                         | ESLint with type-aware rules                                            |
-| `pnpm format` / `pnpm format:check` | Prettier                                                                |
-| `pnpm typecheck`                    | Build, then type-check every package, script, and fixture               |
-| `pnpm check-deps`                   | Enforce the dependency boundaries in `docs/ARCHITECTURE.md` section 3.1 |
-| `pnpm run verify`                   | Everything CI checks, in order                                          |
-| `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)    |
-| `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`          |
+| Command                             | What it does                                                                |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm install`                      | Install dependencies (CI uses `--frozen-lockfile`)                          |
+| `pnpm build`                        | Compile `@yoursearch/core` to `packages/core/dist`                          |
+| `pnpm test`                         | Run all Vitest suites                                                       |
+| `pnpm test:e2e`                     | Build, then run the Playwright suites in Chromium, Firefox, and WebKit      |
+| `pnpm example:basic`                | Build `examples/basic` and serve it at http://127.0.0.1:8080/               |
+| `pnpm lint`                         | ESLint with type-aware rules                                                |
+| `pnpm format` / `pnpm format:check` | Prettier                                                                    |
+| `pnpm typecheck`                    | Build, then type-check every package, script, and fixture                   |
+| `pnpm check-deps`                   | Enforce the dependency boundaries in `docs/ARCHITECTURE.md` section 3.1     |
+| `pnpm run verify`                   | Everything CI checks, in order                                              |
+| `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)        |
+| `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`              |
+| `pnpm bench:browser`                | Browser smoke-performance harness (non-gating; development-machine numbers) |
 
 Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
 
