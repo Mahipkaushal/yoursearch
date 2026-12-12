@@ -1,6 +1,6 @@
 # YourSearch — Security and Performance
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, not merged yet). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (§1–3) covers threats, safeguards, and default limits. Part B (§4–5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (§5).

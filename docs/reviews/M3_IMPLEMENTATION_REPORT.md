@@ -1,6 +1,6 @@
 # M3 Implementation Report: Browser Runtime and `examples/basic`
 
-> Status: M3 accepted by the maintainer on 2026-12-12, on branch `milestone/m3-browser-runtime` at `800de7a`; not merged yet. Step S12 (this report, the documentation updates, and the browser smoke-performance harness) follows the acceptance.
+> Status: M3 accepted by the maintainer on 2026-12-12 at `800de7a` (branch `milestone/m3-browser-runtime`) and merged to `main` by PR #4 (merge commit `4994515`). Step S12 (this report, the documentation updates, and the browser smoke-performance harness) and the T-K10 follow-up came after that merge.
 > Plan: [M3 planning review](./M3_PLANNING_REVIEW.md) (revision 3), approved decisions in [TECHNICAL_DECISIONS TD-28](../TECHNICAL_DECISIONS.md#td-28-m3-browser-runtime-decisions-approved-in-planning-2026-12-10).
 
 This report separates six things: what was **planned**, what was **implemented**, the **deviations** and whether each was approved, the **browser limitations** found, the **acceptance evidence**, and the items **deferred** to M5 or later.
@@ -350,7 +350,10 @@ Corpora: **synthetic-1k** (1000 documents, index 3,382,020 bytes, 17 chunks, 360
   - attempts 2 and 3 (2026-12-12): every job passed, namely the six test jobs (Linux, macOS, and Windows × Node 22 and Node 24), `browsers (ubuntu-latest, Node 24)`, and the cross-platform determinism comparison over six reports from the same attempt.
 - **Partial run** [48857906091](https://github.com/Mahipkaushal/yoursearch/actions/runs/48857906091) on `800de7a` (push): passed.
 - **Earlier partial run** [48856332494](https://github.com/Mahipkaushal/yoursearch/actions/runs/48856332494) on `4f38c9e`: failed on T-S5 in Linux WebKit (section 8), fixed by `800de7a`.
-- **S12:** a full run on the S12 head commit is required (TD-27) and is recorded in the roadmap's M3 acceptance entry when it has run.
+- **Full CI run** [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6` (the S12 head, including the T-K10 test and its documentation; 2026-12-12, attempt 1): every job passed, namely the six test jobs, `browsers (ubuntu-latest, Node 24)` (runtime suites 324 passed and 12 skipped, the Chromium-only T-I3 tests; example suite 6 passed), and the cross-platform determinism comparison over six reports from this run. Bundle sizes unchanged.
+- **Push run** [48945620992](https://github.com/Mahipkaushal/yoursearch/actions/runs/48945620992) on `52862d6`: failed before any test ran, at the step that installs the browsers' Linux system packages (the same step passed in the push run on `16cfcd6` four minutes earlier and in the full run above). No test failed.
+- **Push run** [48945315821](https://github.com/Mahipkaushal/yoursearch/actions/runs/48945315821) on `16cfcd6`: passed.
+- **Merge:** PR #4 (merge commit `4994515`) merged M3 through `800de7a` into `main` on 2026-12-12.
 
 ## 11. Deferred and open items
 

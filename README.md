@@ -2,7 +2,7 @@
 
 A self-hosted, static-first search engine for developer content: documentation sites, portfolios, blogs, and technical knowledge bases. Build a search index from your own content at build time and search it in the browser, with no database, external API, or paid service.
 
-> **Status: early development.** Milestones M2 and M3 are accepted (M3 is not merged yet). The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, the `yoursearch` CLI, the browser runtime (`@yoursearch/runtime-browser`), and a basic browser example exist. The UI comes in a later milestone. Nothing is published to npm yet.
+> **Status: early development.** Milestones M2 and M3 are accepted. The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, the `yoursearch` CLI, the browser runtime (`@yoursearch/runtime-browser`), and a basic browser example exist. The UI comes in a later milestone. Nothing is published to npm yet.
 
 ## Documentation
 

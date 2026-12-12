@@ -1,6 +1,6 @@
 # YourSearch — Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, not merged yet). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
@@ -403,7 +403,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 ## TD-28 M3 Browser Runtime Decisions (Approved in Planning, 2026-12-10)
 
 - **Context:** M3 builds `@yoursearch/runtime-browser` and `examples/basic`. Before implementation, the maintainer reviewed the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) in three revisions and approved decisions M3-D1 … M3-D16 and trade-offs T1–T6 on 2026-12-10.
-- **Status:** **implemented and accepted** (2026-12-12; full CI run [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a`; branch `milestone/m3-browser-runtime`, not merged yet). The clarifications and amendment approved during implementation are in the table below; the implementation deviations are under "As implemented (M3)" at the end of this record. ARCHITECTURE (§3.2.1, §3.6, §5.2, §6.5, §7.1, §8.1, §9) and SECURITY_AND_PERFORMANCE (§2.7, §3.4, §4.4, §5) carry "As implemented (M3)" notes where they differ from the Task 0 sketch. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) has the complete per-step list, the test coverage, the browser limitations, and the acceptance evidence.
+- **Status:** **implemented and accepted** (2026-12-12; full CI run [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a`; merged to `main` by PR #4, merge commit `4994515`; S12 full run [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6`). The clarifications and amendment approved during implementation are in the table below; the implementation deviations are under "As implemented (M3)" at the end of this record. ARCHITECTURE (§3.2.1, §3.6, §5.2, §6.5, §7.1, §8.1, §9) and SECURITY_AND_PERFORMANCE (§2.7, §3.4, §4.4, §5) carry "As implemented (M3)" notes where they differ from the Task 0 sketch. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) has the complete per-step list, the test coverage, the browser limitations, and the acceptance evidence.
 - **Scope boundaries:**
   - No change to core's source or public API (the only core addition is a test, M3-D1b).
   - No manifest format change.
