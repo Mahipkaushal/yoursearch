@@ -21,6 +21,7 @@
     "determinism": "pnpm build && node scripts/determinism-report.ts determinism-local.json",
     "golden:review": "pnpm build && node scripts/golden-review.ts",
     "bench:core": "pnpm build && node --expose-gc benchmarks/src/run-core.ts",
+    "bench:browser": "pnpm build && node benchmarks/src/run-browser-smoke.ts",
     "playground": "pnpm build && node examples/m1-playground/src/main.ts",
     "example:basic": "pnpm build && node examples/basic/scripts/build.ts && node examples/basic/scripts/serve.ts",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check-deps && pnpm test",

@@ -2,7 +2,7 @@
 
 The browser runtime of YourSearch. It loads the static index artifacts produced by `yoursearch build`, enforces the loading limits, verifies every file against its SHA-256, and searches in a Web Worker, falling back automatically to the main thread. It depends only on `@yoursearch/core` and works without any UI framework.
 
-> **In development (milestone M3).** Not published yet. The package is being built step by step (see TECHNICAL_DECISIONS TD-28). Its public API is `createSearchClient` (with the types `SearchClientOptions`, `SearchClient`, and `ClientState`) and the error type `SearchClientError`. The search runs in a Web Worker by default and falls back to the main thread.
+> **Milestone M3, accepted 2026-12-12.** Not published yet. Decisions: TECHNICAL_DECISIONS TD-28; implementation and test coverage: [docs/reviews/M3_IMPLEMENTATION_REPORT.md](../../docs/reviews/M3_IMPLEMENTATION_REPORT.md). Its public API is `createSearchClient` (with the types `SearchClientOptions`, `SearchClient`, and `ClientState`) and the error type `SearchClientError`. The search runs in a Web Worker by default and falls back to the main thread.
 
 ## Package contents
 

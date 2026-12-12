@@ -1,6 +1,6 @@
 # YourSearch — Security and Performance
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, not merged yet). Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (§1–3) covers threats, safeguards, and default limits. Part B (§4–5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (§5).
@@ -179,6 +179,13 @@ The planned mitigation is a pre-parse structural budget: a linear scan that reje
 | A bad build gets deployed | `yoursearch build` ends with a **self-check**: it re-opens the written artifacts from disk and runs a smoke query set before reporting success. |
 | Manifest served from a hostile origin | By default the client resolves artifact paths relative to the manifest URL and refuses cross-origin artifact paths inside a manifest. |
 
+*As implemented (M3, TD-28):*
+
+- **Oversized or truncated download:** the declared size is checked against `maxIndexRawBytes` before download (`INDEX_TOO_LARGE`, not retryable). The body is streamed into a buffer of exactly the declared size, so while streaming only `INDEX_INTEGRITY_FAILED` is possible: more bytes than declared abort at the first excess chunk, fewer fail at the end (retryable). `Content-Length` is never read.
+- **Origin rule (M3-D3):** every response, the manifest after redirects and every artifact, must have the origin of the configured manifest URL; otherwise `INDEX_FETCH_FAILED`, not retryable. Artifacts resolve against the manifest's final URL and must stay in its directory. A cross-origin manifest is allowed when its origin sends CORS headers. A cross-origin redirect without CORS is blocked by the browser first, which the runtime sees as a retryable network failure.
+- **Integrity:** SHA-256 through `crypto.subtle` only. Without it (insecure context) the client reports `integrity: 'unavailable'` and still enforces exact lengths (M3-D4). An artifact that failed size, hash, or UTF-8 checks is refetched with `cache: 'reload'` on the next attempt (M3-D16).
+- **Lost generations:** a chunk 404 or 410, or a chunk that fails its checks, invalidates the loaded generation; every outstanding request rejects with the same error and the client enters a retryable `error` (M3-D5).
+
 ### 2.8 Excessive or Abusive Queries
 
 Client side (all runtimes, enforced in `core`):
@@ -308,6 +315,8 @@ The earlier single "25 MiB" limit always meant **uncompressed** bytes. It is unc
 
 *Compressed-size estimate (decided in M3 planning, TECHNICAL_DECISIONS TD-28, M3-D1):* the manifest does **not** gain a `FileRef.gzipBytes` estimate, and `formatVersion` stays 1. A build-time gzip size can't bound the actual transfer, which depends on the host's encoding. So in v0.1 the compressed limit is enforced only at build time (`budgets.maxIndexTransferBytes`), and the client-side `maxIndexTransferBytes` row above is not implemented. The client enforces `maxIndexRawBytes` from the declared sizes before download and the exact sizes during download. Gzip and brotli sizes stay in the publication report, and observed transfer sizes are measured by the M5 benchmarks.
 
+*As implemented (M3):* `maxIndexRawBytes` also bounds each document-store chunk's declared size, checked when the manifest is read (it is not a cumulative document-store limit). Exceeding the uncompressed client limit is `INDEX_TOO_LARGE` only for declared sizes; a stream longer than declared is `INDEX_INTEGRITY_FAILED` (§2.7 note). The document-store cache pins the chunks of the most recent completed search; pinned chunks may push it over `docStoreCacheBytes`, which binds unpinned entries only. `0` keeps only pinned chunks and in-flight requests. The manifest is capped at 1 MiB in the browser.
+
 Memory note: while the index loads, peak memory is roughly the response text plus the parsed JSON plus the deserialized index (§4.3). The steady-state footprint is the deserialized index plus the document-store cache. The benchmarks report both (§5.4). No browser capacity is claimed beyond what they measure.
 
 ### 3.5 Server (M8, after v0.1)
@@ -383,6 +392,8 @@ Whether the goals hold in the browser, together with input debouncing and Worker
 
 Measured with esbuild (exact pin), minified ESM for ES2022, gzip level 9; the Ubuntu CI run with Node 24 is authoritative. Core plus MiniSearch, as the runtime uses them, is about 16,600 of each engine bundle. These are M3 budgets and are reviewed again at M5; an overrun needs a separate review and approval. `ui/react` bindings ≤ 10 KB min+gzip, excluding React (hypothesis, M4).
 
+*As implemented (M3, S11):* the client initial-load budget also applies to what a bundler consumer ships: the size script bundles `dist/index.js` in memory with the same settings (6,359 at acceptance). The gate runs in the Linux Node 24 CI job; the other jobs record their numbers. Each budgeted group reports engine (core and MiniSearch) and runtime minified bytes as diagnostics.
+
 ### 4.5 Web Worker Execution
 
 - The Worker **fetches and parses the index itself**, so neither the large `JSON.parse` nor deserialization touches the main thread, and the index never crosses `postMessage`.
@@ -448,6 +459,8 @@ Versioned query files, with categories reported separately: common single term, 
 | Hydration | Chunk fetches per query, bytes per results page |
 | Server (M8) | Throughput and latency percentiles under concurrent load (dev-only load generator), memory per process |
 | Bundle | min+gzip size per published entry point |
+
+*As implemented (M3, step S12):* a non-gating browser smoke harness (`pnpm bench:browser`, `benchmarks/src/run-browser-smoke.ts`) records load time, time to first result, the runtime's load-phase User Timing measures, resource timings, and query and suggestion round-trip percentiles in Chromium, Firefox, and WebKit, separately for the Worker and the main-thread mode, on the M1 synthetic corpus (1,000 documents) and `fixtures/project-mixed`. Chromium also records steady memory (`measureUserAgentSpecificMemory`, page and Worker) and a sampled main-thread peak during loading (CDP). Measurements a browser cannot provide are recorded as unavailable. Its results are development-machine measurements, not reference profiles; the M3 implementation report section 9.1 summarizes the first run. Reference profiles, throttling, and the Worker peak remain M5 work.
 
 ### 5.5 Method
 
