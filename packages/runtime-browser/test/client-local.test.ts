@@ -125,6 +125,40 @@ describe('loading and requests on the main thread', () => {
     expect(client.state).toMatchObject({ status: 'ready', integrity: 'unavailable' });
   });
 
+  it('T-K10: without crypto.subtle, a chunk missing an indexed document gives core DOCSTORE_INVALID; the client stays ready', async () => {
+    // The chunk holding d09, with d09 removed and padded with JSON whitespace to its declared
+    // length. The manifest is unchanged, so only the SHA-256 check could notice, and it is
+    // unavailable: the exact-length check passes and core finds the document missing.
+    const target = chunkOf(9);
+    const original = must(artifacts.files.get(target));
+    const docs = JSON.parse(original) as Array<{ id: string }>;
+    const without = JSON.stringify(docs.filter((d) => d.id !== id(9)));
+    const padding = Buffer.byteLength(original) - Buffer.byteLength(without);
+    expect(padding).toBeGreaterThan(0);
+    const tampered = `${without.slice(0, -1)}${' '.repeat(padding)}]`;
+    expect(Buffer.byteLength(tampered)).toBe(Buffer.byteLength(original));
+
+    const { client, calls } = setup(artifacts, {
+      environment: { sha256: undefined },
+      intercept: (url) => (fileName(url) === target ? respond(tampered) : undefined),
+    });
+    await client.preload();
+    const error = await rejection(client.search(searchDoc(9)));
+    expect(error).toBeInstanceOf(YourSearchError);
+    expect(error).toMatchObject({ code: 'DOCSTORE_INVALID' });
+    expect(requestsFor(calls, target)).toHaveLength(1);
+    expect(client.state).toEqual({
+      status: 'ready',
+      execution: 'main-thread',
+      integrity: 'unavailable',
+    });
+    // The generation stays usable for documents in other chunks.
+    const other = Array.from({ length: 40 }, (_, i) => i).find((i) => chunkOf(i) !== target);
+    expect((await client.search(searchDoc(must(other)))).results.map((r) => r.id)).toEqual([
+      id(must(other)),
+    ]);
+  });
+
   it('T-ER2 (main-thread path): core errors reach the caller as its YourSearchError; the client stays ready', async () => {
     const { client } = setup();
     const error = await rejection(client.search({ q: 'x', limit: 0 }));
