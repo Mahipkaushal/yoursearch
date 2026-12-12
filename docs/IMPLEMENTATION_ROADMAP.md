@@ -213,7 +213,7 @@ Test and measurement assets:
   - Authoritative bundle sizes (Linux, Node 24, gzip level 9): Worker 21,592 of 22,000; client initial load 6,356 of 6,750; bundler-consumer initial load (`dist/index.js` bundled) 6,359 of 6,750; main-thread fallback 20,734 of 21,500. They equal the local Windows measurement.
 - **Partial run** [48857906091](https://github.com/Mahipkaushal/yoursearch/actions/runs/48857906091) on `800de7a` (push): passed.
 - **Step S12** (documentation and the browser smoke-performance harness) follows the acceptance and needs its own full run on its head commit. That run is recorded here when it has run.
-- **Carried forward:** see the implementation report, section "Deferred and open items".
+- **Carried forward:** see the implementation report, section "Deferred and open items". The one test gap open at acceptance, T-K10 (no runtime-level test for a chunk missing an indexed document with integrity unavailable), was closed afterwards by the test-only commit `16cfcd6` (implementation report, section 7).
 
 #### M4 — Search UI and `examples/documentation`
 

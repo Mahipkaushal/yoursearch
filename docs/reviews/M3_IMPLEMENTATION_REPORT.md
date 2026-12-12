@@ -11,7 +11,7 @@ This report separates six things: what was **planned**, what was **implemented**
 | --- | --- | --- |
 | `@yoursearch/runtime-browser` | Loader with size and SHA-256 checks, Worker execution with main-thread fallback, protocol v1, preload strategies, `ClientState`, document-store LRU, standalone Worker bundle (TD-28) | All of it, in `packages/runtime-browser` |
 | `examples/basic` | Vanilla TypeScript, `tsc`, standalone runtime files, CLI-built index, any static server, `preload()` on focus, text-node rendering (M3-D15) | All of it, in `examples/basic`, plus a dependency-free static server for convenience |
-| Tests | Planning review §9: Vitest (V) and Playwright (P) in Chromium, Firefox, and WebKit | 116 test IDs: 115 covered, 1 gap (T-K10, section 7) |
+| Tests | Planning review §9: Vitest (V) and Playwright (P) in Chromium, Firefox, and WebKit | 116 test IDs, all covered. T-K10 was open at acceptance and was covered afterwards by a runtime-level test in `16cfcd6` (section 7) |
 | Bundle budgets | Worker 22,000; fallback 21,500; client initial load 6,750 gzip bytes (M3-D11 as amended) | Worker 21,592; fallback 20,734; client initial 6,356; bundler-consumer initial 6,359 (Linux CI = local) |
 | CI | Linux Playwright job and bundle-size gate in the partial tier (M3-D12) | `validate / browsers` and the size gate in both tiers (S11) |
 | Core | No source change; one test (M3-D1b) | No core source change. One test, plus the approved `./errors` subpath export (a `package.json` change, 2026-12-11) |
@@ -215,7 +215,7 @@ Where a row's tool includes P, the Playwright test runs in all three browsers un
 | T-K7 | V | `docstore.test.ts`, `host.test.ts` |
 | T-K8 | V, P (Chromium) | `hydration.spec.ts`, `parity.test.ts` |
 | T-K9 | V | `docstore.test.ts` |
-| T-K10 | V | **gap:** no runtime-browser test; core `search.test.ts` covers DOCSTORE_INVALID itself (section 7) |
+| T-K10 | V | `client-local.test.ts` (added in `16cfcd6`, after acceptance): main-thread client with integrity `'unavailable'` (no SHA-256 check); a chunk missing an indexed document, served at its declared length, gives core `DOCSTORE_INVALID`; the client stays `ready`; other chunks are still served (section 7) |
 | T-P1 | V | `parity.test.ts` |
 | T-P2 | P × 3 × 2 modes | `parity.spec.ts`, `parity.test.ts`, `worker-integration.test.ts` |
 | T-P3 | V, P | `errors.spec.ts`, `parity.spec.ts` |
@@ -256,8 +256,9 @@ Where a row's tool includes P, the Playwright test runs in all three browsers un
 
 ## 7. Known gaps
 
-- **T-K10** (a chunk missing a document the index points to, with integrity `'unavailable'`, must give core `DOCSTORE_INVALID`): no runtime-browser test exists. Core's `search.test.ts` covers the error itself, and the runtime passes core errors through unchanged (T-W13, T-ER2), but the planned runtime-level test was not written. **Core-level coverage is not equivalent to runtime-level coverage, so T-K10 is open.** It is not fixed in S12 (scope). The maintainer recommended a separate, test-only follow-up commit before the next full CI run that exercises this case through the runtime with integrity unavailable, without changing runtime behaviour.
-- Eight IDs are covered without citing their ID in the test (T-M7, T-O1, T-D5, T-W12, T-B1, T-WL5, T-WL10, and T-K10's core half). The table above names the covering tests.
+- No gap remains open.
+- **T-K10, closed after acceptance** (a chunk missing a document the index points to, with integrity `'unavailable'`, must give core `DOCSTORE_INVALID`). At acceptance (`800de7a`) no runtime-level test existed; core's own `search.test.ts` covered the error, which is not equivalent. The test-only commit `16cfcd6` added one in `client-local.test.ts`. It runs the client on the main thread without `crypto.subtle`, so integrity is `'unavailable'` and **no SHA-256 verification takes place**. The chunk holding one document is served with that document removed, padded to its declared length, with the manifest unchanged. Asserted: the search rejects with the caller's `YourSearchError` `DOCSTORE_INVALID`; the client stays `ready` with integrity `'unavailable'`; documents in other chunks are still served. The test covers only this integrity-unavailable path: with verification available, the same chunk fails as `INDEX_INTEGRITY_FAILED` instead. It runs in the Vitest suites (Node), not in the browsers.
+- Seven IDs are covered without citing their ID in the test (T-M7, T-O1, T-D5, T-W12, T-B1, T-WL5, T-WL10). The table above names the covering tests.
 
 ## 8. Known browser limitations
 
@@ -358,7 +359,6 @@ Corpora: **synthetic-1k** (1000 documents, index 3,382,020 bytes, 17 chunks, 360
 | Whether `bundle-size-report.json` and tsc's `.tsbuildinfo` belong in the published `dist` | M5 publication preparation |
 | GitHub actions at `@v4` (`checkout`, `setup-node`, `upload-artifact`, `cache`, `pnpm/action-setup`) warn that Node 20 is deprecated and are forced onto Node 24 | CI maintenance, separate change |
 | The S9 CSP test's control request uses port 9, which browsers block before CSP applies; it passes in all three engines but is less robust than the example's port 59999 | Test maintenance, separate change |
-| T-K10 runtime-level test (section 7) | Test-only follow-up |
 | Budgets are M3 budgets | Reviewed again at M5 (M3-D11) |
 | Reference browser performance profiles, calibration, Worker peak memory | M5 (planning review §10.2) |
 | Real Safari and iOS check | M5 manual check |
