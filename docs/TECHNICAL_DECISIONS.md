@@ -1,6 +1,6 @@
 # YourSearch — Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29), not implemented yet. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
@@ -24,7 +24,7 @@ Exact dependency versions were pinned when the repository was scaffolded (M0) an
 | PDF | pdfjs-dist | pdfjs-dist (legacy Node build), hardened, in `worker_threads`. Built in M6, after v0.1. | Adopted, deferred (TD-09) |
 | URL fetching | — | `node:http`/`node:https` with a custom DNS `lookup`, plus an in-house RFC 9309 robots.txt parser. No HTTP client dependency. Built in M7, after v0.1. | Added, deferred (TD-10) |
 | Server | Node.js + Fastify | Fastify 5 + `@fastify/cors` + `@fastify/rate-limit`, isolated behind a framework-free `SearchService`. Built in M8, after v0.1. | Adopted, deferred (TD-11) |
-| UI | React | React (peer, `^18.3 \|\| ^19`) + a framework-free controller | Adopted with changes (TD-12) |
+| UI | React | React (peer, `^18.3 \|\| ^19`) + a framework-free controller | Adopted with changes (TD-12); M4 design approved (TD-29) |
 | UI styling | Tailwind CSS | **Plain CSS with custom properties** in the library. Tailwind only in examples, if anywhere. | **Replaced** (TD-12) |
 | Unit/integration tests | Vitest | Vitest (also used for micro-benchmarks via `vitest bench`) | Adopted (TD-13) |
 | Browser tests | Playwright | Playwright (Chromium, Firefox, WebKit) + `@axe-core/playwright` | Adopted (TD-13) |
@@ -468,6 +468,63 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | 9 | No separate WebWorker tsconfig; `RUNTIME` is generated from `package.json` at build time | The Worker entry uses only members the DOM global has; one source for the version |
 | 10 | The client's bundler-consumer initial load (`dist/index.js` bundled in memory with the fixed settings) is measured and held to the client budget | The S11 gate's option "measure", taken; 6,359 at acceptance |
 | 11 | `examples/basic` ships a dependency-free static server, and T-E2 uses a stricter CSP than T-W5 | The example runs without other tools; the stricter policy proves more |
+
+## TD-29 M4 Search UI Decisions (Approved in Planning, 2026-12-12)
+
+- **Context:** M4 builds `@yoursearch/ui` (framework-free controller, React bindings, components, CSS) and `examples/documentation` on the public `SearchClient` of M3. The maintainer reviewed the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 1) on 2026-12-12. Decisions M4-D1 … M4-D22 were **approved in principle with qualifications**, and seven planning revisions were required. Revision 2 of the review applies them.
+- **Status:** **approved, not implemented.** Work happens on branch `milestone/m4-ui`, created from `origin/main` at `c6be87f`. The review's §11 test plan and §13 steps S0–S11 are the plan, and every step stops for approval. This record is step S0.
+- **Scope boundaries (M4-D2):**
+  - No change to `@yoursearch/core`, `@yoursearch/runtime-browser`, the manifest format, the CLI, the M3 bundle budgets, or the CI workflow files.
+  - The UI consumes only the public `SearchClient` interface. It does not index, rank, process queries, hydrate documents, schedule requests, or manage Workers.
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| M4-D1 | One package `@yoursearch/ui` with the subpaths `./controller`, `./react`, `./styles.css`, `./base.css`; no root export | ARCHITECTURE §2.3: split only when a second binding exists. Subpaths keep React out of controller-only imports |
+| M4-D2 | Scope boundary above | Every M3 API finding has an answer on the UI side (review §2.10) |
+| M4-D3 | `@yoursearch/core` as a dependency (types only); `@yoursearch/runtime-browser` as a peer; `react` as an optional peer; no `react-dom` peer. **Condition:** the generated declaration imports and pnpm's behaviour are verified before the manifest entries are final | The application already owns the runtime version; one copy; no runtime import of either package from `ui` |
+| M4-D4 | React peer range `^18.3 \|\| ^19` (TD-12 unchanged), written against the 18.3 API subset; **a reduced React 18.3 Playwright lane is required** | No untested support claim |
+| M4-D5 | One controller per client per active search session; the components of one provider share it. A concurrent independent session needs its own client | The runtime's latest-wins lanes belong to the client, not to the caller |
+| M4-D6 | Controller lifecycle: pure construction; `connect(client)` returns a reversible disconnect; `dispose()` is final; the controller never creates or destroys clients. **Revised:** request records separate completed results from live, cancelled, failed, or aborted requests; dedupe applies only to completed or live keys, so reconnecting to the same client re-sends an interrupted key; the connect search runs in a microtask that disconnect cancels. `useSearchClient(factory)` creates its client in an effect with no dependencies, ignores later factory identities (an inline factory never recreates the client), and destroys exactly its own client in the matching cleanup, StrictMode replay included | Server-rendering safety; StrictMode effect replay; an interrupted search must never be suppressed by dedupe |
+| M4-D7 | The controller owns query state; no controlled `value` prop; `initialQuery`, `onQueryChange`, and an imperative `setQuery` | One source of truth |
+| M4-D8 | Manual result selection (APG "list autocomplete with manual selection") | No option is active until the user moves to it |
+| M4-D9 | Listbox options are non-interactive: no anchors or other focusable or interactive descendants. Selection by a primary-button `click` or Enter, with `ctrlKey`, `metaKey`, and `shiftKey`; the default opens a new tab with Ctrl/⌘ and otherwise navigates. **Revised: no middle-click or `auxclick` handling in M4** | `option` has presentational children (axe `nested-interactive`); `SelectionModifiers` carries no button information |
+| M4-D10 | Suggestions (`client.suggest`) are not used by the M4 UI | Not among the planned components; avoids competing for the engine slot |
+| M4-D11 | Load-more pagination (append) within core's limits (`maxOffset` option, default 500) | The existing `limit` and `offset` API |
+| M4-D12 | Facets are opt-in (`facets` option, default false); the filter UI is built from response facets and appears after a query | Counting costs time linear in the matches; an empty query matches nothing |
+| M4-D13 | Trailing debounce of **120 ms, provisional** (tuned with M5 data); none for filters, submit, retry, load more, or connect; dedupe by an NFC-trimmed key | SECURITY_AND_PERFORMANCE §3.4; TD-25 |
+| M4-D14 | Plain CSS in `@layer yoursearch.base` and `yoursearch.theme`; `base.css` and `styles.css`; `--ys-*` custom properties; dark mode through `prefers-color-scheme` and `data-ys-theme`; no inline styles; no Tailwind | TD-12; strict CSP and server rendering |
+| M4-D15 | Native `<dialog>` with `showModal()`, explicit focus restoration, the Ctrl/⌘+K shortcut; no single-character shortcut | Native modality without a focus-trap library or portal; WCAG 2.1.4 does not apply |
+| M4-D16 | New development dependencies: React and `react-dom`, `@types/react`, `@types/react-dom`, `@axe-core/playwright` (axe-core is MPL-2.0; development only, license confirmed at admission), optionally `eslint-plugin-react-hooks`; Vite 8.4.0 (already locked) for the example, `@vitejs/plugin-react` only if needed. No jsdom and no Testing Library (TD-13). Exact versions are chosen at their steps under TD-02 | Real-browser component tests; dependency admission policy |
+| M4-D17 | React is permitted as a dependency of private examples. Among published packages, only `ui` may depend on React, and only as a peer (ARCHITECTURE §3.1 rule 5; `scripts/check-deps.ts` rule 2 changes when the example is created, step S8) | `examples/documentation` is a React application |
+| M4-D18 | The documentation example copies `docs/*.md` (not `docs/reviews/`) and the package READMEs into a gitignored folder at build time; it adds self-authored MDX guides and a JSON error-code reference | Configured paths are confined to the config's directory |
+| M4-D19 | A constrained, in-example mdast-to-React renderer using the already pinned unified packages and `github-slugger`. Every node type is supported or has a defined fallback, with a build warning; negative fixtures for unsupported Markdown and MDX constructs | No new dependency, no HTML strings, anchors that match the index |
+| M4-D20 | UI bundle sizes are **measured only** (step S7, the M3 settings). **No UI budget is approved**; a proposal follows the measurement and needs its own approval. Calibration of all budgets stays at M5 | The M3 precedent: measure before budgeting |
+| M4-D21 | A small History API router in the example, per-route HTML shells, served at `/`. Deployment base-path support and host deployment stay in M5 | No router dependency; deployment is M5 scope |
+| M4-D22 | The `ui` Playwright code reuses `packages/runtime-browser/e2e/server.ts` (the fault-injecting server) by relative path, **for tests only** | No refactor of M3 test code |
+
+**Provisional values:**
+
+- The 120 ms debounce (M4-D13).
+- The **500 ms announcement delay**: results are announced once they are stable for that long (review §5.11). It stays provisional until the manual NVDA and VoiceOver validation, and the confirmed value is recorded here before M4 acceptance.
+
+**Required planning revisions** (applied in revision 2 of the review):
+
+1. Disconnect and reconnect with an in-flight request (M4-D6).
+2. No middle click (M4-D9).
+3. The `useSearchClient` factory, ownership, and StrictMode contract (M4-D6).
+4. External `ABORTED` is identified by the request record's cancellation reason, set before `abort()`, before any warning; one `console.warn` per controller.
+5. The provisional announcement delay.
+6. Zero axe violations are not proof of WCAG conformance; manual accessibility validation is mandatory.
+7. Negative fixtures for the documentation renderer (M4-D19).
+
+**Accessibility evidence:** M4 never claims WCAG 2.2 AA conformance from automated checks alone. Its exit needs zero axe violations **and** the recorded manual checklist (NVDA with Firefox and Chrome, VoiceOver with Safari).
+
+**Deferred outside M4:**
+
+- per-caller lanes in the runtime (not planned);
+- prerendering of the documentation site, base path, host deployment, and host guides (M5);
+- middle-click and other "open in new tab" gestures beyond Ctrl/⌘;
+- the M3 carry-forwards: `bundle-size-report.json` and `.tsbuildinfo` packaging, GitHub Actions Node 20 deprecation, the S9 CSP control port, reference performance profiles, budget calibration, Safari and iOS validation, and the no-progress timeout (M5 or separate changes).
 
 ## Dependency Admission Policy
 

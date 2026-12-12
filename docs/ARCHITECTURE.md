@@ -1,6 +1,6 @@
 # YourSearch — Architecture
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). The M4 design (§3.8) was approved in planning on 2026-12-12 (TECHNICAL_DECISIONS TD-29) and is not implemented yet. Sections marked *As implemented* record deviations.
 > Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).
@@ -140,7 +140,7 @@ Arrows point from a dependent package to its dependency. This is the target grap
 2. `runtime-browser` has no `node:*` imports.
 3. `indexing` never imports `adapters`. Adapters are injected, which keeps the graph acyclic and the plugin model honest: built-in adapters are just plugins.
 4. No cycles. No package imports another package's internals. Only paths listed in `package.json#exports` are importable.
-5. Only `ui` may depend on React, and only as a `peerDependency`.
+5. Only `ui` may depend on React, and only as a `peerDependency`. *Approved for M4 (TD-29, M4-D17):* the rule applies to published packages. Private examples may depend on React as applications (`examples/documentation`). `scripts/check-deps.ts` is changed accordingly when that example is created (step S8); until then it still rejects React outside `ui`.
 
 ### 3.2 `@yoursearch/core`
 
@@ -467,6 +467,19 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
 - `@yoursearch/ui/styles.css`: an optional default theme built on CSS custom properties inside `@layer yoursearch`. Components also run unstyled (headless) through `className` and render-prop overrides.
 
 Rendering rule (I6): highlights are rendered by splitting text at highlight ranges into React text nodes and `<mark>` elements. `dangerouslySetInnerHTML` is banned by lint rule. Result `href`s are re-checked against an `http(s)`-or-relative allowlist before rendering.
+
+**Approved for M4 (planning, 2026-12-12; TD-29; not implemented yet):** the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 2) refines this sketch. In summary:
+
+- The package exports `./controller`, `./react`, `./styles.css`, and `./base.css`, with no root export.
+- The controller does not cancel engine work itself. It debounces, guards rendering with its own request records, and relies on the runtime's latest-wins.
+- It receives its client through `connect(client)` and never creates or destroys one.
+- It is shared by every component of one `SearchProvider`: one controller per client per search session.
+- `useSearch` became `useSearchController`, `useSearchState`, and `useSearchClient`.
+- The modal is a native `<dialog>`.
+- Listbox options are non-interactive.
+- The theme uses `@layer yoursearch.base` and `yoursearch.theme`.
+
+The final API is recorded here as *As implemented* when M4 is accepted.
 
 ### 3.9 `yoursearch` (CLI)
 

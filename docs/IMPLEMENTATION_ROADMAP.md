@@ -1,6 +1,6 @@
 # YourSearch — Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0–M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28.
+> Status: Accepted (Task 0, revision 2). M0–M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29), implementation not started.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -226,6 +226,15 @@ Test and measurement assets:
 - Accessibility: axe checks in Playwright, keyboard-flow tests, status announcements through a live region (loading, error, result count), and a manual screen-reader checklist (NVDA on Windows and VoiceOver on macOS) recorded in the PR.
 
 **Exit criteria:** zero axe violations at WCAG 2.2 AA level. Keyboard flows (open, navigate, select, escape, filter, retry) pass. No `dangerouslySetInnerHTML` (enforced by lint).
+
+**Planned (M4, approved in planning 2026-12-12):** the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 2) and TECHNICAL_DECISIONS TD-29 hold the approved decisions M4-D1 … M4-D22, the test plan, and steps S0–S11. The work happens on branch `milestone/m4-ui`. The review's acceptance criteria (§14) extend the exit criteria above:
+
+- **Accessibility evidence:** zero axe violations is necessary but not sufficient. The manual NVDA and VoiceOver validation is mandatory.
+- **React lanes:** React 19, plus a required reduced React 18.3 lane.
+- **Sizes:** the UI bundle sizes are measured, with no UI budget approved yet.
+- **Documentation example:** it runs from a plain static server under the strict CSP.
+
+Deployment of the example, its base path, and budget calibration stay in M5.
 
 #### M5 — Static Release Gate (v0.1)
 
