@@ -1,7 +1,8 @@
 name: CI matrix
 
 # The validation matrix, called by ci.yml (the only caller). Check names on a commit are
-# "validate / test (<os>, Node <n>)" and "validate / cross-platform determinism".
+# "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)", and
+# "validate / cross-platform determinism".
 #
 # Two tiers (TECHNICAL_DECISIONS TD-27):
 # - partial (default; ordinary pushes and pull requests): Linux and Windows x Node 22, 24.
@@ -10,6 +11,11 @@ name: CI matrix
 # - full (manual run of the CI workflow, required before milestone acceptance and release
 #   candidates): Linux, macOS, and Windows x Node 22, 24, then the determinism comparison
 #   over all six reports.
+#
+# In both tiers (TD-28 M3-D11, M3-D12, T5): the bundle-size gate runs in the Linux Node 24
+# test job, the authoritative measurement; every other test job records its own report for
+# comparison. "browsers (ubuntu-latest, Node 24)" runs the Playwright suites in Chromium,
+# Firefox, and WebKit, on Linux only.
 on:
   workflow_call:
     inputs:
@@ -52,6 +58,29 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The gzip-9 sizes of the runtime bundles (TD-28 M3-D11). Only Linux with Node 24 is
+      # authoritative and gates (T5): zlib output can differ slightly across platforms and
+      # Node versions, so the other jobs record their numbers for comparison instead.
+      - name: Bundle size gate (authoritative)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        shell: bash
+        run: |
+          # Report the sizes even when the gate fails, then fail with its exit status.
+          set +e
+          pnpm bundle-size 2>&1 | tee bundle-size.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo '### Bundle sizes (authoritative: ubuntu-latest, Node 24)'; echo '```text'; cat bundle-size.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Also as a check annotation, which is readable without access to the job log.
+          [ -f packages/runtime-browser/dist/bundle-size-report.json ] && node -e "const r = require('./packages/runtime-browser/dist/bundle-size-report.json'); console.log('::notice title=Bundle sizes (ubuntu-latest Node 24 gzip 9)::' + r.groups.filter((g) => g.budget !== undefined).map((g) => g.name + ' ' + g.gzip + ' of ' + g.budget).join('; '))"
+          exit "$status"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: bundle-size-${{ matrix.os }}-node${{ matrix.node }}
+          path: packages/runtime-browser/dist/bundle-size-report.json
+
       - name: Lint
         run: pnpm lint
 
@@ -71,6 +100,66 @@ jobs:
         with:
           name: determinism-${{ matrix.os }}-node${{ matrix.node }}
           path: determinism-${{ matrix.os }}-node${{ matrix.node }}.json
+
+  # Playwright: the runtime-browser suites and the examples/basic suite (pnpm test:e2e) in
+  # Chromium, Firefox, and WebKit (TD-28 M3-D12). Linux only, in both tiers (risk R9). The
+  # browsers are the exact builds of the locked @playwright/test version; they are cached
+  # per version, so a Playwright upgrade in the lockfile is the only way to change them.
+  browsers:
+    name: browsers (ubuntu-latest, Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright version
+        id: playwright
+        shell: bash
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install browsers
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # The cache holds the browsers, not the operating-system packages they need.
+      - name: Install browser system dependencies
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium firefox webkit
+
+      - name: Record browser builds
+        shell: bash
+        run: |
+          { echo "### Playwright ${{ steps.playwright.outputs.version }}"; echo '```text'; ls ~/.cache/ms-playwright; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Playwright suites
+        run: pnpm test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: |
+            packages/runtime-browser/test-results
+            examples/basic/test-results
+          retention-days: 7
 
   # Runs only in a full run, and only after every test job succeeded. In a partial run it is
   # reported as skipped: Linux and Windows alone are not cross-platform validation.

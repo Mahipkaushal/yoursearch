@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "composite": true,
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    // Host code (src/host) runs in a Worker or on the main thread. It uses only APIs that
+    // both scopes provide (fetch, Response, URL, TextDecoder, AbortSignal); the DOM library
+    // types them. The Worker entry gets its own WebWorker-typed config with that file (S6).
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"],
+  // dist/worker.js is the self-contained esbuild bundle (scripts/build-runtime-browser.ts),
+  // not tsc output. worker.ts is still typechecked through tsconfig.json.
+  "exclude": ["src/worker.ts"],
+  "references": [{ "path": "../core/tsconfig.build.json" }]
+}

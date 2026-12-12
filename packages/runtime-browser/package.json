@@ -1,0 +1,34 @@
+{
+  "name": "@yoursearch/runtime-browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser runtime for YourSearch: loads static index artifacts, verifies them, and searches in a Web Worker with main-thread fallback.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "./dist/worker.js",
+    "./dist/standalone/worker.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./worker": "./dist/worker.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/generate-runtime-version.ts && tsc -b tsconfig.build.json && node ../../scripts/build-runtime-browser.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@yoursearch/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@yoursearch/indexing": "workspace:*"
+  }
+}

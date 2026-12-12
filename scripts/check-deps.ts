@@ -8,14 +8,16 @@
  * 5. Source files import only declared dependencies, Node built-ins (where allowed),
  *    or relative files inside their own package; @yoursearch/* imports must use
  *    exported subpaths.
- * 6. core and runtime-browser import no Node built-ins.
+ * 6. core, runtime-browser, and the browser example (examples/basic/src) import no Node
+ *    built-ins.
  * 7. Workspace packages depend only on the workspace packages ARCHITECTURE section 3.1
  *    allows (the target graph; the CLI may also use core directly for its types).
  * 8. Build-time packages (config, indexing, adapters, cli) declare engines.node ">=22.18"
  *    (TECHNICAL_DECISIONS TD-01).
  *
  * Rule 5 also covers examples/*: examples may use only the exported (public) API of
- * workspace packages.
+ * workspace packages. Rule 7 also limits examples/basic to the browser runtime and core at
+ * run time (the CLI that builds its index is a dev dependency).
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -65,7 +67,11 @@ function workspacePackages(): WorkspacePackage[] {
 const packages = workspacePackages();
 const byName = new Map(packages.map((p) => [p.manifest.name, p]));
 const NODE_BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
-const NO_NODE = new Set(['@yoursearch/core', '@yoursearch/runtime-browser']);
+const NO_NODE = new Set([
+  '@yoursearch/core',
+  '@yoursearch/runtime-browser',
+  '@yoursearch/example-basic',
+]);
 
 // Rules 1-3: declared dependencies.
 for (const { manifest } of packages) {
@@ -94,6 +100,8 @@ for (const { manifest } of packages) {
 // Rules 7-8: the workspace dependency graph and Node engine constraints.
 const ALLOWED_WORKSPACE_DEPS: Record<string, readonly string[]> = {
   '@yoursearch/core': [],
+  '@yoursearch/runtime-browser': ['@yoursearch/core'],
+  '@yoursearch/example-basic': ['@yoursearch/core', '@yoursearch/runtime-browser'],
   '@yoursearch/config': ['@yoursearch/core'],
   '@yoursearch/adapters': ['@yoursearch/core'],
   '@yoursearch/indexing': ['@yoursearch/core', '@yoursearch/config'],

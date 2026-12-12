@@ -1,6 +1,6 @@
 # YourSearch — Architecture
 
-> Status: Proposed (Task 0, revision 2). Pending approval before implementation.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M2 are implemented and accepted (M2: 2026-12-10). Sections marked *As implemented* record deviations.
 > Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).

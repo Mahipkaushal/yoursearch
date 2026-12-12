@@ -25,6 +25,15 @@ const index = openIndex({
 const response = await index.search({ q: 'useEffect cleanup', filters: { type: ['doc'] } });
 ```
 
+## Entry points
+
+| Import                    | Contents                                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `@yoursearch/core`        | The whole public API above.                                                                                                       |
+| `@yoursearch/core/errors` | `YourSearchError` and the `ErrorCode` type only. The module has no imports, so it never pulls in MiniSearch or the search engine. |
+
+Both entry points export the same `YourSearchError` class, so `instanceof` works whichever one an error came from. The `./errors` subpath is for code that must recognize or create core errors without loading the engine, such as the browser runtime's client entry, which loads before any search code (TD-28, S7 review decision of 2026-12-11).
+
 ## Known limitations (v0.1)
 
 - **No exact-phrase search.** Quotes are separators, so `"react hooks"` searches for the terms `react` and `hooks` (decision Q6).

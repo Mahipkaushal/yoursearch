@@ -12,3 +12,10 @@ strictPeerDependencies: true
 # Shared dependency versions (TD-02). Exact pins, at least 7 days old when chosen.
 catalog:
   zod: 4.6.7
+
+# Dependency install scripts (TECHNICAL_DECISIONS dependency admission policy, item 4).
+# Reviewed and denied: esbuild's postinstall only speeds up locating its platform binary,
+# which the package also resolves at run time from its @esbuild/<platform> optional
+# dependency. Nothing runs at install time.
+allowBuilds:
+  esbuild: false

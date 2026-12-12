@@ -130,5 +130,75 @@ export default defineConfig(
       ],
     },
   },
+  {
+    // The browser runtime runs in browsers and Workers only: no Node built-ins or Node
+    // globals (ARCHITECTURE section 3.1), no UI framework (it stays framework-independent),
+    // and no eval or new Function, so a strict CSP without 'unsafe-eval' works (section 8.1).
+    files: ['packages/runtime-browser/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^node:',
+              message: 'runtime-browser must not import Node built-ins (ARCHITECTURE section 3.1).',
+            },
+            {
+              regex: '^(react|react-dom|preact|vue|svelte|solid-js|next|astro)(/.*)?$',
+              message: 'runtime-browser must not depend on a UI framework.',
+            },
+          ],
+          paths: NODE_BUILTINS.map((name) => ({
+            name,
+            message: 'runtime-browser must not import Node built-ins (ARCHITECTURE section 3.1).',
+          })),
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...[
+          'process',
+          'Buffer',
+          'require',
+          'global',
+          '__dirname',
+          '__filename',
+          'setImmediate',
+        ].map((name) => ({
+          name,
+          message: `runtime-browser must not use the Node "${name}" global.`,
+        })),
+      ],
+      'no-eval': 'error',
+      'no-new-func': 'error',
+    },
+  },
+  {
+    // Example pages render text from the index. They build DOM nodes and never parse
+    // strings as HTML or code, so index content cannot inject markup and a strict CSP
+    // works (TD-28 M3-D15).
+    files: ['examples/basic/src/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment'].map(
+          (property) => ({
+            property,
+            message: 'Build DOM nodes (textContent, append) instead of parsing HTML.',
+          }),
+        ),
+        ...['write', 'writeln'].map((property) => ({
+          object: 'document',
+          property,
+          message: 'Build DOM nodes instead of writing HTML.',
+        })),
+      ],
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-implied-eval': 'off',
+      '@typescript-eslint/no-implied-eval': 'error',
+    },
+  },
   prettier,
 );

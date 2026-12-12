@@ -14,3 +14,5 @@ fixtures/corpus-dev/GOLDEN_REVIEW.md
 fixtures/project-*
 # Golden CLI output compared byte for byte by toMatchFileSnapshot.
 packages/*/test/__snapshots__
+# Playwright output.
+**/test-results
