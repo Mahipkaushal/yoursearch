@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "composite": true,
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    // The DOM library types URL, which the controller uses through the WHATWG URL parser
+    // (safeHref). The controller itself must not touch DOM globals such as window or
+    // document; ESLint enforces that for src/controller (M4 planning review section 6.5).
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    { "path": "../core/tsconfig.build.json" },
+    { "path": "../runtime-browser/tsconfig.build.json" }
+  ]
+}

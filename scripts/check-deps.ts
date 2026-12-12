@@ -8,12 +8,15 @@
  * 5. Source files import only declared dependencies, Node built-ins (where allowed),
  *    or relative files inside their own package; @yoursearch/* imports must use
  *    exported subpaths.
- * 6. core, runtime-browser, and the browser example (examples/basic/src) import no Node
- *    built-ins.
+ * 6. core, runtime-browser, ui, and the browser example (examples/basic/src) import no
+ *    Node built-ins.
  * 7. Workspace packages depend only on the workspace packages ARCHITECTURE section 3.1
  *    allows (the target graph; the CLI may also use core directly for its types).
  * 8. Build-time packages (config, indexing, adapters, cli) declare engines.node ">=22.18"
  *    (TECHNICAL_DECISIONS TD-01).
+ * 9. @yoursearch/ui imports other workspace packages with `import type` only: it uses core
+ *    and the browser runtime for their types, so its built JavaScript imports neither
+ *    (TECHNICAL_DECISIONS TD-29, M4-D3).
  *
  * Rule 5 also covers examples/*: examples may use only the exported (public) API of
  * workspace packages. Rule 7 also limits examples/basic to the browser runtime and core at
@@ -70,6 +73,7 @@ const NODE_BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 const NO_NODE = new Set([
   '@yoursearch/core',
   '@yoursearch/runtime-browser',
+  '@yoursearch/ui',
   '@yoursearch/example-basic',
 ]);
 
@@ -101,6 +105,8 @@ for (const { manifest } of packages) {
 const ALLOWED_WORKSPACE_DEPS: Record<string, readonly string[]> = {
   '@yoursearch/core': [],
   '@yoursearch/runtime-browser': ['@yoursearch/core'],
+  // TD-29 M4-D3: core is a dependency and the runtime a peer, both for types only (rule 9).
+  '@yoursearch/ui': ['@yoursearch/core', '@yoursearch/runtime-browser'],
   '@yoursearch/example-basic': ['@yoursearch/core', '@yoursearch/runtime-browser'],
   '@yoursearch/config': ['@yoursearch/core'],
   '@yoursearch/adapters': ['@yoursearch/core'],
@@ -202,6 +208,15 @@ for (const { dir, manifest } of checkedForImports) {
         report(`${where}: imports its own package by name: ${specifier}`);
       else if (!declared.has(packageName))
         report(`${where}: imports undeclared dependency ${packageName}`);
+      // Rule 9: @yoursearch/ui imports workspace packages for their types only.
+      if (
+        manifest.name === '@yoursearch/ui' &&
+        packageName !== manifest.name &&
+        byName.has(packageName) &&
+        !/^[\s;]*(?:import|export)\s+type\s/.test(match[0])
+      ) {
+        report(`${where}: @yoursearch/ui must import ${packageName} with import type (TD-29)`);
+      }
       const target = byName.get(packageName);
       if (
         target !== undefined &&

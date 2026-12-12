@@ -43,6 +43,32 @@ const NODE_BUILTINS = [
   'zlib',
 ];
 
+/** Node globals the UI source must not use (it also runs in browsers). */
+const UI_NODE_GLOBALS = [
+  'process',
+  'Buffer',
+  'require',
+  'global',
+  '__dirname',
+  '__filename',
+  'setImmediate',
+];
+
+/** Properties and methods that parse or write strings as HTML (invariant I6). */
+const NO_HTML_PARSING = [
+  ...['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment'].map(
+    (property) => ({
+      property,
+      message: 'Build nodes (text nodes, elements) instead of parsing HTML (invariant I6).',
+    }),
+  ),
+  ...['write', 'writeln'].map((property) => ({
+    object: 'document',
+    property,
+    message: 'Build nodes instead of writing HTML (invariant I6).',
+  })),
+];
+
 export default defineConfig(
   {
     ignores: ['**/dist/**', '**/node_modules/**', 'coverage/**', '**/*.tsbuildinfo'],
@@ -172,6 +198,83 @@ export default defineConfig(
       ],
       'no-eval': 'error',
       'no-new-func': 'error',
+    },
+  },
+  {
+    // The search UI runs in browsers and, for server rendering, in Node; its source uses
+    // neither Node built-ins nor Node globals. Text from the index is never parsed as HTML
+    // (invariant I6), and nothing is evaluated as code, so a strict CSP works (TD-29).
+    files: ['packages/ui/src/**/*.ts', 'packages/ui/src/**/*.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [{ regex: '^node:', message: 'ui must not import Node built-ins (TD-29).' }],
+          paths: NODE_BUILTINS.map((name) => ({
+            name,
+            message: 'ui must not import Node built-ins (TD-29).',
+          })),
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...UI_NODE_GLOBALS.map((name) => ({
+          name,
+          message: `ui must not use the Node "${name}" global.`,
+        })),
+      ],
+      'no-restricted-properties': ['error', ...NO_HTML_PARSING],
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-implied-eval': 'off',
+      '@typescript-eslint/no-implied-eval': 'error',
+    },
+  },
+  {
+    // The controller is framework-free and DOM-free (TD-29, M4-D1): no UI framework and no
+    // DOM globals, so it can be created during server rendering and reused by any binding.
+    // Repeats the ui rules above, because a later block replaces a rule's options.
+    files: ['packages/ui/src/controller/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '^node:', message: 'ui must not import Node built-ins (TD-29).' },
+            {
+              regex: '^(react|react-dom|preact|vue|svelte|solid-js|next|astro)(/.*)?$',
+              message: 'the controller must not depend on a UI framework (TD-29).',
+            },
+          ],
+          paths: NODE_BUILTINS.map((name) => ({
+            name,
+            message: 'ui must not import Node built-ins (TD-29).',
+          })),
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...UI_NODE_GLOBALS.map((name) => ({
+          name,
+          message: `ui must not use the Node "${name}" global.`,
+        })),
+        ...[
+          'window',
+          'document',
+          'navigator',
+          'location',
+          'history',
+          'localStorage',
+          'sessionStorage',
+          'fetch',
+          'XMLHttpRequest',
+          'requestAnimationFrame',
+          'requestIdleCallback',
+        ].map((name) => ({
+          name,
+          message: `the controller must not use the "${name}" global: it is DOM-free (TD-29).`,
+        })),
+      ],
     },
   },
   {
