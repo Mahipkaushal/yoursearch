@@ -1,0 +1,18 @@
+{
+  // A consumer project with a bundler (B-4): strict, exactOptionalPropertyTypes, and no
+  // skipLibCheck, so the built declarations themselves are checked.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": [],
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": false,
+    "noEmit": true
+  },
+  "files": ["consumer.tsx"]
+}

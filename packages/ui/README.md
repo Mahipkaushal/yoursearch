@@ -137,7 +137,11 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
 
 ## Styles (M4 step S6)
 
-Two optional stylesheets, in `src/styles/`. The package exports them in step S7, as `@yoursearch/ui/styles.css` and `@yoursearch/ui/base.css`.
+Two optional stylesheets, exported as `@yoursearch/ui/styles.css` and `@yoursearch/ui/base.css` (built from `src/styles/` by `scripts/build-ui.ts`):
+
+```ts
+import '@yoursearch/ui/styles.css';
+```
 
 - **`base.css`:** structure only, for headless use. No colors and no fonts.
   - **Visually hidden:** the input label and the status region (screen readers still read them).
@@ -193,9 +197,28 @@ Two optional stylesheets, in `src/styles/`. The package exports them in step S7,
 - `@yoursearch/runtime-browser`: a peer dependency, for types only. The application creates the search client itself (`createSearchClient`) and therefore owns the runtime's version.
 - `react` (`^18.3 || ^19`): an optional peer dependency, used by `./react` only.
 
+## Build and size (M4 step S7)
+
+- **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css`, and `./package.json`. There is no root export, so every import says whether it brings React.
+- **Side effects:** the JavaScript has none (`sideEffects` lists only `**/*.css`, so bundlers keep stylesheet imports).
+- **Build:** `pnpm build` runs tsc for the JavaScript and declarations, then `scripts/build-ui.ts`, which:
+  - writes `dist/base.css` and `dist/styles.css` (base.css followed by theme.css);
+  - scans `dist/` and its bundles for `eval`, `new Function`, `dangerouslySetInnerHTML`, HTML-string DOM APIs, and imports outside the allowed graph (the controller imports nothing; the bindings import only `react`, `react/jsx-runtime`, and the controller);
+  - writes `dist/bundle-size-report.json`.
+- **Sizes** are measured with the M3 settings (esbuild bundle and minify, ESM, ES2022, browser; gzip level 9). No size budget is approved (TD-29 M4-D20): `pnpm bundle-size` reports the sizes and fails only on a scan finding. Measured at S7, in gzip bytes:
+
+  | Bundle                                                                         | gzip   |
+  | ------------------------------------------------------------------------------ | ------ |
+  | `ui/controller`                                                                | 5,235  |
+  | `ui/react` (with the controller; React external)                               | 9,387  |
+  | First load: `ui/react` plus the runtime client's initial load (React external) | 15,351 |
+  | `styles.css`                                                                   | 3,743  |
+  | `base.css`                                                                     | 1,202  |
+
 ## Tests
 
 - **`test/`** (Vitest, Node; part of `pnpm test`): the controller; server rendering of the React bindings, with no browser globals read; importing the built entries without DOM globals.
+  - **Built package** (`test/built-artifacts.test.ts`, after `pnpm build`): exports and published files, the import graph and content scan, the stylesheets' layers, the size report, and a consumer project (`test/consumer/`) type-checked against the built declarations with `moduleResolution` bundler and nodenext, `exactOptionalPropertyTypes`, and no `skipLibCheck`.
 - **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`. The pages use the default styles.
   - **Accessibility:** `e2e/styles.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.0, 2.1, and 2.2 A and AA) in every state in both schemes. It also takes ARIA snapshots and checks target sizes, reduced motion, forced colors, focus indicators, and the base.css layout.
   - **Not conformance:** zero axe violations are not WCAG conformance. The manual screen-reader checklist (NVDA, VoiceOver) remains required.

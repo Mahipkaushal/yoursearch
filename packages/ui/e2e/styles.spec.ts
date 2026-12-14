@@ -49,6 +49,9 @@ const busy = (app: UiHarness): Locator => app.page.locator('[role="listbox"][ari
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`A-1 axe, ${colorScheme} scheme`, () => {
     test.use({ colorScheme });
+    // Each state runs axe over the whole page. In Firefox, under parallel load, the six
+    // states of the first test take up to 30 s: these tests get three times the timeout.
+    test.slow();
 
     test('dialog: closed, open and empty, results, active option, filters, no results', async ({
       app,

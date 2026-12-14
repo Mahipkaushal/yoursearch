@@ -3,8 +3,9 @@
  *
  * - The test site: the harness page with React 19 at `/` and with React 18.3 at `/react-18`
  *   (the R-15 lane, TD-29 M4-D4), the same page with server-rendered markup to hydrate at
- *   `/hydrate` (S-3), each with the default styles, and with base.css only at `/base-only`,
- *   all built once per run by e2e/global-setup.ts; the built standalone
+ *   `/hydrate` (S-3), each with the built default styles (dist/styles.css), and with
+ *   dist/base.css only at `/base-only`, all built once per run by e2e/global-setup.ts; the
+ *   built standalone
  *   runtime at /runtime/; and index artifacts built with core's public API at /search/. It is
  *   served by the M3 fault-injecting server, reused by relative path for tests only (M4-D22).
  * - `reactLane`: the project option choosing the React version ('19' by default).
@@ -26,6 +27,7 @@ export type { LogEntry } from './page/harness.tsx';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const standaloneDir = resolve(here, '..', '..', 'runtime-browser', 'dist', 'standalone');
+const uiDist = resolve(here, '..', 'dist');
 
 export const MANIFEST_PATH = '/search/manifest.json';
 
@@ -124,8 +126,9 @@ function siteFiles(): ReadonlyMap<string, SiteFile> {
       ['/react-18', page('/e2e/harness-18.js')],
       ['/hydrate', page('/e2e/harness-19.js', ssr)],
       ['/base-only', page('/e2e/harness-19.js', undefined, '/base.css')],
-      ['/styles.css', { body: read('styles.css'), contentType: CSS }],
-      ['/base.css', { body: read('base.css'), contentType: CSS }],
+      // The package's built stylesheets (pnpm build).
+      ['/styles.css', { body: readFileSync(join(uiDist, 'styles.css')), contentType: CSS }],
+      ['/base.css', { body: readFileSync(join(uiDist, 'base.css')), contentType: CSS }],
       [
         '/favicon.svg',
         {

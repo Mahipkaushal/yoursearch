@@ -1,0 +1,8 @@
+{
+  // The same consumer under Node's ESM resolution (B-4).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
+  }
+}

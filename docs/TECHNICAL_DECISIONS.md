@@ -525,6 +525,27 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **Install scripts:** none. The only lifecycle script, `@axe-core/playwright`'s `prepare`, runs only in its own repository, never on install.
 - **Use:** the `ui` Playwright suite (A-1, and the axe part of R-17). Zero axe violations remain necessary but not sufficient (revision 2).
 
+**As implemented (M4, step S7): packaging and measured size** (M4-D3, M4-D20):
+
+- **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css`, and `./package.json`, with no root export. `sideEffects` is `["**/*.css"]`.
+- **Build:** `pnpm build` and `pnpm bundle-size` run `scripts/build-ui.ts` after tsc and the runtime script. It:
+  - writes `dist/base.css` and `dist/styles.css`;
+  - scans `dist/` and its bundles (section 10.4);
+  - writes `dist/bundle-size-report.json`.
+- **Settings:** it measures with the M3 settings (`BUNDLE_SETTINGS`, `GZIP_LEVEL`), imported from `scripts/build-runtime-browser.ts`, which is unchanged.
+- **Measured** (esbuild 0.28.2, gzip level 9; raw / gzip bytes):
+
+  | Bundle | Raw | Gzip |
+  | --- | --- | --- |
+  | `ui/controller` | 15,854 | 5,235 |
+  | `ui/react`, with the controller, React external | 27,687 | 9,387 |
+  | First load: `ui/react` and the runtime's initial load, React external | 46,289 | 15,351 |
+  | `styles.css` | 15,082 | 3,743 |
+  | `base.css` | 3,135 | 1,202 |
+
+  The controller's `controller.js` is about half of `ui/react`.
+- **No budget is approved.** Per M4-D20 the measurement is reported and never gated. Any provisional budget needs a separate approval. Calibration of all budgets is M5.
+
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).

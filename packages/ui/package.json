@@ -5,7 +5,9 @@
   "description": "Search UI for YourSearch: a framework-free controller over the browser runtime's SearchClient, with React bindings.",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./controller": {
       "types": "./dist/controller/index.d.ts",
@@ -15,6 +17,8 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./styles.css": "./dist/styles.css",
+    "./base.css": "./dist/base.css",
     "./package.json": "./package.json"
   },
   "files": [
