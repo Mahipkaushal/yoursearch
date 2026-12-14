@@ -2,9 +2,9 @@
  * Playwright configuration for the ui suites (M4 planning review section 11.3): the built
  * React bindings in real Chromium, Firefox, and WebKit with React 19, plus the required
  * React 18.3 lane in Chromium (R-15, TD-29 M4-D4), which runs the tests tagged
- * `@react-18`. The test pages are bundled with esbuild when a test worker starts
- * (e2e/fixtures.ts). Needs `pnpm build` first, and browsers installed separately
- * (`pnpm exec playwright install chromium firefox webkit`).
+ * `@react-18`. The test pages are bundled with esbuild once per run (e2e/global-setup.ts).
+ * Needs `pnpm build` first, and browsers installed separately (`pnpm exec playwright install
+ * chromium firefox webkit`).
  */
 import { defineConfig, devices } from '@playwright/test';
 
@@ -13,6 +13,7 @@ import type { ReactLane } from './e2e/fixtures.ts';
 export default defineConfig<{ reactLane: ReactLane }>({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
+  globalSetup: './e2e/global-setup.ts',
   outputDir: './test-results',
   fullyParallel: true,
   // No retries: a flaky browser test is a finding, not something to absorb.

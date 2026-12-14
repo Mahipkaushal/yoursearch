@@ -6,11 +6,13 @@
  * would, so the Worker path is real.
  *
  * `window.harness` mounts scenarios and exposes a log of what happened, in order: renders
- * and commits with the client each saw, factory calls, destroy() calls, and the searches
- * that reached each client with how they settled.
+ * and commits with the client each saw, factory calls, destroy() calls, the searches that
+ * reached each client with how they settled, selections, option-row and filter renders,
+ * every text put into a status region, Ctrl/⌘+K key events, and CSP violations.
  */
 import {
   Component,
+  Profiler,
   StrictMode,
   useLayoutEffect,
   version,
@@ -18,18 +20,27 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { createRoot, type Root } from 'react-dom/client';
-import type { HighlightRange } from '@yoursearch/core';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import type { HighlightRange, SearchResult } from '@yoursearch/core';
 import type * as Runtime from '@yoursearch/runtime-browser';
 
-import type { SearchClientLike, SearchController } from '../../dist/controller/index.js';
+import type {
+  SearchClientLike,
+  SearchController,
+  SearchSelection,
+} from '../../dist/controller/index.js';
 import {
   Highlight,
+  SearchBox,
+  SearchDialog,
+  SearchFilters,
   SearchProvider,
+  SearchResults,
   useSearchClient,
   useSearchController,
   useSearchState,
 } from '../../dist/react/index.js';
+import { FILTER_FIELDS, HydrationApp } from './hydration-app.tsx';
 
 const runtime = (await import(new URL('/runtime/client.js', location.href).href)) as typeof Runtime;
 
@@ -44,11 +55,31 @@ export type LogEntry =
       readonly outcome: string;
     }
   | { readonly type: 'probe'; readonly name: string; readonly value: unknown }
-  | { readonly type: 'boundary'; readonly message: string };
+  | { readonly type: 'boundary'; readonly message: string }
+  | {
+      readonly type: 'select';
+      readonly index: number;
+      readonly href: string | undefined;
+      readonly ctrlKey: boolean;
+      readonly metaKey: boolean;
+      readonly shiftKey: boolean;
+    }
+  | { readonly type: 'row'; readonly index: number; readonly active: boolean }
+  | { readonly type: 'profile'; readonly id: string }
+  | { readonly type: 'status'; readonly region: string; readonly text: string }
+  | { readonly type: 'open'; readonly open: boolean }
+  | { readonly type: 'shortcut'; readonly defaultPrevented: boolean }
+  | { readonly type: 'csp'; readonly directive: string; readonly blocked: string }
+  | { readonly type: 'recoverable'; readonly message: string };
 
 export interface MountSpec {
-  /** `search`: useSearchClient + SearchProvider. `state`: a provider without a client and selector probes. */
-  readonly scenario: 'search' | 'state' | 'highlight';
+  /**
+   * `search`: useSearchClient + SearchProvider. `state`: a provider without a client and
+   * selector probes. `inline`: SearchBox, SearchResults, and SearchFilters. `dialog`: an
+   * unrelated input and SearchDialog. `multi`: two providers, each with SearchBox and
+   * SearchResults, with their own clients or one shared client.
+   */
+  readonly scenario: 'search' | 'state' | 'highlight' | 'inline' | 'dialog' | 'multi';
   readonly strict: boolean;
   /** `search`: the provider's initialQuery. */
   readonly query?: string;
@@ -57,6 +88,12 @@ export interface MountSpec {
   /** `highlight`: the text and ranges. */
   readonly text?: string;
   readonly ranges?: readonly HighlightRange[];
+  /** `log`: an onSelect that records the selection. Default: the binding's navigation. */
+  readonly select?: 'log';
+  /** inline: count option renders through renderResult. */
+  readonly countRows?: boolean;
+  /** multi: both providers use one client. */
+  readonly shared?: boolean;
 }
 
 const log: LogEntry[] = [];
@@ -180,9 +217,105 @@ function ObjectProbe(): ReactNode {
   return null;
 }
 
+const logSelection = (selection: SearchSelection): void => {
+  log.push({
+    type: 'select',
+    index: selection.index,
+    href: selection.href,
+    ...selection.modifiers,
+  });
+};
+
+const selectProps = (current: MountSpec): { onSelect?: (s: SearchSelection) => void } =>
+  current.select === 'log' ? { onSelect: logSelection } : {};
+
+/** Counts option renders (R-13). Module scope, so it is stable: options stay memoized. */
+const countingResult = (
+  result: SearchResult,
+  { index, active }: { readonly index: number; readonly active: boolean },
+): ReactNode => {
+  log.push({ type: 'row', index, active });
+  return <span className="ys-result-title">{result.document.title}</span>;
+};
+
+const onProfile = (id: string): void => {
+  log.push({ type: 'profile', id });
+};
+
+function Inline({ current }: { readonly current: MountSpec }): ReactNode {
+  const client = useSearchClient(() => createTrackedClient(false));
+  return (
+    <SearchProvider
+      client={client}
+      facets
+      pageSize={10}
+      initialQuery={current.query ?? ''}
+      {...selectProps(current)}
+    >
+      <SearchBox />
+      <SearchResults {...(current.countRows === true ? { renderResult: countingResult } : {})} />
+      <Profiler id="filters" onRender={onProfile}>
+        <SearchFilters fields={FILTER_FIELDS} />
+      </Profiler>
+    </SearchProvider>
+  );
+}
+
+function Dialog({ current }: { readonly current: MountSpec }): ReactNode {
+  const client = useSearchClient(() => createTrackedClient(false));
+  return (
+    <>
+      <input data-testid="unrelated" aria-label="Unrelated input" />
+      <SearchProvider client={client} facets pageSize={10} {...selectProps(current)}>
+        <SearchDialog
+          filters={FILTER_FIELDS}
+          onOpenChange={(open) => {
+            log.push({ type: 'open', open });
+          }}
+        />
+      </SearchProvider>
+    </>
+  );
+}
+
+function Section({
+  name,
+  shared,
+}: {
+  readonly name: string;
+  readonly shared: TrackedClient | null | undefined;
+}): ReactNode {
+  const own = useSearchClient(() => createTrackedClient(false));
+  return (
+    <section data-testid={name}>
+      <SearchProvider client={shared === undefined ? own : shared} pageSize={10}>
+        <SearchBox />
+        <SearchResults />
+      </SearchProvider>
+    </section>
+  );
+}
+
+function Multi({ current }: { readonly current: MountSpec }): ReactNode {
+  const shared = useSearchClient(() => createTrackedClient(false));
+  const client = current.shared === true ? shared : undefined;
+  return (
+    <>
+      <Section name="a" shared={client} />
+      <Section name="b" shared={client} />
+    </>
+  );
+}
+
 function tree(current: MountSpec): ReactNode {
   let content: ReactNode;
-  if (current.scenario === 'search') {
+  if (current.scenario === 'inline') {
+    content = <Inline current={current} />;
+  } else if (current.scenario === 'dialog') {
+    content = <Dialog current={current} />;
+  } else if (current.scenario === 'multi') {
+    content = <Multi current={current} />;
+  } else if (current.scenario === 'search') {
     content = (
       <Boundary>
         <ClientOwner key={key} query={current.query ?? ''} throws={current.throws === true} />
@@ -232,6 +365,29 @@ function render(): void {
 const container = document.createElement('div');
 document.body.append(container);
 
+// Every text put into a status region, as a new node (R-7).
+new MutationObserver((mutations) => {
+  for (const mutation of mutations) {
+    const region = mutation.target;
+    if (!(region instanceof HTMLElement) || region.getAttribute('role') !== 'status') continue;
+    for (const node of mutation.addedNodes) {
+      const text = node.textContent ?? '';
+      if (text !== '') log.push({ type: 'status', region: region.id, text });
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true });
+
+// Ctrl/⌘+K as the page sees it after every listener (R-11: the shortcut listener is gone).
+window.addEventListener('keydown', (event) => {
+  if (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) {
+    log.push({ type: 'shortcut', defaultPrevented: event.defaultPrevented });
+  }
+});
+
+document.addEventListener('securitypolicyviolation', (event) => {
+  log.push({ type: 'csp', directive: event.effectiveDirective, blocked: event.blockedURI });
+});
+
 const harness = {
   reactVersion: version,
   mount(next: MountSpec): void {
@@ -254,6 +410,19 @@ const harness = {
   unmount(): void {
     root?.unmount();
     root = undefined;
+  },
+  /** Hydrate the server-rendered markup in #ssr (S-3). */
+  hydrate(): void {
+    const ssr = document.getElementById('ssr');
+    if (ssr === null) throw new Error('this page has no server-rendered markup');
+    root = hydrateRoot(ssr, <HydrationApp factory={() => createTrackedClient(false)} />, {
+      onRecoverableError: (error: unknown) => {
+        log.push({
+          type: 'recoverable',
+          message: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
   },
   setQuery(query: string): void {
     if (controller === undefined) throw new Error('the state scenario is not mounted');

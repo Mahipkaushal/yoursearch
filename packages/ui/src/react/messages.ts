@@ -18,6 +18,8 @@ export interface SearchMessages {
   readonly trigger: string;
   /** Accessible name of the button that clears the query. */
   readonly clear: string;
+  /** Text of the button that clears every selected filter. */
+  readonly clearFilters: string;
   /** Accessible name of the button that closes the dialog. */
   readonly close: string;
   readonly retry: string;
@@ -39,6 +41,7 @@ export const DEFAULT_MESSAGES: SearchMessages = Object.freeze({
   dialogTitle: 'Search',
   trigger: 'Search',
   clear: 'Clear search',
+  clearFilters: 'Clear filters',
   close: 'Close',
   retry: 'Try again',
   loadMore: 'Load more results',

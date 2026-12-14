@@ -62,9 +62,9 @@ Every binding needs these:
 - `safeHref(url)`: the URL itself if it is an `http:` or `https:` URL or a relative URL without credentials, otherwise `undefined`. It uses the WHATWG URL parser, so it sees a URL exactly as a browser would (for example `java\nscript:` is a `javascript:` URL).
 - `resultHref(result)`: `safeHref` of the result's best-heading URL, or else its document URL.
 
-The React components follow in step S5, and the CSS (`./styles.css`, `./base.css`) in step S6.
+The CSS (`./styles.css`, `./base.css`) follows in step S6. Until then the components render unstyled markup with the `ys-*` class names.
 
-## `@yoursearch/ui/react` (M4 step S4)
+## `@yoursearch/ui/react` (M4 steps S4 and S5)
 
 React bindings over the controller. They need React 18.3 or 19 (an optional peer dependency, so controller-only users do not install React) and never import `react-dom`. Every hook works during server rendering.
 
@@ -106,6 +106,35 @@ function ResultCount() {
 - **`useSearchController()`** returns the provider's controller, for imperative calls such as `setQuery` from a URL.
 - **`<Highlight text ranges className? />`** renders a `<span>` with each highlighted part in `<mark class="ys-highlight">`, as text nodes and elements, never HTML.
 
+### Components (M4 step S5)
+
+Use one `SearchBox` and one `SearchResults` per provider (their element ids come from the provider). For a second, independent search box, use a second provider with its own client.
+
+```tsx
+<SearchProvider client={client} facets>
+  <SearchDialog filters={[{ field: 'type', label: 'Section' }]} />
+</SearchProvider>
+```
+
+- **`<SearchBox />`**:
+  - **Input:** an `<input type="search">` with the combobox attributes, a visually hideable `<label>`, a clear button, and the live status region.
+  - **Keyboard:** the keys of the controller table above. Keys belonging to an IME composition are ignored.
+  - **Focus:** focusing the input starts loading the index. Leaving it collapses the results, unless focus moves into the results panel (load more, retry).
+- **`<SearchResults renderResult? />`**:
+  - **Contents:** the listbox, "no results", the error with "Try again", and "Load more results".
+  - **Options:** contain no links or buttons. A primary-button click or Enter selects; there is no middle-click handling. The active option is scrolled into view.
+  - **`renderResult`:** replaces an option's content. Keep it stable (module scope or `useCallback`) and non-interactive.
+  - **Focus:** if the focused "load more" or "retry" button disappears, focus returns to the input.
+- **`<SearchFilters fields />`**: one `fieldset` of checkboxes per field that has facet values (the provider needs `facets`).
+  - **Counts:** core's facet counts, shown unchanged. A selected value with no matches stays visible with a count of 0, so it can be cleared.
+  - **Focus:** changes search at once and never move focus. "Clear filters" is always present (`aria-disabled` when nothing is selected).
+- **`<SearchDialog filters? shortcut? open? defaultOpen? onOpenChange? />`**: a trigger button and a native modal `<dialog>` (`showModal()`).
+  - **Opening:** the trigger, or Ctrl+K or ⌘+K from anywhere in the page (`shortcut={false}` turns this off). The shortcut's label appears after mount.
+  - **Closing:** Escape (one press, even with results shown), the close button, a backdrop click, or a selection without Ctrl or ⌘.
+  - **Focus:** returns to the element that had it before opening.
+  - **Persistence:** the query and the results are kept between openings. In the dialog the results are always shown.
+- **Selection without `onSelect`:** the result's link opens in this page, or in a new page (`noopener`) with Ctrl or ⌘ held.
+
 ## Dependencies
 
 - `@yoursearch/core`: a dependency, for types only.
@@ -117,6 +146,6 @@ function ResultCount() {
 - **`test/`** (Vitest, Node; part of `pnpm test`): the controller; server rendering of the React bindings, with no browser globals read; importing the built entries without DOM globals.
 - **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`.
   - **React 18.3:** comes from the test-only workspace project `e2e/react-18`.
-  - **Run:** `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`. The suite joins `pnpm test:e2e` in step S5.
+  - **Run:** `pnpm test:e2e` runs this suite after the runtime and example suites. To run only this one, use `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`.
 
 See [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3.8.

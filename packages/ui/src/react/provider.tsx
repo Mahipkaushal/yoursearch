@@ -21,6 +21,7 @@ import {
 } from '../controller/index.ts';
 import { MessagesContext, SearchContext, type SearchContextValue } from './context.ts';
 import { MESSAGE_KEYS, resolveMessages, type SearchMessages } from './messages.ts';
+import { navigateTo } from './navigation.ts';
 
 export interface SearchProviderProps extends Omit<SearchControllerOptions, 'idPrefix'> {
   /**
@@ -29,6 +30,11 @@ export interface SearchProviderProps extends Omit<SearchControllerOptions, 'idPr
    * the controller cancels its request and searches the current query again.
    */
   readonly client: SearchClientLike | null;
+  /**
+   * Called when a result is chosen (Enter, or a primary-button click). Without it, the
+   * result's link opens: in a new tab with Ctrl or ⌘ held, otherwise in this page.
+   */
+  readonly onSelect?: (selection: SearchSelection) => void;
   /** Replaces some or all of the default words. Keep function messages stable (module scope). */
   readonly messages?: Partial<SearchMessages>;
   readonly children?: ReactNode;
@@ -48,6 +54,10 @@ interface Callbacks {
  * a new `key`. The callbacks `onSelect`, `onSubmit`, and `onQueryChange` may change on every
  * render: the latest one is called. Element ids come from useId, so they match between the
  * server and the browser.
+ *
+ * Without `onSelect`, choosing a result follows its link (`resultHref`): `window.open` with
+ * `noopener` when Ctrl or ⌘ is held, `location.assign` otherwise. A result without a safe
+ * link does nothing.
  */
 export function SearchProvider(props: SearchProviderProps): ReactNode {
   const { client, messages, children, onSelect, onSubmit, onQueryChange } = props;
@@ -69,10 +79,16 @@ export function SearchProvider(props: SearchProviderProps): ReactNode {
       onQueryChange: _onQueryChange,
       ...structural
     } = props;
+    const selectionListeners = new Set<(selection: SearchSelection) => void>();
     const controller = createSearchController({
       ...structural,
       idPrefix,
-      onSelect: (selection: SearchSelection) => callbacks.current.onSelect?.(selection),
+      onSelect: (selection: SearchSelection) => {
+        for (const listener of [...selectionListeners]) listener(selection);
+        const handler = callbacks.current.onSelect;
+        if (handler === undefined) navigateTo(selection);
+        else handler(selection);
+      },
       onSubmit: (query: string) => callbacks.current.onSubmit?.(query),
       onQueryChange: (query: string) => callbacks.current.onQueryChange?.(query),
     });
@@ -80,6 +96,8 @@ export function SearchProvider(props: SearchProviderProps): ReactNode {
       controller,
       initialState: controller.getState(),
       subscribe: (listener) => controller.subscribe(listener),
+      panel: { current: null },
+      selectionListeners,
     };
   });
 

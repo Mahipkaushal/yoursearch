@@ -18,7 +18,11 @@ import type { SearchUiError } from '../src/controller/index.ts';
 import { useSearchMessages } from '../src/react/hooks.ts';
 import {
   Highlight,
+  SearchBox,
+  SearchDialog,
+  SearchFilters,
   SearchProvider,
+  SearchResults,
   useSearchClient,
   useSearchController,
   useSearchState,
@@ -109,7 +113,7 @@ function Probe(): ReactNode {
   const expanded = useSearchState((s) => s.expanded);
   const messages = useSearchMessages();
   return h('output', {
-    id: controller.ids.status,
+    'data-status-id': controller.ids.status,
     'data-query': query,
     'data-status': status,
     'data-expanded': String(expanded),
@@ -123,12 +127,21 @@ const TITLE_RANGES: readonly HighlightRange[] = [
   [7, 10],
 ];
 
-function page(props: Partial<SearchProviderProps> = {}): ReactNode {
+const FIELDS = [{ field: 'type', label: 'Type' }] as const;
+
+/** Every component under one provider: inline (box, filters, results) or in the dialog. */
+function page(
+  props: Partial<SearchProviderProps> = {},
+  layout: 'inline' | 'dialog' = 'inline',
+): ReactNode {
   return h(
     SearchProvider,
     { client: null, initialQuery: 'worker', facets: true, ...props },
     h(Probe),
     h(Highlight, { text: TITLE, ranges: TITLE_RANGES, className: 'ys-result-title' }),
+    ...(layout === 'inline'
+      ? [h(SearchBox), h(SearchFilters, { fields: FIELDS }), h(SearchResults)]
+      : [h(SearchDialog, { filters: FIELDS })]),
   );
 }
 
@@ -143,6 +156,36 @@ describe('S-1: server rendering with client null', () => {
     expect(html).toContain('<mark class="ys-highlight">Wor</mark>');
   });
 
+  for (const layout of ['inline', 'dialog'] as const) {
+    it(`renders the ${layout} components closed and empty`, () => {
+      const html = renderToString(page({}, layout));
+      expect(reads).toEqual([]);
+      expect(html.match(/role="combobox"/g)).toHaveLength(1);
+      expect(html).toMatch(/<input[^>]*aria-expanded="false"/);
+      expect(html).not.toContain('aria-activedescendant');
+      expect(html).toMatch(/<input[^>]*value="worker"/);
+      expect(html).toMatch(/<ul[^>]*role="listbox"[^>]*aria-busy="false"/);
+      expect(html).toContain('role="status"></div>');
+      // No facets on the server: no filter fieldset.
+      expect(html).not.toContain('<fieldset');
+      const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+      expect(ids.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(renderToString(page({}, layout))).toBe(html);
+      expect(html).not.toMatch(/ style=/);
+      if (layout === 'inline') {
+        // Collapsed: the panel is hidden.
+        expect(html).toMatch(/<div[^>]*class="ys-results-panel"[^>]*hidden/);
+      } else {
+        // The dialog is rendered closed: an open attribute would make it non-modal (section 6.5).
+        expect(html).toMatch(/<dialog[^>]*aria-labelledby="[^"]+"/);
+        expect(html).not.toMatch(/<dialog[^>]* open/);
+        // The shortcut label depends on the platform: rendered only after mount.
+        expect(html).not.toContain('<kbd');
+      }
+    });
+  }
+
   it('is deterministic and has no inline style attributes', () => {
     const first = renderToString(page());
     expect(renderToString(page())).toBe(first);
@@ -151,7 +194,7 @@ describe('S-1: server rendering with client null', () => {
 
   it('takes element ids from useId, unique per provider', () => {
     const html = renderToString(h(Fragment, null, page(), page()));
-    const ids = [...html.matchAll(/<output id="([^"]+)"/g)].map((m) => m[1] ?? '');
+    const ids = [...html.matchAll(/<output data-status-id="([^"]+)"/g)].map((m) => m[1] ?? '');
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) expect(id).toMatch(/-status$/);
@@ -269,7 +312,11 @@ describe('S-2: importing the built entries in Node without DOM globals', () => {
     expect(controllerKeys).toContain('createSearchController');
     expect(reactKeys).toEqual([
       'Highlight',
+      'SearchBox',
+      'SearchDialog',
+      'SearchFilters',
       'SearchProvider',
+      'SearchResults',
       'useSearchClient',
       'useSearchController',
       'useSearchState',
