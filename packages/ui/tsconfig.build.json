@@ -6,12 +6,16 @@
     "composite": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo",
     // The DOM library types URL, which the controller uses through the WHATWG URL parser
-    // (safeHref). The controller itself must not touch DOM globals such as window or
-    // document; ESLint enforces that for src/controller (M4 planning review section 6.5).
+    // (safeHref), and the elements the React components render. The controller itself must
+    // not touch DOM globals such as window or document; ESLint enforces that for
+    // src/controller (M4 planning review section 6.5).
     "lib": ["ES2022", "DOM"],
+    // The React bindings compile to imports of react/jsx-runtime (React 17 and later), which
+    // React 18.3 and 19 both provide (TD-29 M4-D4).
+    "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
   "references": [
     { "path": "../core/tsconfig.build.json" },
     { "path": "../runtime-browser/tsconfig.build.json" }

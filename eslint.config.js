@@ -224,10 +224,65 @@ export default defineConfig(
         })),
       ],
       'no-restricted-properties': ['error', ...NO_HTML_PARSING],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'Render text and elements; never inject HTML (invariant I6).',
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: 'Render text and elements; never inject HTML (invariant I6).',
+        },
+      ],
       'no-eval': 'error',
       'no-new-func': 'error',
       'no-implied-eval': 'off',
       '@typescript-eslint/no-implied-eval': 'error',
+    },
+  },
+  {
+    // The React bindings work with React 18.3 and 19 (TD-29 M4-D4): no React 19-only APIs.
+    // They never import react-dom: the dialog is a native <dialog>, so no portal is needed,
+    // and react-dom is not a peer dependency (M4-D3). Repeats the ui rules above, because a
+    // later block replaces a rule's options.
+    files: ['packages/ui/src/react/**/*.ts', 'packages/ui/src/react/**/*.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '^node:', message: 'ui must not import Node built-ins (TD-29).' },
+            {
+              regex: '^react-dom(/.*)?$',
+              message: 'ui/react must not import react-dom (TD-29 M4-D3).',
+            },
+            {
+              regex: '^(preact|vue|svelte|solid-js|next|astro)(/.*)?$',
+              message: 'ui/react depends on React only.',
+            },
+          ],
+          paths: [
+            ...NODE_BUILTINS.map((name) => ({
+              name,
+              message: 'ui must not import Node built-ins (TD-29).',
+            })),
+            {
+              name: 'react',
+              importNames: [
+                'use',
+                'useActionState',
+                'useOptimistic',
+                'useEffectEvent',
+                'Activity',
+                'cache',
+                'cacheSignal',
+              ],
+              message: 'React 19-only API: ui/react supports React 18.3 too (TD-29 M4-D4).',
+            },
+          ],
+        },
+      ],
     },
   },
   {

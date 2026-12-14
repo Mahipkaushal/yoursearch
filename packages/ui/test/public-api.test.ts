@@ -1,11 +1,13 @@
 /**
- * The public API of @yoursearch/ui/controller exports exactly the planned names (M4 planning
- * review section 13: S1 utilities, S2 controller core, S3 interaction model). No stub exports
- * (ARCHITECTURE section 2.3).
+ * The public APIs of @yoursearch/ui/controller and @yoursearch/ui/react export exactly the
+ * planned names (M4 planning review section 13: S1 utilities, S2 controller core, S3
+ * interaction model, S4 React provider, hooks, and Highlight). No stub exports (ARCHITECTURE
+ * section 2.3).
  */
 import { describe, expect, it } from 'vitest';
 
 import * as controller from '../src/controller/index.ts';
+import * as react from '../src/react/index.ts';
 
 describe('@yoursearch/ui/controller public API', () => {
   it('exports exactly the utilities and the controller factory', () => {
@@ -49,5 +51,28 @@ describe('@yoursearch/ui/controller public API', () => {
       expect(methods, name).toContain(name);
     }
     expect(instance.ids.combobox).toBe('x-input');
+  });
+});
+
+describe('@yoursearch/ui/react public API', () => {
+  it('exports exactly the provider, the hooks, and Highlight', () => {
+    expect(Object.keys(react).sort()).toEqual([
+      'Highlight',
+      'SearchProvider',
+      'useSearchClient',
+      'useSearchController',
+      'useSearchState',
+    ]);
+  });
+
+  it('keeps the contexts, the messages hook, and the default messages internal', () => {
+    for (const name of [
+      'useSearchMessages',
+      'DEFAULT_MESSAGES',
+      'SearchContext',
+      'MessagesContext',
+    ]) {
+      expect(name in react, name).toBe(false);
+    }
   });
 });

@@ -62,15 +62,61 @@ Every binding needs these:
 - `safeHref(url)`: the URL itself if it is an `http:` or `https:` URL or a relative URL without credentials, otherwise `undefined`. It uses the WHATWG URL parser, so it sees a URL exactly as a browser would (for example `java\nscript:` is a `javascript:` URL).
 - `resultHref(result)`: `safeHref` of the result's best-heading URL, or else its document URL.
 
-The controller itself (`createSearchController`), the React bindings (`./react`), and the CSS (`./styles.css`, `./base.css`) follow in later M4 steps.
+The React components follow in step S5, and the CSS (`./styles.css`, `./base.css`) in step S6.
+
+## `@yoursearch/ui/react` (M4 step S4)
+
+React bindings over the controller. They need React 18.3 or 19 (an optional peer dependency, so controller-only users do not install React) and never import `react-dom`. Every hook works during server rendering.
+
+```tsx
+import { createSearchClient } from '@yoursearch/runtime-browser';
+import { SearchProvider, useSearchClient, useSearchState } from '@yoursearch/ui/react';
+
+function Site() {
+  const client = useSearchClient(() =>
+    createSearchClient({ manifestUrl: '/search/manifest.json' }),
+  );
+  return (
+    <SearchProvider
+      client={client}
+      onSelect={(selection) => {
+        if (selection.href !== undefined) location.assign(selection.href);
+      }}
+    >
+      <ResultCount />
+    </SearchProvider>
+  );
+}
+
+function ResultCount() {
+  return <p>{useSearchState((s) => s.total ?? 0)}</p>;
+}
+```
+
+- **`SearchProvider`** creates one controller when it mounts and connects it to the `client` prop in an effect. With `client={null}` (on the server, and until the client exists) it renders an idle UI.
+  - **Ids** come from `useId()`, so they match between the server and the browser.
+  - **Read once, at mount:** `debounceMs`, `pageSize`, `maxOffset`, `facets`, `initialQuery`, and `initialFilters`. To change them, give the provider a new `key`.
+  - **Latest version called:** `onSelect`, `onSubmit`, and `onQueryChange` may change on every render.
+  - **`messages`** replaces some or all of the default words. Keep function messages stable (at module scope).
+- **`useSearchClient(factory)`** calls `factory` in an effect, after mount, and never on the server. It returns `null` until the client exists, and destroys the client on unmount.
+  - **Later factories are ignored:** an inline arrow function never recreates the client. For a different client, change the `key` of the component that calls the hook.
+  - **Ownership:** the hook owns the client. Do not call `destroy()` on it yourself; the provider and the controller never do.
+  - **StrictMode** (development) creates a first client, destroys it, and creates the effective one. With the default `preload: 'none'`, the first client never loads anything.
+- **`useSearchState(selector, isEqual?)`** subscribes to part of the state. The component re-renders only when the selected value changes by `isEqual` (default `Object.is`). The selector may be an inline function. On the server and during hydration it reads the initial state.
+- **`useSearchController()`** returns the provider's controller, for imperative calls such as `setQuery` from a URL.
+- **`<Highlight text ranges className? />`** renders a `<span>` with each highlighted part in `<mark class="ys-highlight">`, as text nodes and elements, never HTML.
 
 ## Dependencies
 
 - `@yoursearch/core`: a dependency, for types only.
 - `@yoursearch/runtime-browser`: a peer dependency, for types only. The application creates the search client itself (`createSearchClient`) and therefore owns the runtime's version.
+- `react` (`^18.3 || ^19`): an optional peer dependency, used by `./react` only.
 
 ## Tests
 
-`test/` (Vitest, Node; part of `pnpm test`).
+- **`test/`** (Vitest, Node; part of `pnpm test`): the controller; server rendering of the React bindings, with no browser globals read; importing the built entries without DOM globals.
+- **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`.
+  - **React 18.3:** comes from the test-only workspace project `e2e/react-18`.
+  - **Run:** `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`. The suite joins `pnpm test:e2e` in step S5.
 
 See [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3.8.

@@ -11,6 +11,10 @@
       "types": "./dist/controller/index.d.ts",
       "default": "./dist/controller/index.js"
     },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -25,9 +29,19 @@
     "@yoursearch/core": "workspace:*"
   },
   "peerDependencies": {
-    "@yoursearch/runtime-browser": "workspace:^"
+    "@yoursearch/runtime-browser": "workspace:^",
+    "react": "^18.3 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@yoursearch/runtime-browser": "workspace:*"
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@yoursearch/runtime-browser": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

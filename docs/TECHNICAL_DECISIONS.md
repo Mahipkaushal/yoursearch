@@ -502,6 +502,21 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | M4-D21 | A small History API router in the example, per-route HTML shells, served at `/`. Deployment base-path support and host deployment stay in M5 | No router dependency; deployment is M5 scope |
 | M4-D22 | The `ui` Playwright code reuses `packages/runtime-browser/e2e/server.ts` (the fault-injecting server) by relative path, **for tests only** | No refactor of M3 test code |
 
+**As implemented (M4, step S4): React dependencies** (M4-D3, M4-D4, M4-D16; dependency admission policy):
+
+- **`@yoursearch/ui`:** `react` is an optional peer dependency (`^18.3 || ^19`). There is no `react-dom` peer.
+- **`@yoursearch/ui` development dependencies:** `react` 19.3.1, `react-dom` 19.3.1, `@types/react` 19.3.3, and `@types/react-dom` 19.3.0.
+- **Transitive packages:** `scheduler` 0.28.0 and `csstype` 3.2.4.
+- **Pins and licences:** every version is an exact pin, at least 7 days old when chosen. Every package is MIT, and none has an install script.
+- **React 18.3 lane (R-15):**
+  - **Source:** a test-only private workspace project, `packages/ui/e2e/react-18`, with `react` 18.3.1 and `react-dom` 18.3.1. It also brings in `scheduler` 0.23.2, `loose-envify` 1.4.0, and `js-tokens` 4.0.0, all MIT.
+  - **Why a separate project:** npm aliases next to React 19 (`react-18: npm:react@18.3.1`) fail `strictPeerDependencies`, because the aliased `react-dom` 18 resolves its `react` peer to React 19.
+  - **Bundling:** the harness is bundled twice. In the React 18.3 bundle, an esbuild resolve plugin takes `react` and `react-dom` from the lane project. Each bundle is checked to contain one React version, and each test checks `React.version`.
+- **Not added:** `eslint-plugin-react-hooks`, which M4-D16 made optional. Version 7.1.1 brings in `@babel/core`, `hermes-parser`, and `zod-validation-error`. Instead:
+  - ESLint bans the React 19-only APIs and `react-dom` in `src/react`.
+  - Review covers the hook rules.
+  - R-10 and R-16 test the hook contracts in both React lanes.
+
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).
