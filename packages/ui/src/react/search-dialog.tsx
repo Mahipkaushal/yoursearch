@@ -192,7 +192,7 @@ export function SearchDialog({
       <button
         ref={trigger}
         type="button"
-        className="ys-trigger"
+        className="ys-dialog-trigger"
         aria-haspopup="dialog"
         aria-keyshortcuts={shortcut === false ? undefined : 'Control+K Meta+K'}
         onClick={() => {
@@ -201,7 +201,7 @@ export function SearchDialog({
         onFocus={activate}
         onPointerEnter={activate}
       >
-        <span className="ys-trigger-label">{messages.trigger}</span>
+        <span className="ys-dialog-trigger-label">{messages.trigger}</span>
         {label === null ? null : <kbd className="ys-shortcut">{label}</kbd>}
       </button>
       <dialog
@@ -225,7 +225,7 @@ export function SearchDialog({
           </DialogContext.Provider>
           <button
             type="button"
-            className="ys-close"
+            className="ys-dialog-close"
             aria-label={messages.close}
             onClick={() => {
               setOpen(false);

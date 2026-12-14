@@ -2,10 +2,13 @@
  * SearchBox and SearchResults inline (M4 planning review section 11.3): R-1 (typing,
  * aria-activedescendant, Enter, the default navigation; also in the React 18.3 lane), R-3
  * (focus stays in the input; the active option is visible), R-7 (status region content),
- * R-13 (re-render budget), and R-17 (pointer selection, no middle click).
+ * R-13 (re-render budget), and R-17 (pointer selection, no middle click; no interactive
+ * descendants, also by axe's nested-interactive rule).
  *
  * The test index has 50 documents about "worker" and 10 about "endpoint"; the page size is 10.
  */
+import { AxeBuilder } from '@axe-core/playwright';
+
 import { expect, INDEX_PATH, releaseWhenHeld, test, WORKER_TOTAL } from './fixtures.ts';
 
 test.describe('R-1 inline search', { tag: '@react-18' }, () => {
@@ -100,7 +103,9 @@ test.describe('R-7 status region', () => {
   test('results are announced once per settled query', async ({ app }) => {
     await app.mount({ scenario: 'inline', strict: false });
     await app.input().click();
-    await app.input().pressSequentially('worker');
+    // One input event: typed key by key, a slow machine may pause long enough for a prefix
+    // to settle, which is then announced too (correctly).
+    await app.input().fill('worker');
     const expected = `${String(WORKER_TOTAL)} results for "worker"`;
     await expect(app.page.getByRole('status')).toHaveText(expected);
     await settle(app);
@@ -257,6 +262,14 @@ test.describe('R-17 pointer selection', () => {
       .locator('a, button, input, select, textarea, [tabindex], [contenteditable]')
       .count();
     expect(interactive).toBe(0);
+    // axe's nested-interactive rule (added in step S6), and proof that it checked the options.
+    const results = await new AxeBuilder({ page: app.page })
+      .include('[role="listbox"]')
+      .withRules(['nested-interactive'])
+      .analyze();
+    expect(results.violations).toEqual([]);
+    const checked = results.passes.flatMap((rule) => rule.nodes).length;
+    expect(checked).toBe(10);
   });
 });
 

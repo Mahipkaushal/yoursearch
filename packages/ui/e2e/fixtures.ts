@@ -3,7 +3,8 @@
  *
  * - The test site: the harness page with React 19 at `/` and with React 18.3 at `/react-18`
  *   (the R-15 lane, TD-29 M4-D4), the same page with server-rendered markup to hydrate at
- *   `/hydrate` (S-3), all built once per run by e2e/global-setup.ts; the built standalone
+ *   `/hydrate` (S-3), each with the default styles, and with base.css only at `/base-only`,
+ *   all built once per run by e2e/global-setup.ts; the built standalone
  *   runtime at /runtime/; and index artifacts built with core's public API at /search/. It is
  *   served by the M3 fault-injecting server, reused by relative path for tests only (M4-D22).
  * - `reactLane`: the project option choosing the React version ('19' by default).
@@ -43,15 +44,20 @@ export type ReactLane = '18' | '19';
 
 const encoder = new TextEncoder();
 const JS = 'text/javascript; charset=utf-8';
+const CSS = 'text/css; charset=utf-8';
 
-/** The test page. The icon is a same-origin file, so the strict CSP (img-src 'self') allows it. */
-const page = (script: string, ssr?: string): SiteFile => ({
+/**
+ * The test page, with the default styles (or base.css only). The icon and the stylesheet are
+ * same-origin files, so the strict CSP (img-src and style-src 'self') allows them.
+ */
+const page = (script: string, ssr?: string, stylesheet = '/styles.css'): SiteFile => ({
   body: encoder.encode(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ui e2e</title>
 <link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="${stylesheet}">
 <body>
 ${ssr === undefined ? '' : `<div id="ssr">${ssr}</div>`}
 <script type="module" src="${script}"></script>
@@ -117,6 +123,9 @@ function siteFiles(): ReadonlyMap<string, SiteFile> {
       ['/', page('/e2e/harness-19.js')],
       ['/react-18', page('/e2e/harness-18.js')],
       ['/hydrate', page('/e2e/harness-19.js', ssr)],
+      ['/base-only', page('/e2e/harness-19.js', undefined, '/base.css')],
+      ['/styles.css', { body: read('styles.css'), contentType: CSS }],
+      ['/base.css', { body: read('base.css'), contentType: CSS }],
       [
         '/favicon.svg',
         {

@@ -77,8 +77,8 @@ test('S-3: server-rendered markup hydrates without errors, and search works', as
   await expect(inline.getByRole('status')).toHaveText('50 results for "worker"');
   await inline.getByRole('combobox').fill('endpoint');
   await expect(inline.getByRole('option')).toHaveCount(10);
-  // Collapse the inline listbox first: unstyled (before step S6) it is in the page flow, so
-  // collapsing it on blur would move the trigger between mousedown and mouseup.
+  // Collapse the inline listbox first: it overlays the content under the search box, the
+  // dialog's trigger included.
   await inline.getByRole('combobox').press('Escape');
   // The dialog: its shortcut label appears after hydration; it opens and searches.
   const trigger = page.getByTestId('dialog').getByRole('button', { name: /^Search/ });

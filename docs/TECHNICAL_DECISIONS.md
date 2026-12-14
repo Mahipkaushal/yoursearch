@@ -517,6 +517,14 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - Review covers the hook rules.
   - R-10 and R-16 test the hook contracts in both React lanes.
 
+**As implemented (M4, step S6): accessibility test dependency** (M4-D16; dependency admission policy):
+
+- **Root development dependency:** `@axe-core/playwright` 4.14.1, an exact pin released 2026-11-24.
+- **Transitive package:** `axe-core` 4.14.1, released 2026-11-16. Its `playwright-core` peer resolves to the copy `@playwright/test` 1.65.2 already brings, so the lockfile gains two packages.
+- **Licence confirmed: MPL-2.0** for both. That suits a development-only test tool, and nothing from them reaches a published package. MPL-2.0 is outside the permissive list, which applies to runtime dependencies.
+- **Install scripts:** none. The only lifecycle script, `@axe-core/playwright`'s `prepare`, runs only in its own repository, never on install.
+- **Use:** the `ui` Playwright suite (A-1, and the axe part of R-17). Zero axe violations remain necessary but not sufficient (revision 2).
+
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).

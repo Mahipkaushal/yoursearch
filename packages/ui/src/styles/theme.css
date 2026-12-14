@@ -1,0 +1,474 @@
+/*
+ * @yoursearch/ui default theme (M4 planning review sections 7.2 and 7.3), in the
+ * yoursearch.theme layer. styles.css is base.css followed by this file.
+ *
+ * - Tokens: `--ys-*` custom properties on :root, light by default, dark under
+ *   prefers-color-scheme: dark; `data-ys-theme="light"` or `"dark"` on any ancestor forces a
+ *   scheme. Override a token on :root or on a container, unlayered.
+ * - Text and focus colors meet WCAG 1.4.3 and 1.4.11 in both schemes (checked by axe for the
+ *   static states; hover and focus states need a manual check).
+ * - States come from attributes: [aria-selected="true"] (the active option),
+ *   [aria-busy="true"] (a search is running), [aria-disabled="true"].
+ * - Targets are at least 24 by 24 CSS px (WCAG 2.5.8). Transitions use --ys-duration, which
+ *   is 0s under prefers-reduced-motion: reduce. Forced colors use system colors.
+ */
+@layer yoursearch.base, yoursearch.theme;
+
+@layer yoursearch.theme {
+  :where(:root),
+  [data-ys-theme='light'] {
+    --ys-color-scheme: light;
+    --ys-color-text: #1f2328;
+    --ys-color-muted: #59636e;
+    --ys-color-background: #ffffff;
+    --ys-color-surface: #f6f8fa;
+    --ys-color-border: #818b98;
+    --ys-color-accent: #0969da;
+    --ys-color-accent-contrast: #ffffff;
+    --ys-color-highlight-background: #fff8c5;
+    --ys-color-highlight-text: #1f2328;
+    --ys-color-error: #d1242f;
+    --ys-color-focus: #0969da;
+    --ys-shadow: 0 0.5rem 1.5rem rgb(31 35 40 / 0.18);
+  }
+
+  :where(:root) {
+    --ys-font-family: inherit;
+    --ys-font-size: 1rem;
+    --ys-line-height: 1.5;
+    --ys-focus-width: 2px;
+    --ys-focus-offset: 2px;
+    --ys-radius: 0.375rem;
+    --ys-space-1: 0.25rem;
+    --ys-space-2: 0.5rem;
+    --ys-space-3: 1rem;
+    --ys-dialog-width: 40rem;
+    --ys-dialog-max-height: min(40rem, 100dvh - 8rem);
+    --ys-results-max-height: 24rem;
+    --ys-duration: 120ms;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :where(:root) {
+      --ys-color-scheme: dark;
+      --ys-color-text: #f0f6fc;
+      --ys-color-muted: #9198a1;
+      --ys-color-background: #151b23;
+      --ys-color-surface: #212830;
+      --ys-color-border: #656c76;
+      --ys-color-accent: #4493f8;
+      --ys-color-accent-contrast: #0d1117;
+      --ys-color-highlight-background: #f2cc60;
+      --ys-color-highlight-text: #1f2328;
+      --ys-color-error: #ff7b72;
+      --ys-color-focus: #4493f8;
+      --ys-shadow: 0 0.5rem 1.5rem rgb(1 4 9 / 0.6);
+    }
+  }
+
+  [data-ys-theme='dark'] {
+    --ys-color-scheme: dark;
+    --ys-color-text: #f0f6fc;
+    --ys-color-muted: #9198a1;
+    --ys-color-background: #151b23;
+    --ys-color-surface: #212830;
+    --ys-color-border: #656c76;
+    --ys-color-accent: #4493f8;
+    --ys-color-accent-contrast: #0d1117;
+    --ys-color-highlight-background: #f2cc60;
+    --ys-color-highlight-text: #1f2328;
+    --ys-color-error: #ff7b72;
+    --ys-color-focus: #4493f8;
+    --ys-shadow: 0 0.5rem 1.5rem rgb(1 4 9 / 0.6);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(:root) {
+      --ys-duration: 0s;
+    }
+  }
+
+  /* The component roots: the scheme, the typography, and the surface. */
+  :is(.ys-combobox, .ys-results-panel, .ys-filters, .ys-dialog, .ys-dialog-trigger) {
+    color-scheme: var(--ys-color-scheme);
+    font-family: var(--ys-font-family);
+    font-size: var(--ys-font-size);
+    line-height: var(--ys-line-height);
+    color: var(--ys-color-text);
+  }
+
+  /*
+   * Interactive elements: one transition and one focus indicator. Options change at once:
+   * the active option follows the keyboard.
+   */
+  :is(
+    .ys-input,
+    .ys-clear,
+    .ys-more,
+    .ys-retry,
+    .ys-filter-option,
+    .ys-filters-clear,
+    .ys-dialog-trigger,
+    .ys-dialog-close
+  ) {
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--ys-duration);
+    transition-timing-function: ease-out;
+  }
+
+  :is(
+    .ys-input,
+    .ys-clear,
+    .ys-more,
+    .ys-retry,
+    .ys-filter-checkbox,
+    .ys-filters-clear,
+    .ys-dialog-trigger,
+    .ys-dialog-close
+  ):focus-visible {
+    outline: var(--ys-focus-width) solid var(--ys-color-focus);
+    outline-offset: var(--ys-focus-offset);
+  }
+
+  /* Buttons. */
+  :is(.ys-clear, .ys-more, .ys-retry, .ys-filters-clear, .ys-dialog-trigger, .ys-dialog-close) {
+    box-sizing: border-box;
+    min-block-size: 1.75rem;
+    min-inline-size: 1.75rem;
+    margin: 0;
+    padding: var(--ys-space-1) var(--ys-space-2);
+    font: inherit;
+    color: var(--ys-color-text);
+    cursor: pointer;
+    background: var(--ys-color-surface);
+    border: 1px solid var(--ys-color-border);
+    border-radius: var(--ys-radius);
+  }
+
+  :is(.ys-more, .ys-retry, .ys-filters-clear):hover,
+  .ys-dialog-trigger:hover {
+    border-color: var(--ys-color-accent);
+  }
+
+  .ys-filters-clear[aria-disabled='true'] {
+    color: var(--ys-color-muted);
+    cursor: default;
+  }
+
+  .ys-filters-clear[aria-disabled='true']:hover {
+    border-color: var(--ys-color-border);
+  }
+
+  /* SearchBox. */
+  .ys-input {
+    min-block-size: 2.5rem;
+    margin: 0;
+    padding: var(--ys-space-2) 2.75rem var(--ys-space-2) var(--ys-space-3);
+    font: inherit;
+    color: var(--ys-color-text);
+    appearance: none;
+    background: var(--ys-color-background);
+    border: 1px solid var(--ys-color-border);
+    border-radius: var(--ys-radius);
+  }
+
+  .ys-input::placeholder {
+    color: var(--ys-color-muted);
+    opacity: 1;
+  }
+
+  .ys-clear {
+    position: absolute;
+    inset-inline-end: var(--ys-space-2);
+    padding: 0;
+    line-height: 1;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .ys-clear:hover {
+    background: var(--ys-color-surface);
+  }
+
+  /* SearchResults. */
+  .ys-results-panel {
+    margin-block-start: var(--ys-space-1);
+    padding: var(--ys-space-1);
+    background: var(--ys-color-background);
+    border: 1px solid var(--ys-color-border);
+    border-radius: var(--ys-radius);
+    box-shadow: var(--ys-shadow);
+  }
+
+  /* A panel with nothing to show draws no empty box. */
+  .ys-results-panel:not(:has(.ys-result, .ys-empty, .ys-error, .ys-more)) {
+    padding: 0;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  /* A running search: a thin bar above the list (decoration only; the status region speaks). */
+  .ys-results[aria-busy='true']::before {
+    display: block;
+    block-size: 2px;
+    margin-block-end: var(--ys-space-1);
+    content: '';
+    background: var(--ys-color-accent);
+    border-radius: 1px;
+    animation: ys-busy 1s ease-in-out infinite alternate;
+  }
+
+  @keyframes ys-busy {
+    from {
+      opacity: 0.25;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  .ys-result {
+    display: grid;
+    gap: 0.125rem;
+    padding: var(--ys-space-2) var(--ys-space-3);
+    border: 1px solid transparent;
+    border-radius: var(--ys-radius);
+  }
+
+  .ys-result:hover {
+    background: var(--ys-color-surface);
+  }
+
+  .ys-result[aria-selected='true'] {
+    color: var(--ys-color-accent-contrast);
+    background: var(--ys-color-accent);
+  }
+
+  .ys-result-title {
+    font-weight: 600;
+  }
+
+  .ys-result-heading,
+  .ys-result-snippet {
+    font-size: 0.875em;
+    color: var(--ys-color-muted);
+  }
+
+  .ys-result[aria-selected='true'] :is(.ys-result-heading, .ys-result-snippet) {
+    color: inherit;
+  }
+
+  /* Highlights: color and weight, so they do not depend on color alone (WCAG 1.4.1). */
+  .ys-highlight {
+    font-weight: 700;
+    color: var(--ys-color-highlight-text);
+    background: var(--ys-color-highlight-background);
+    border-radius: 0.125rem;
+  }
+
+  :is(.ys-empty, .ys-error) {
+    margin: 0;
+    padding: var(--ys-space-2) var(--ys-space-3);
+  }
+
+  .ys-error {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ys-space-2);
+    align-items: center;
+  }
+
+  .ys-error-message {
+    margin: 0;
+    color: var(--ys-color-error);
+  }
+
+  .ys-more {
+    display: block;
+    inline-size: calc(100% - 2 * var(--ys-space-2));
+    margin: var(--ys-space-1) var(--ys-space-2) var(--ys-space-2);
+  }
+
+  /*
+   * SearchFilters. It paints its own surface, like every component that sets a text color:
+   * the page behind it may be in the other scheme.
+   */
+  .ys-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ys-space-2) var(--ys-space-3);
+    align-items: flex-end;
+    padding: var(--ys-space-2);
+    background: var(--ys-color-background);
+    border-radius: var(--ys-radius);
+  }
+
+  .ys-dialog .ys-filters {
+    padding: 0;
+  }
+
+  .ys-filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ys-space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .ys-filter-legend {
+    margin-block-end: var(--ys-space-1);
+    padding: 0;
+    font-size: 0.875em;
+    font-weight: 600;
+  }
+
+  .ys-filter-option {
+    display: inline-flex;
+    gap: var(--ys-space-1);
+    align-items: center;
+    box-sizing: border-box;
+    min-block-size: 1.75rem;
+    padding: 0 var(--ys-space-2);
+    font-size: 0.875em;
+    cursor: pointer;
+    border: 1px solid var(--ys-color-border);
+    border-radius: 999px;
+  }
+
+  .ys-filter-option:has(:checked) {
+    border-color: var(--ys-color-accent);
+    box-shadow: inset 0 0 0 1px var(--ys-color-accent);
+  }
+
+  .ys-filter-checkbox {
+    margin: 0;
+    accent-color: var(--ys-color-accent);
+  }
+
+  .ys-filter-count {
+    color: var(--ys-color-muted);
+  }
+
+  /* SearchDialog. */
+  .ys-dialog-trigger {
+    display: inline-flex;
+    gap: var(--ys-space-3);
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 2.25rem;
+    padding-inline: var(--ys-space-3) var(--ys-space-2);
+    color: var(--ys-color-muted);
+    background: var(--ys-color-background);
+  }
+
+  .ys-shortcut {
+    padding: 0 var(--ys-space-1);
+    font-family: inherit;
+    font-size: 0.75em;
+    color: var(--ys-color-muted);
+    border: 1px solid var(--ys-color-border);
+    border-radius: 0.25rem;
+  }
+
+  .ys-dialog {
+    color: var(--ys-color-text);
+    background: var(--ys-color-background);
+    border: 1px solid var(--ys-color-border);
+    border-radius: var(--ys-radius);
+    box-shadow: var(--ys-shadow);
+  }
+
+  .ys-dialog::backdrop {
+    background: rgb(1 4 9 / 0.5);
+  }
+
+  .ys-dialog-content {
+    gap: var(--ys-space-2);
+    padding: var(--ys-space-3);
+  }
+
+  .ys-dialog-title {
+    margin: 0;
+    padding-inline-end: 2.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .ys-dialog-close {
+    position: absolute;
+    inset-block-start: var(--ys-space-2);
+    inset-inline-end: var(--ys-space-2);
+    min-block-size: 2rem;
+    min-inline-size: 2rem;
+    padding: 0;
+    font-size: 1.25rem;
+    line-height: 1;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .ys-dialog-close:hover {
+    background: var(--ys-color-surface);
+  }
+
+  /* In the dialog, the results continue the dialog's surface instead of floating. */
+  .ys-dialog .ys-results-panel {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  @media (max-width: 40rem) {
+    .ys-dialog {
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ys-results[aria-busy='true']::before {
+      animation: none;
+    }
+  }
+
+  /* Forced colors (Windows High Contrast): system colors for the states that carry meaning. */
+  @media (forced-colors: active) {
+    .ys-result[aria-selected='true'] {
+      color: HighlightText;
+      forced-color-adjust: none;
+      background: Highlight;
+      border-color: CanvasText;
+    }
+
+    .ys-result[aria-selected='true'] :is(.ys-result-heading, .ys-result-snippet) {
+      color: HighlightText;
+    }
+
+    .ys-highlight {
+      color: MarkText;
+      forced-color-adjust: none;
+      background: Mark;
+    }
+
+    :is(
+      .ys-input,
+      .ys-clear,
+      .ys-more,
+      .ys-retry,
+      .ys-filter-checkbox,
+      .ys-filters-clear,
+      .ys-dialog-trigger,
+      .ys-dialog-close
+    ):focus-visible {
+      outline-color: Highlight;
+    }
+
+    .ys-results[aria-busy='true']::before {
+      background: Highlight;
+    }
+  }
+}

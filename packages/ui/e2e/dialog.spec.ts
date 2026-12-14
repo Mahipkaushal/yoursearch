@@ -1,7 +1,7 @@
 /**
  * SearchDialog (M4 planning review section 11.3): R-2 (open, close, focus, shortcut; also in
  * the React 18.3 lane), R-4 (filters), R-5 (retry), R-6 (load more), R-11 (unmount), and
- * R-14 (narrow viewport and text spacing; re-run with the styles in S6).
+ * R-14 (narrow viewport and text spacing, with the default styles).
  */
 import { expect, INDEX_PATH, test, WORKER_TOTAL, type UiHarness } from './fixtures.ts';
 
@@ -206,6 +206,8 @@ test.describe('R-14 narrow viewport and text spacing', () => {
     const overflow = () =>
       app.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(await overflow()).toBeLessThanOrEqual(0);
+    // Below 40rem the dialog fills the viewport (base.css).
+    expect(await dialogOf(app).boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 640 });
     // WCAG 1.4.12 text spacing.
     await app.page.addStyleTag({
       content:
@@ -213,12 +215,21 @@ test.describe('R-14 narrow viewport and text spacing', () => {
         'word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }',
     });
     expect(await overflow()).toBeLessThanOrEqual(0);
-    const clipped = await app.page.evaluate(
-      () =>
-        [...document.querySelectorAll('[role="option"]')].filter(
-          (option) => option.scrollHeight > option.clientHeight + 1,
-        ).length,
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    // Nothing clips its text: options, buttons, filter labels, and the input.
+    const clipped = await app.page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '[role="option"], dialog button, .ys-filter-option, .ys-input, .ys-dialog-title',
+        ),
+      ]
+        .filter(
+          (element) =>
+            element.scrollHeight > element.clientHeight + 1 ||
+            element.scrollWidth > element.clientWidth + 1,
+        )
+        .map((element) => element.outerHTML.slice(0, 80)),
     );
-    expect(clipped).toBe(0);
+    expect(clipped).toEqual([]);
   });
 });

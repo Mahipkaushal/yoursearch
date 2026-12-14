@@ -8,12 +8,14 @@
  *   TD-29 M4-D4). An esbuild plugin resolves react and react-dom there, also when react-dom
  *   imports react. Each bundle is checked to contain exactly one React version.
  * - `ssr.html`: the hydration test's tree rendered in Node with React 19 (S-3).
+ * - `base.css` and `styles.css`: src/styles/base.css, and base.css followed by theme.css, as
+ *   the package's styles.css is (M4 planning review section 7.1).
  *
  * Both bundles use development React, because StrictMode replays effects only there. The
  * directory is `YOURSEARCH_UI_E2E_PAGES`; the returned function removes it. Needs `pnpm build`
  * first (the harness imports dist/), which `pnpm test:e2e` does.
  */
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -95,6 +97,11 @@ export default async function globalSetup(): Promise<() => void> {
       serverRender(dir),
     ]);
     writeFileSync(join(dir, 'ssr.html'), ssr);
+    const styles = join(here, '..', 'src', 'styles');
+    const base = readFileSync(join(styles, 'base.css'), 'utf8');
+    const theme = readFileSync(join(styles, 'theme.css'), 'utf8');
+    writeFileSync(join(dir, 'base.css'), base);
+    writeFileSync(join(dir, 'styles.css'), `${base}\n${theme}`);
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
     throw error;

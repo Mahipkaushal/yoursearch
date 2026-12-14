@@ -88,7 +88,7 @@ const ResultOption = memo(function ResultOption({
     <li
       ref={element}
       {...reactAttributes(controller.getOptionAttributes(index))}
-      className={classNames('ys-result', active && 'ys-result-active')}
+      className="ys-result"
       onClick={onClick}
     >
       {renderResult === undefined ? (
@@ -200,7 +200,7 @@ export function SearchResults({ className, renderResult }: SearchResultsProps): 
       {hasMore ? (
         <button
           type="button"
-          className="ys-load-more"
+          className="ys-more"
           onFocus={(event) => {
             focusedButton.current = event.currentTarget;
           }}

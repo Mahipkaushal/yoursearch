@@ -1,0 +1,131 @@
+/*
+ * @yoursearch/ui base.css (M4 planning review section 7.1): the structural essentials only,
+ * for headless use. No colors, no fonts. Every rule is in the yoursearch.base layer, so any
+ * unlayered rule of the page wins regardless of specificity. styles.css is this file plus the
+ * default theme (theme.css).
+ *
+ * - The status region and the input label are visually hidden (still read by screen readers).
+ * - The `hidden` attribute of the results panel is honoured.
+ * - Inline, the results panel overlays the content under the search box: its containing block
+ *   is the nearest common parent of SearchBox and SearchResults (needs :has(); without it,
+ *   the nearest positioned ancestor).
+ * - In SearchDialog, the panel is in the flow and scrolls; the dialog is sized, and fills the
+ *   viewport below 40rem (WCAG 1.4.10 reflow).
+ * - Long words wrap (WCAG 1.4.10, 1.4.12); nothing has a fixed height.
+ */
+@layer yoursearch.base, yoursearch.theme;
+
+@layer yoursearch.base {
+  .ys-status,
+  .ys-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .ys-combobox {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .ys-input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    box-sizing: border-box;
+  }
+
+  /* The clear button replaces the engine's own (WebKit and Blink draw one in search inputs). */
+  .ys-input::-webkit-search-cancel-button,
+  .ys-input::-webkit-search-decoration {
+    appearance: none;
+  }
+
+  :where(:has(> .ys-combobox ~ .ys-results-panel)) {
+    position: relative;
+  }
+
+  .ys-results-panel {
+    position: absolute;
+    inset-inline: 0;
+    z-index: 1000;
+    box-sizing: border-box;
+    max-block-size: var(--ys-results-max-height, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ys-results-panel[hidden] {
+    display: none;
+  }
+
+  .ys-results {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ys-result {
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .ys-result-title,
+  .ys-result-heading,
+  .ys-result-snippet {
+    display: block;
+  }
+
+  .ys-filter-group {
+    min-inline-size: 0;
+  }
+
+  .ys-dialog {
+    box-sizing: border-box;
+    inline-size: min(var(--ys-dialog-width, 40rem), 100% - 2rem);
+    max-inline-size: none;
+    max-block-size: none;
+    margin-block: min(4rem, 8vh) auto;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .ys-dialog-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-block-size: var(--ys-dialog-max-height, min(40rem, 100dvh - 8rem));
+    overflow-y: auto;
+  }
+
+  .ys-dialog-content > :is(.ys-combobox, .ys-filters) {
+    flex: none;
+  }
+
+  .ys-dialog .ys-results-panel {
+    position: static;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    max-block-size: none;
+  }
+
+  @media (max-width: 40rem) {
+    .ys-dialog {
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
+    }
+
+    .ys-dialog-content {
+      block-size: 100%;
+      max-block-size: none;
+    }
+  }
+}

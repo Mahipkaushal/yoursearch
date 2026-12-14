@@ -62,7 +62,7 @@ Every binding needs these:
 - `safeHref(url)`: the URL itself if it is an `http:` or `https:` URL or a relative URL without credentials, otherwise `undefined`. It uses the WHATWG URL parser, so it sees a URL exactly as a browser would (for example `java\nscript:` is a `javascript:` URL).
 - `resultHref(result)`: `safeHref` of the result's best-heading URL, or else its document URL.
 
-The CSS (`./styles.css`, `./base.css`) follows in step S6. Until then the components render unstyled markup with the `ys-*` class names.
+The components use no inline styles. They work without CSS: the semantics are complete, but the label and the status region show, and the inline results stay in the page flow. The stylesheets are described [below](#styles-m4-step-s6).
 
 ## `@yoursearch/ui/react` (M4 steps S4 and S5)
 
@@ -117,7 +117,7 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
 ```
 
 - **`<SearchBox />`**:
-  - **Input:** an `<input type="search">` with the combobox attributes, a visually hideable `<label>`, a clear button, and the live status region.
+  - **Input:** an `<input type="search">` with the combobox attributes, a `<label>` (visually hidden by `base.css`), a clear button, and the live status region.
   - **Keyboard:** the keys of the controller table above. Keys belonging to an IME composition are ignored.
   - **Focus:** focusing the input starts loading the index. Leaving it collapses the results, unless focus moves into the results panel (load more, retry).
 - **`<SearchResults renderResult? />`**:
@@ -135,6 +135,58 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
   - **Persistence:** the query and the results are kept between openings. In the dialog the results are always shown.
 - **Selection without `onSelect`:** the result's link opens in this page, or in a new page (`noopener`) with Ctrl or ⌘ held.
 
+## Styles (M4 step S6)
+
+Two optional stylesheets, in `src/styles/`. The package exports them in step S7, as `@yoursearch/ui/styles.css` and `@yoursearch/ui/base.css`.
+
+- **`base.css`:** structure only, for headless use. No colors and no fonts.
+  - **Visually hidden:** the input label and the status region (screen readers still read them).
+  - **`hidden`:** the results panel's `hidden` attribute is honoured.
+  - **Inline overlay:** the results panel overlays the content under the search box, so opening and closing it moves nothing. It takes the width of the nearest common parent of `SearchBox` and `SearchResults`. That parent becomes the panel's containing block through `:has()`; without `:has()` support, the nearest positioned ancestor is used.
+  - **Dialog:** sized, and filling the viewport below 40rem (reflow at 320 CSS px). Inside it, the results scroll.
+  - **Long words:** they wrap, and nothing has a fixed height.
+- **`styles.css`:** `base.css` followed by the default theme (`theme.css`).
+
+**Layers.** Every rule is in `@layer yoursearch.base` or `@layer yoursearch.theme`, so any unlayered rule of your page wins regardless of specificity.
+
+**Customizing**, from the lightest touch:
+
+1. **Tokens:** set `--ys-*` custom properties on `:root` or a container (unlayered).
+   - **Colors:** `--ys-color-text`, `-muted`, `-background`, `-surface`, `-border`, `-accent`, `-accent-contrast`, `-highlight-background`, `-highlight-text`, `-error`, `-focus`.
+   - **Typography:** `--ys-font-family`, `--ys-font-size`, `--ys-line-height`.
+   - **Focus and shape:** `--ys-focus-width`, `--ys-focus-offset`, `--ys-radius`, `--ys-space-1` to `--ys-space-3`, `--ys-shadow`.
+   - **Layout:** `--ys-dialog-width`, `--ys-dialog-max-height`, `--ys-results-max-height`.
+   - **Motion:** `--ys-duration`.
+2. **Class hooks:** style the `ys-*` classes (unlayered).
+   - **SearchBox:** `ys-combobox` (root), `ys-label`, `ys-input`, `ys-clear`, `ys-status`.
+   - **SearchResults:**
+     - `ys-results-panel` (root), `ys-results` (the listbox);
+     - `ys-result`, `ys-result-title`, `ys-result-heading`, `ys-result-snippet`, `ys-highlight`;
+     - `ys-more`, `ys-empty`, `ys-error`, `ys-error-message`, `ys-retry`.
+   - **SearchFilters:** `ys-filters` (root), `ys-filter-group`, `ys-filter-legend`, `ys-filter-option`, `ys-filter-checkbox`, `ys-filter-value`, `ys-filter-count`, `ys-filters-clear`.
+   - **SearchDialog:** `ys-dialog-trigger`, `ys-dialog-trigger-label`, `ys-shortcut`, `ys-dialog` (root), `ys-dialog-content`, `ys-dialog-title`, `ys-dialog-close`.
+   - **States are attributes:**
+     - `[aria-selected="true"]`: the active option;
+     - `[aria-busy="true"]` on the listbox: a search is running;
+     - `[aria-expanded]` on the input;
+     - `[aria-disabled="true"]`: "Clear filters" with nothing selected.
+3. **`className`** on any component, added to its root.
+4. **`renderResult`** for an option's content.
+5. **Headless:** `base.css` only, or no CSS.
+
+**Theme behaviour:**
+
+- **Schemes:**
+  - **Dark** under `prefers-color-scheme: dark`. `data-ys-theme="light"` or `"dark"` on any ancestor forces a scheme.
+  - **Overrides:** a token you set unlayered on `:root` applies in both schemes; set it inside your own media query or `[data-ys-theme]` rule to change only one.
+  - **Surfaces:** every component that sets a text color also paints its own background, so it stays readable on a page in the other scheme.
+- **Contrast:** text meets WCAG 1.4.3 (at least 4.5:1). Focus indicators and input borders meet 1.4.11 (at least 3:1). Both hold in the two schemes.
+- **Highlights:** they also use bold text, so they don't depend on color alone.
+- **Targets:** at least 24 by 24 CSS px.
+- **Focus:** every interactive element has a `:focus-visible` outline. The active option has its own style, because focus stays in the input.
+- **Reduced motion:** `prefers-reduced-motion: reduce` turns off transitions and the busy indicator's animation.
+- **Forced colors** (Windows High Contrast): the active option uses `Highlight` and `HighlightText`, highlights use `Mark`, and focus uses `Highlight`.
+
 ## Dependencies
 
 - `@yoursearch/core`: a dependency, for types only.
@@ -144,7 +196,9 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
 ## Tests
 
 - **`test/`** (Vitest, Node; part of `pnpm test`): the controller; server rendering of the React bindings, with no browser globals read; importing the built entries without DOM globals.
-- **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`.
+- **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`. The pages use the default styles.
+  - **Accessibility:** `e2e/styles.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.0, 2.1, and 2.2 A and AA) in every state in both schemes. It also takes ARIA snapshots and checks target sizes, reduced motion, forced colors, focus indicators, and the base.css layout.
+  - **Not conformance:** zero axe violations are not WCAG conformance. The manual screen-reader checklist (NVDA, VoiceOver) remains required.
   - **React 18.3:** comes from the test-only workspace project `e2e/react-18`.
   - **Run:** `pnpm test:e2e` runs this suite after the runtime and example suites. To run only this one, use `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`.
 

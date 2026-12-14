@@ -61,7 +61,7 @@ export function SearchFilters({ fields, className }: SearchFiltersProps): ReactN
       {groups.map(({ field, label, formatValue, values }) => {
         const selected = filters[field] ?? [];
         return (
-          <fieldset key={field} className="ys-filter">
+          <fieldset key={field} className="ys-filter-group">
             <legend className="ys-filter-legend">{label}</legend>
             {values.map(({ value, count }) => (
               <label key={value} className="ys-filter-option">

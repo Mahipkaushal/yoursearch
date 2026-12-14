@@ -107,7 +107,7 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
   const text = announcementText(announcement, messages);
 
   return (
-    <div className={classNames('ys-search-box', className)}>
+    <div className={classNames('ys-combobox', className)}>
       <label className="ys-label" htmlFor={ids.combobox}>
         {messages.inputLabel}
       </label>
