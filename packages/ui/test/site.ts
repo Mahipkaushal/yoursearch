@@ -19,7 +19,11 @@ import {
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
-export function doc(id: string, content: string): SearchDocument {
+export function doc(
+  id: string,
+  content: string,
+  overrides: Partial<SearchDocument> = {},
+): SearchDocument {
   return {
     id,
     type: 'doc',
@@ -36,6 +40,7 @@ export function doc(id: string, content: string): SearchDocument {
       location: `${id}.md`,
       contentHash: '0'.repeat(64),
     },
+    ...overrides,
   };
 }
 

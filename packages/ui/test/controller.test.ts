@@ -75,14 +75,20 @@ describe('lifecycle (C-L)', () => {
     expect(vi.getTimerCount()).toBe(0);
     expect(controller.getState()).toEqual({
       query: 'worker',
+      filters: {},
       client: null,
       status: 'idle',
       results: [],
       resultsKey: null,
       total: null,
+      facets: undefined,
       relaxed: false,
       truncated: false,
+      hasMore: false,
       error: null,
+      expanded: false,
+      activeIndex: -1,
+      announcement: null,
     });
     expect(Object.isFrozen(controller.getState())).toBe(true);
   });
@@ -267,7 +273,7 @@ describe('lifecycle (C-L)', () => {
     client.last.resolve(response('worker', ['a']));
     await settle();
     expect(controller.getState().status).toBe('ready');
-    expect(controller.getState().resultsKey).toEqual({ q: 'worker' });
+    expect(controller.getState().resultsKey).toEqual({ q: 'worker', filters: {} });
   });
 
   it('C-L8: a late response to the interrupted request is discarded', async () => {
@@ -447,7 +453,7 @@ describe('query scheduling (C-Q)', () => {
     older.resolve(response('wor', ['old']));
     await settle();
     expect(controller.getState().results.map((r) => r.id)).toEqual(['new']);
-    expect(controller.getState().resultsKey).toEqual({ q: 'worker' });
+    expect(controller.getState().resultsKey).toEqual({ q: 'worker', filters: {} });
   });
 
   it('C-Q5: previous results stay visible while a newer query searches', async () => {
@@ -520,11 +526,11 @@ describe('query scheduling (C-Q)', () => {
   it('C-Q9: requests are plain, cloneable objects', async () => {
     const { controller, client } = await connected({ debounceMs: 0 });
     controller.setQuery('worker');
-    expect(client.last.request).toEqual({ q: 'worker' });
+    expect(client.last.request).toEqual({ q: 'worker', facets: false });
     expect(structuredClone(client.last.request)).toEqual(client.last.request);
     const paged = await connected({ debounceMs: 0, pageSize: 25 });
     paged.controller.setQuery('worker');
-    expect(paged.client.last.request).toEqual({ q: 'worker', limit: 25 });
+    expect(paged.client.last.request).toEqual({ q: 'worker', limit: 25, facets: false });
   });
 
   it('C-Q10: own cancellations never warn, whether rejected synchronously or later', async () => {

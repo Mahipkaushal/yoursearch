@@ -33,7 +33,26 @@ client.destroy();
 - **Errors:** `retry()` reloads the index (index scope) and then searches the current query again, or repeats the failed search (query scope). Nothing is retried automatically. A cancellation the controller did not cause (another caller of the same client, or a destroyed client) is logged once with `console.warn`: use one controller per client for each search session.
 - **IME:** `setQuery(text, { composing: true })` stores the text without searching; the next `setQuery(text)` searches.
 
-Filters, pagination, the combobox and keyboard model, selection, and announcements follow in step S3.
+### Interaction (M4 step S3)
+
+- **Combobox and keyboard.** `handleKeyDown(event)` applies the WAI-ARIA combobox keys and returns `true` when the caller should `preventDefault()`. A DOM `KeyboardEvent` fits as it is.
+
+  | Key                | Behaviour                                             |
+  | ------------------ | ----------------------------------------------------- |
+  | ArrowDown, ArrowUp | Open the listbox and move the active option, wrapping |
+  | Alt+ArrowDown      | Open without activating                               |
+  | Enter              | Selects the active option, or else submits            |
+  | Escape             | Closes the listbox, then clears the query             |
+  | Tab                | Closes without selecting                              |
+
+  Keys belonging to an IME composition are never handled. Selection is manual: no option is active until the user moves to one.
+
+  `getComboboxAttributes()`, `getListboxAttributes()`, `getOptionAttributes(index)`, and `ids` give the ARIA wiring as plain attribute records. `aria-setsize` is the total, so a screen reader says "3 of 57" with only 10 loaded. Use `idPrefix` (React passes `useId()`) for ids that match between server and client.
+
+- **Filters and facets.** `toggleFilter`, `setFilter`, and `clearFilters` search at once from page 1. Filters are kept in canonical form, and an empty query sends nothing. Facet counts are requested only with `facets: true`; they are core's disjunctive counts, passed through unchanged.
+- **Pagination.** `loadMore()` appends the next page while `hasMore` (`total` not reached, and the next offset within `maxOffset`, default 500). A page from another index build is discarded and the search restarts at page 1. A failed page is retried as that page.
+- **Selection.** `select(index, modifiers)` calls `onSelect({ result, index, href, modifiers })` and closes the listbox; the query is kept. `href` passes `safeHref`. Only Enter or a primary-button click select; there is no middle-click handling. The controller never navigates; without `onSelect` the binding does.
+- **Announcements.** `state.announcement` tells a live region what to say: `results` once they have stayed unchanged for 500 ms (provisional until the manual screen-reader validation), `loading` once per load when a query is waiting, and `error` at once. Each has a new `id`, so the binding announces repeated text again.
 
 ### Rendering utilities
 

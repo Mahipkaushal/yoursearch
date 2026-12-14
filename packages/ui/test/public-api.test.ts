@@ -1,6 +1,6 @@
 /**
- * The public API of @yoursearch/ui/controller exports exactly the names planned so far
- * (M4 planning review section 13: S1 utilities, S2 controller core). No stub exports
+ * The public API of @yoursearch/ui/controller exports exactly the planned names (M4 planning
+ * review section 13: S1 utilities, S2 controller core, S3 interaction model). No stub exports
  * (ARCHITECTURE section 2.3).
  */
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as controller from '../src/controller/index.ts';
 
 describe('@yoursearch/ui/controller public API', () => {
-  it('exports exactly the S1 utilities and the S2 controller factory', () => {
+  it('exports exactly the utilities and the controller factory', () => {
     expect(Object.keys(controller).sort()).toEqual([
       'createSearchController',
       'resultHref',
@@ -17,25 +17,37 @@ describe('@yoursearch/ui/controller public API', () => {
     ]);
   });
 
-  it('keeps error classification internal', () => {
+  it('keeps error classification and the announcement delay internal', () => {
     expect('classifyError' in controller).toBe(false);
+    expect('ANNOUNCEMENT_DELAY_MS' in controller).toBe(false);
   });
 
-  it('exposes only the S2 commands on a controller', () => {
-    const instance = controller.createSearchController();
-    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(instance) as object)
-      .filter((name) => name !== 'constructor')
-      .filter((name) => !name.startsWith('#'));
-    const publicMethods = [
+  it('a controller has the planned commands and ids', () => {
+    const instance = controller.createSearchController({ idPrefix: 'x' });
+    const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(instance) as object);
+    for (const name of [
       'activate',
+      'clearFilters',
       'connect',
       'dispose',
+      'getComboboxAttributes',
+      'getListboxAttributes',
+      'getOptionAttributes',
       'getState',
+      'handleKeyDown',
+      'loadMore',
       'retry',
+      'select',
+      'setActiveIndex',
+      'setExpanded',
+      'setFilter',
       'setQuery',
       'submit',
       'subscribe',
-    ];
-    for (const name of publicMethods) expect(methods).toContain(name);
+      'toggleFilter',
+    ]) {
+      expect(methods, name).toContain(name);
+    }
+    expect(instance.ids.combobox).toBe('x-input');
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The controller over the real browser runtime, through its public API only
  * (`createSearchClient({ worker: false })`), against artifacts served over HTTP
- * (M4 planning review section 11.2: C-I1, C-I4, C-I5). The main-thread executor runs
+ * (M4 planning review section 11.2: C-I1 to C-I6). The main-thread executor runs
  * unmodified in Node: fetch, crypto.subtle (integrity 'verified'), and TextDecoder.
  */
 import type { SearchRequest } from '@yoursearch/core';
@@ -128,7 +128,88 @@ describe('controller over the real runtime (C-I)', () => {
     (site as Site).heal();
     c.retry();
     await waitFor(() => c.getState().status === 'ready' && ids(c)[0] === 'd2');
-    expect(c.getState().resultsKey).toEqual({ q: 'bravo' });
+    expect(c.getState().resultsKey).toEqual({ q: 'bravo', filters: {} });
     expect(c.getState().client?.status).toBe('ready');
+  });
+});
+
+// Twelve documents mentioning "guide", across two types and overlapping tags (C-I2, C-I3, C-I6).
+const catalog = buildArtifacts(
+  Array.from({ length: 12 }, (_, i) =>
+    doc(`g${String(i).padStart(2, '0')}`, `guide number ${String(i)} about search`, {
+      type: i % 3 === 0 ? 'post' : 'doc',
+      tags: i % 2 === 0 ? ['react', 'ui'] : ['ui'],
+    }),
+  ),
+  { filters: ['type', 'tags'] },
+);
+
+async function catalogController(
+  options: Parameters<typeof createSearchController>[0],
+): Promise<SearchController> {
+  site = await serveSite(catalog);
+  client = createSearchClient({ manifestUrl: site.manifestUrl, worker: false });
+  controller = createSearchController({ debounceMs: 0, ...options });
+  controller.connect(client);
+  return controller;
+}
+
+describe('controller over the real runtime: filters and pages (C-I)', () => {
+  it('C-I2: filters narrow the results; facets are disjunctive and keep selected values', async () => {
+    const c = await catalogController({ facets: true, initialQuery: 'guide' });
+    await waitFor(() => c.getState().status === 'ready');
+    expect(c.getState().total).toBe(12);
+    expect(c.getState().facets?.type).toEqual([
+      { value: 'doc', count: 8 },
+      { value: 'post', count: 4 },
+    ]);
+    c.toggleFilter('type', 'post');
+    await waitFor(() => c.getState().status === 'ready');
+    expect(c.getState().total).toBe(4);
+    expect(c.getState().results.every((r) => r.document.type === 'post')).toBe(true);
+    // Disjunctive: the type field's own counts ignore its own selection.
+    expect(c.getState().facets?.type).toEqual([
+      { value: 'doc', count: 8 },
+      { value: 'post', count: 4 },
+    ]);
+    c.toggleFilter('tags', 'react');
+    await waitFor(() => c.getState().status === 'ready');
+    // post and react: i in {0, 6} of 0..11.
+    expect(c.getState().total).toBe(2);
+    expect(c.getState().facets?.tags).toContainEqual({ value: 'react', count: 2 });
+    expect(c.getState().resultsKey).toEqual({
+      q: 'guide',
+      filters: { tags: ['react'], type: ['post'] },
+    });
+  });
+
+  it('C-I3: concatenated pages equal one large request', async () => {
+    const c = await catalogController({ pageSize: 5, initialQuery: 'guide' });
+    await waitFor(() => c.getState().status === 'ready');
+    while (c.getState().hasMore) {
+      const before = c.getState().results.length;
+      c.loadMore();
+      await waitFor(() => c.getState().results.length > before && c.getState().status === 'ready');
+    }
+    const all = await (client as SearchClient).search({ q: 'guide', limit: 50 });
+    expect(c.getState().results.map((r) => r.id)).toEqual(all.results.map((r) => r.id));
+    expect(c.getState().results).toHaveLength(12);
+    expect(new Set(c.getState().results.map((r) => r.id)).size).toBe(12);
+  });
+
+  it('C-I6: a filter field the index does not have is a query error; the client stays ready', async () => {
+    const c = await catalogController({ initialQuery: 'guide' });
+    await waitFor(() => c.getState().status === 'ready');
+    c.toggleFilter('language', 'en');
+    await waitFor(() => c.getState().status === 'error');
+    expect(c.getState().error).toMatchObject({
+      scope: 'query',
+      code: 'QUERY_INVALID',
+      retryable: false,
+    });
+    expect(c.getState().client?.status).toBe('ready');
+    c.clearFilters();
+    await waitFor(() => c.getState().status === 'ready');
+    expect(c.getState().error).toBeNull();
   });
 });
