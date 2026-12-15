@@ -358,5 +358,46 @@ export default defineConfig(
       '@typescript-eslint/no-implied-eval': 'error',
     },
   },
+  {
+    // The documentation site renders repository content as React elements, never as HTML
+    // strings (M4 planning review section 9.5, M4-D19), and runs in browsers only under a
+    // strict CSP: no Node built-ins or globals, no HTML parsing, no evaluated code.
+    files: ['examples/documentation/src/**/*.ts', 'examples/documentation/src/**/*.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [{ regex: '^node:', message: 'The site runs in browsers only.' }],
+          paths: NODE_BUILTINS.map((name) => ({
+            name,
+            message: 'The site runs in browsers only.',
+          })),
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...UI_NODE_GLOBALS.map((name) => ({
+          name,
+          message: `The site runs in browsers only: no "${name}".`,
+        })),
+      ],
+      'no-restricted-properties': ['error', ...NO_HTML_PARSING],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'Render page data as elements; never inject HTML (M4-D19).',
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: 'Render page data as elements; never inject HTML (M4-D19).',
+        },
+      ],
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-implied-eval': 'off',
+      '@typescript-eslint/no-implied-eval': 'error',
+    },
+  },
   prettier,
 );

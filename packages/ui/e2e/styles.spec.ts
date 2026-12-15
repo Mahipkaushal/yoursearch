@@ -63,6 +63,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(dialogOf(app)).toBeVisible();
       await expectNoViolations(app, 'open and empty');
       await app.input().pressSequentially('worker');
+      await app.searched('worker');
       await expect(app.options()).toHaveCount(10);
       await expect(busy(app)).toHaveCount(0);
       await expectNoViolations(app, 'results');
@@ -101,6 +102,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await app.mount({ scenario: 'inline', strict: false });
       await app.input().click();
       await app.input().pressSequentially('worker');
+      await app.searched('worker');
       await expect(app.options()).toHaveCount(10);
       await app.input().press('ArrowDown');
       await expect(app.options().first()).toHaveAttribute('aria-selected', 'true');
@@ -124,6 +126,7 @@ test.describe('A-1 data-ys-theme forces a scheme', () => {
     });
     await openDialog(app);
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     await app.input().press('ArrowDown');
     expect(await background(app)).toBe('rgb(21, 27, 35)');
@@ -158,6 +161,7 @@ test.describe('A-2 ARIA snapshots', () => {
         - button "Close"
     `);
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     await app.input().press('ArrowDown');
     await expect(dialogOf(app)).toMatchAriaSnapshot(`
@@ -294,6 +298,7 @@ test('A-5: forced colors use system colors for the active option, highlights, an
   test.skip(!emulated, 'this engine does not emulate forced-colors');
   await openDialog(app);
   await app.input().pressSequentially('worker');
+  await app.searched('worker');
   await expect(app.options()).toHaveCount(10);
   await app.input().press('ArrowDown');
   const system = (color: string): Promise<string> =>
@@ -411,6 +416,7 @@ test.describe('base.css', () => {
     }) => {
       await openDialog(app);
       await app.input().pressSequentially('worker');
+      await app.searched('worker');
       await expect(app.options()).toHaveCount(10);
       const panel = app.page.locator('.ys-results-panel');
       for (const key of ['ArrowUp', 'ArrowDown'] as const) {

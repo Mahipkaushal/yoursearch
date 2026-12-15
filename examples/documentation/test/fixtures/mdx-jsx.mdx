@@ -1,0 +1,17 @@
+# MDX elements
+
+<Unknown kind="x">
+  Kept text of an unknown component.
+</Unknown>
+
+<Playground>
+  Excluded text.
+</Playground>
+
+<script>{'window.pwned = 1'}</script>
+
+<Callout title="Note" onClick={() => alert(1)} style={{ color: 'red' }} dangerouslySetInnerHTML={{ __html: '<b>x</b>' }}>
+  Callout text.
+</Callout>
+
+<Widget onClick={() => alert(1)} style="color: red">Inline <b>bold</b> text.</Widget>

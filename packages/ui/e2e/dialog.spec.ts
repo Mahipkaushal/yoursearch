@@ -76,6 +76,11 @@ test.describe('R-2 dialog', { tag: '@react-18' }, () => {
   test('Enter on an option selects it and closes the dialog', async ({ app }) => {
     await app.mount({ scenario: 'dialog', strict: false, select: 'log' });
     await openAndSearch(app, 'worker');
+    // The results of the whole query: typed slowly, a prefix's results may show first, and
+    // the final results reset the active option (by design), so Enter would select nothing.
+    await expect(app.page.getByRole('status')).toHaveText(
+      `${String(WORKER_TOTAL)} results for "worker"`,
+    );
     await expect(app.options()).toHaveCount(10);
     await app.input().press('ArrowDown');
     await app.input().press('Enter');

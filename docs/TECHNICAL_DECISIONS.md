@@ -546,6 +546,27 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   The controller's `controller.js` is about half of `ui/react`.
 - **No budget is approved.** Per M4-D20 the measurement is reported and never gated. Any provisional budget needs a separate approval. Calibration of all budgets is M5.
 
+**As implemented (M4, step S8): `examples/documentation`, static site** (M4-D17, M4-D18, M4-D19, M4-D21):
+
+- **Dependencies** (all exact pins already in the lockfile; the lockfile gains only the example's importer entry, and no package):
+  - `react` and `react-dom` 19.3.1;
+  - `@yoursearch/ui`;
+  - development dependencies:
+    - `yoursearch` (the CLI) and `vite` 8.4.0;
+    - `@types/react` 19.3.3 and `@types/react-dom` 19.3.0;
+    - the adapters' parsers at their versions: `unified` 11.0.5, `remark-parse` 11.0.0, `remark-gfm` 4.0.1, `remark-frontmatter` 5.0.0, `remark-mdx` 3.1.1, `github-slugger` 2.0.0.
+
+  No Vite plugin: Vite transforms the TSX itself.
+- **check-deps:**
+  - rule 2 now accepts React in private packages under `examples/` only (M4-D17);
+  - the example's allowed workspace dependencies are the browser runtime and `ui`;
+  - its `src/` may not import Node built-ins.
+- **ESLint:** `examples/documentation/src` bans Node, HTML parsing, `dangerouslySetInnerHTML`, and evaluated code.
+- **Content (M4-D18):** the six design documents and seven package READMEs are copied, byte for byte, into the gitignored `content/generated/`. `sources.json` records each original path, so relative links resolve from the original location.
+- **Pages (M4-D19):** routes come from the URL patterns of the config the CLI uses, so every search result has a page. The renderer contract of review section 9.5 is enforced as a closed node set, with build warnings for every fallback.
+- **Anchor parity:** the parity with the index is tested on the real content (197 anchors) and on the negative fixtures (DOC-2N).
+- **Routing (M4-D21):** routing uses the History API with route shells, and the site is served at `/`. The Playwright suite joins `pnpm test:e2e` in this step, because DOC-9 runs here.
+
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).

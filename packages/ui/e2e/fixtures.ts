@@ -201,6 +201,17 @@ export class UiHarness {
     return (scope === undefined ? this.page : this.page.getByTestId(scope)).getByRole('option');
   }
 
+  /**
+   * Wait until the results of `query` itself are shown: its announcement names it in
+   * quotes. Typed key by key on a slow machine, a prefix's results may be shown first, and
+   * the final results reset the active option (by design), so a test that moves through the
+   * options waits for this first.
+   */
+  async searched(query: string, scope?: string): Promise<void> {
+    const root = scope === undefined ? this.page : this.page.getByTestId(scope);
+    await expect(root.getByRole('status')).toContainText(`"${query}"`);
+  }
+
   /** The log entries of one type. */
   async entries<T extends LogEntry['type']>(
     type: T,

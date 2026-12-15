@@ -9,7 +9,8 @@ test.describe('R-9 several providers', () => {
     await app.mount({ scenario: 'multi', strict: false });
     await app.input('a').click();
     await app.input('a').pressSequentially('worker');
-    await app.input('b').click();
+    // Focus, not a click: box a's open listbox overlays box b below it (base.css).
+    await app.input('b').focus();
     await app.input('b').pressSequentially('endpoint');
     await expect(app.options('b')).toHaveCount(10);
     await expect(app.options('b').first()).toContainText('Endpoint');

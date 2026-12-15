@@ -1,0 +1,45 @@
+---
+description: Build an index from your content and search it in the browser.
+---
+
+# Installation
+
+YourSearch has three parts: a command-line tool that builds a static search index, a browser runtime that searches it, and optional React components.
+
+<Callout title="Not published yet">
+  The packages are developed in this repository and are not on npm yet. The steps below show the
+  setup this documentation site itself uses.
+</Callout>
+
+## Packages
+
+| Package                       | Role                                                 |
+| ----------------------------- | ---------------------------------------------------- |
+| `yoursearch`                  | The CLI: `yoursearch build` writes the index         |
+| `@yoursearch/runtime-browser` | The search client, with a Web Worker                 |
+| `@yoursearch/ui`              | A framework-free controller, React bindings, and CSS |
+
+The CLI is a development dependency: the index is built ahead of time, and only static files are deployed.
+
+## Build an index
+
+1. Write a `yoursearch.config.json` next to your content. See [Configuration](./configuration.mdx).
+2. Run `yoursearch build`. It writes a manifest and content-hashed index files.
+3. Serve those files with the rest of the site.
+
+```sh
+yoursearch build
+```
+
+## Search in the browser
+
+Create one client for the page and pass it to the search components:
+
+```ts
+import { createSearchClient } from '@yoursearch/runtime-browser';
+
+const client = createSearchClient({ manifestUrl: '/search/manifest.json' });
+const response = await client.search({ q: 'worker' });
+```
+
+The [React components guide](./react-components.mdx) shows the same with `SearchDialog`. For how the pieces fit together, read the [architecture](/docs/architecture).

@@ -140,7 +140,7 @@ Arrows point from a dependent package to its dependency. This is the target grap
 2. `runtime-browser` has no `node:*` imports.
 3. `indexing` never imports `adapters`. Adapters are injected, which keeps the graph acyclic and the plugin model honest: built-in adapters are just plugins.
 4. No cycles. No package imports another package's internals. Only paths listed in `package.json#exports` are importable.
-5. Only `ui` may depend on React, and only as a `peerDependency`. *Approved for M4 (TD-29, M4-D17):* the rule applies to published packages. Private examples may depend on React as applications (`examples/documentation`). `scripts/check-deps.ts` is changed accordingly when that example is created (step S8); until then it still rejects React outside `ui`.
+5. Only `ui` may depend on React, and only as a `peerDependency`. *Approved for M4 (TD-29, M4-D17):* the rule applies to published packages. Private examples may depend on React as applications (`examples/documentation`). `scripts/check-deps.ts` rule 2 enforces this since step S8: React outside `ui` is accepted only in a private package under `examples/`.
 
 ### 3.2 `@yoursearch/core`
 

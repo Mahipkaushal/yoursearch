@@ -19,6 +19,7 @@ test.describe('R-1 inline search', { tag: '@react-18' }, () => {
     const input = app.input();
     await input.click();
     await input.pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     await expect(input).toHaveAttribute('aria-expanded', 'true');
     // Manual selection: no option is active until the user moves to one.
@@ -51,6 +52,7 @@ test.describe('R-1 inline search', { tag: '@react-18' }, () => {
     const input = app.input();
     await input.click();
     await input.pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     await input.press('ArrowDown');
     await input.press('Enter');
@@ -63,6 +65,7 @@ test('R-3: focus stays in the input; the active option is scrolled into view', a
   const input = app.input();
   await input.click();
   await input.pressSequentially('worker');
+  await app.searched('worker');
   const loadMore = app.page.getByRole('button', { name: 'Load more results' });
   for (let count = 10; count < WORKER_TOTAL; count += 10) {
     await expect(app.options()).toHaveCount(count);
@@ -159,6 +162,7 @@ test.describe('R-13 re-render budget', () => {
     const input = app.input();
     await input.click();
     await input.pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     for (const [press, active] of [
       [1, 0],
@@ -206,6 +210,7 @@ test.describe('R-17 pointer selection', () => {
     await app.mount({ scenario: 'inline', strict: false, select: 'log' });
     await app.input().click();
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     await app.options().nth(2).click();
     await expect.poll(() => app.entries('select')).toHaveLength(1);
     expect((await app.entries('select'))[0]).toMatchObject({
@@ -225,6 +230,7 @@ test.describe('R-17 pointer selection', () => {
     await app.mount({ scenario: 'inline', strict: false });
     await app.input().click();
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     const popup = page.context().waitForEvent('page');
     await app
       .options()
@@ -240,6 +246,7 @@ test.describe('R-17 pointer selection', () => {
     await app.mount({ scenario: 'inline', strict: false, select: 'log' });
     await app.input().click();
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     let pages = 0;
     page.context().on('page', () => {
       pages++;
@@ -256,6 +263,7 @@ test.describe('R-17 pointer selection', () => {
     await app.mount({ scenario: 'inline', strict: false });
     await app.input().click();
     await app.input().pressSequentially('worker');
+    await app.searched('worker');
     await expect(app.options()).toHaveCount(10);
     const interactive = await app.page
       .locator('[role="option"]')

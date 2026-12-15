@@ -1,0 +1,208 @@
+/*
+ * The site's own layout and typography. The search components' theme (theme.css, with
+ * --ys-* tokens) joins in step S9. Light and dark follow the system; text meets WCAG 1.4.3.
+ */
+:root {
+  color-scheme: light dark;
+  --site-text: #1f2328;
+  --site-muted: #59636e;
+  --site-background: #ffffff;
+  --site-surface: #f6f8fa;
+  --site-border: #d1d9e0;
+  --site-link: #0969da;
+  --site-focus: #0969da;
+  --site-callout: #ddf4ff;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  line-height: 1.6;
+  color: var(--site-text);
+  background: var(--site-background);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --site-text: #f0f6fc;
+    --site-muted: #9198a1;
+    --site-background: #0d1117;
+    --site-surface: #151b23;
+    --site-border: #3d444d;
+    --site-link: #4493f8;
+    --site-focus: #4493f8;
+    --site-callout: #12263f;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--site-link);
+}
+
+:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+/* Headings and the main region take focus from the router; no outline for that. */
+:is(h1, h2, h3, h4, h5, h6, main)[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: -3rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--site-background);
+  border: 1px solid var(--site-border);
+  border-radius: 0.375rem;
+}
+
+.skip-link:focus {
+  inset-block-start: 0.5rem;
+}
+
+.site-header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 1.5rem;
+  border-block-end: 1px solid var(--site-border);
+}
+
+.site-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--site-text);
+  text-decoration: none;
+}
+
+.site-subtitle {
+  color: var(--site-muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 2rem;
+  max-inline-size: 80rem;
+  padding: 1.5rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 48rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    order: 1;
+  }
+}
+
+.sidebar h2 {
+  margin-block: 1rem 0.25rem;
+  font-size: 0.875rem;
+  color: var(--site-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sidebar ul,
+.nav-section ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.sidebar li a {
+  display: block;
+  padding: 0.125rem 0;
+}
+
+.sidebar a[aria-current='page'] {
+  font-weight: 700;
+}
+
+.page {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.page h1 {
+  margin-block-start: 0;
+}
+
+.page :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-block-start: 1rem;
+}
+
+.page-source,
+.loading {
+  color: var(--site-muted);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875em;
+}
+
+:not(pre) > code {
+  padding: 0.1em 0.3em;
+  background: var(--site-surface);
+  border-radius: 0.25rem;
+}
+
+pre {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: 0.375rem;
+}
+
+blockquote {
+  padding-inline-start: 1rem;
+  margin-inline: 0;
+  color: var(--site-muted);
+  border-inline-start: 0.25rem solid var(--site-border);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.375rem 0.75rem;
+  text-align: start;
+  vertical-align: top;
+  border: 1px solid var(--site-border);
+}
+
+.align-center {
+  text-align: center;
+}
+
+.align-right {
+  text-align: end;
+}
+
+.callout {
+  padding: 0.25rem 1rem;
+  background: var(--site-callout);
+  border-radius: 0.375rem;
+}
+
+.callout-title {
+  font-weight: 700;
+}

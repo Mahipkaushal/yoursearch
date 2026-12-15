@@ -1,0 +1,53 @@
+{
+  "$schema": "../../packages/config/schema/yoursearch.config.schema.json",
+  "outDir": "public/search",
+  "sources": [
+    {
+      "id": "docs",
+      "adapter": "markdown",
+      "type": "doc",
+      "options": {
+        "include": ["content/generated/docs/*.md"],
+        "url": { "pattern": "/docs/{name}" }
+      }
+    },
+    {
+      "id": "packages",
+      "adapter": "markdown",
+      "type": "package",
+      "options": {
+        "include": ["content/generated/packages/*.md"],
+        "url": { "pattern": "/packages/{name}" }
+      }
+    },
+    {
+      "id": "guides",
+      "adapter": "mdx",
+      "type": "guide",
+      "options": {
+        "include": ["content/guides/*.mdx"],
+        "url": { "pattern": "/guides/{name}" },
+        "jsx": { "indexAttributes": { "Callout": ["title"] }, "excludeComponents": ["Playground"] }
+      }
+    },
+    {
+      "id": "errors",
+      "adapter": "json",
+      "type": "reference",
+      "options": {
+        "include": ["content/reference/errors.json"],
+        "records": "errors",
+        "map": {
+          "id": "id",
+          "title": "code",
+          "description": "summary",
+          "content": ["summary", "details"],
+          "url": "/reference/errors/{id}",
+          "metadata": { "package": "package", "retryable": "retryable" }
+        }
+      }
+    }
+  ],
+  "filters": ["type", "source", "metadata.package"],
+  "store": { "metadata": ["package", "retryable"] }
+}

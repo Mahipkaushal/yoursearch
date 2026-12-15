@@ -1,0 +1,88 @@
+/**
+ * A History API router without dependencies (M4 planning review section 9.2, M4-D21): the
+ * current location as React state, navigation, and interception of clicks on links to
+ * pages of this site. Heading anchors stay real `#fragments`, so hash routing is not an
+ * option. Every page also has its own HTML file (route shells), so deep links work on any
+ * static host.
+ */
+import { useSyncExternalStore } from 'react';
+
+export interface SiteLocation {
+  /** The path without a trailing slash (except `/`). */
+  readonly path: string;
+  /** The decoded fragment without `#`, or ''. */
+  readonly hash: string;
+  /** 0 for the page the browser loaded; incremented by every navigation since. */
+  readonly key: number;
+}
+
+export function normalizePath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') || '/' : path;
+}
+
+function decodeHash(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ''));
+  } catch {
+    return '';
+  }
+}
+
+const read = (key: number): SiteLocation => ({
+  path: normalizePath(location.pathname),
+  hash: decodeHash(location.hash),
+  key,
+});
+
+let snapshot = read(0);
+const listeners = new Set<() => void>();
+const update = (): void => {
+  snapshot = read(snapshot.key + 1);
+  for (const listener of listeners) listener();
+};
+
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener('popstate', update);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) window.removeEventListener('popstate', update);
+  };
+}
+
+/** The current location; re-renders on every navigation, including back and forward. */
+export function useSiteLocation(): SiteLocation {
+  return useSyncExternalStore(subscribe, () => snapshot);
+}
+
+/** Go to a URL of this site without reloading the page. */
+export function navigate(href: string): void {
+  history.pushState(null, '', new URL(href, location.href));
+  update();
+}
+
+/**
+ * Handle primary-button clicks without modifier keys on links to pages of this site
+ * (`isPage` decides, by normalized path). Other links keep the browser's behaviour.
+ */
+export function interceptLinks(isPage: (path: string) => boolean): () => void {
+  const onClick = (event: MouseEvent): void => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (
+      !(link instanceof HTMLAnchorElement) ||
+      link.target !== '' ||
+      link.hasAttribute('download')
+    ) {
+      return;
+    }
+    if (link.origin !== location.origin || !isPage(normalizePath(link.pathname))) return;
+    event.preventDefault();
+    navigate(link.href);
+  };
+  document.addEventListener('click', onClick);
+  return () => {
+    document.removeEventListener('click', onClick);
+  };
+}

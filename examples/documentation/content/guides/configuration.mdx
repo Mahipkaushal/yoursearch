@@ -1,0 +1,30 @@
+---
+description: Sources, adapters, filters, and stored fields in yoursearch.config.json.
+---
+
+# Configuration
+
+The configuration file is plain JSON. Its directory is the project root: every path in it is resolved there and must stay inside it.
+
+## Sources
+
+Each source names an adapter and the files it reads:
+
+- `markdown` reads `.md` files. The first level-one heading is the title, and every heading gets an anchor.
+- `mdx` reads `.mdx` files. Imports, exports, and `{expressions}` are dropped and never run.
+- `json` maps records in `.json` files to documents.
+
+<Callout title="One config, two uses">
+  This site reads the same configuration twice: the CLI builds the index from it, and the page build
+  takes its URL patterns from it, so every search result links to a real page.
+</Callout>
+
+## Filters
+
+`filters` lists the fields readers can narrow results by, such as `type`, `source`, or a metadata key like `metadata.package`. The search response then counts the matching documents for each value.
+
+## Stored fields
+
+`store.metadata` lists the metadata keys that are published with each document. Everything in the index is public: never index content that should not be read.
+
+See the [content model](/docs/content-model) for every field.

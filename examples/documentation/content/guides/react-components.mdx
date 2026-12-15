@@ -1,0 +1,42 @@
+---
+description: SearchProvider, SearchDialog, and the other React components.
+---
+
+# React components
+
+`@yoursearch/ui/react` binds the search controller to React 18.3 or 19.
+
+## A search dialog
+
+```tsx
+import { createSearchClient } from '@yoursearch/runtime-browser';
+import { SearchDialog, SearchProvider, useSearchClient } from '@yoursearch/ui/react';
+import '@yoursearch/ui/styles.css';
+
+export function Header() {
+  const client = useSearchClient(() =>
+    createSearchClient({ manifestUrl: '/search/manifest.json' }),
+  );
+  return (
+    <SearchProvider client={client} facets>
+      <SearchDialog filters={[{ field: 'type', label: 'Type' }]} />
+    </SearchProvider>
+  );
+}
+```
+
+The dialog opens from its button or with Ctrl+K (⌘+K on macOS). Arrow keys move through the results, and Enter opens one.
+
+<Callout title="Keyboard first">
+  Focus stays in the search field while the arrow keys move the active result, as the WAI-ARIA
+  combobox pattern describes.
+</Callout>
+
+## Components
+
+- `SearchBox`: the search field, with a clear button and a live status region.
+- `SearchResults`: the list of results, with "load more" and error messages.
+- `SearchFilters`: a group of checkboxes for each filter field.
+- `SearchDialog`: a button and a modal dialog holding the three above.
+
+Use one `SearchBox` and one `SearchResults` per provider. The [theming guide](./theming.mdx) shows how to style them.
