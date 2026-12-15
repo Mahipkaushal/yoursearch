@@ -1,5 +1,5 @@
 /**
- * Tests against the built package, not the sources (S7; T-B2 … T-B4): the files `pnpm build`
+ * Tests against the built package, not the sources (S7; T-B2 to T-B4): the files `pnpm build`
  * writes to packages/runtime-browser/dist, the published file list and exports, the
  * `sideEffects` declaration, the generated runtime version, the self-contained Worker run in
  * a real worker thread over real HTTP, and the code-split main-thread fallback.
@@ -411,7 +411,7 @@ describe('built code-split fallback', () => {
     }
   });
 
-  it('errors raised in the fallback chunk are the built client’s classes', async () => {
+  it("errors raised in the fallback chunk are the built client's classes", async () => {
     const client = built.createSearchClient({
       manifestUrl: manifestUrl.replace('manifest.json', 'missing.json'),
       worker: false,

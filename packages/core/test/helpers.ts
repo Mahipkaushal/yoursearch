@@ -21,7 +21,7 @@ export const sha256 = (text: string): string =>
 
 export interface Artifacts {
   readonly built: BuiltIndex;
-  /** File name → file text, exactly as the M2 pipeline would publish them. */
+  /** File name -> file text, exactly as the M2 pipeline would publish them. */
   readonly files: ReadonlyMap<string, string>;
   readonly manifestText: string;
   readonly manifest: IndexManifest;

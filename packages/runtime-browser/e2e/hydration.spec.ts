@@ -11,7 +11,7 @@
  *   equal to the Node reference. The request log shows the budgets differ (0 refetches).
  * - T-G1: A's chunk returns 404 while B hydrates another chunk. The generation is
  *   invalidated: B rejects with the same error (naming A's chunk), B's chunk fetch is
- *   aborted, and the state goes `ready → error`. A suggestion that completed before the
+ *   aborted, and the state goes `ready -> error`. A suggestion that completed before the
  *   failure was detected keeps its result.
  * - T-G6: a transient failure (HTTP 503) on A's chunk rejects only A. Other requests resolve,
  *   the state stays `ready`, and the chunk is fetched again next time.

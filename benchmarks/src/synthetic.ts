@@ -118,7 +118,7 @@ export function generateCorpus(
     ).join(' ');
   const documents: SearchDocument[] = [];
   for (let i = 0; i < count; i++) {
-    // Skewed length distribution from a product of uniforms: mean ≈ 330 words, long tail.
+    // Skewed length distribution from a product of uniforms: mean about 330 words, long tail.
     const length = 30 + Math.floor(random.next() * random.next() * 1_200);
     const sentences: string[] = [];
     for (let remaining = length; remaining > 0; remaining -= 12)

@@ -77,7 +77,7 @@ function failures(golden: GoldenQuery, response: SearchResponse): string[] {
   const ranked = response.results.map((r) => r.id);
   const e = golden.expect;
   if (e.total !== undefined && response.total !== e.total)
-    problems.push(`total ${response.total} ≠ ${e.total}`);
+    problems.push(`total ${response.total} != ${e.total}`);
   if (e.first !== undefined && ranked[0] !== e.first)
     problems.push(`first is ${ranked[0] ?? 'none'}`);
   if (e.top !== undefined) {
@@ -88,7 +88,7 @@ function failures(golden: GoldenQuery, response: SearchResponse): string[] {
   if (e.bestHeading !== undefined) {
     const anchor = response.results.find((r) => r.id === e.bestHeading?.id)?.bestHeading?.anchor;
     if (anchor !== e.bestHeading.anchor)
-      problems.push(`heading ${anchor ?? 'none'} ≠ ${e.bestHeading.anchor}`);
+      problems.push(`heading ${anchor ?? 'none'} != ${e.bestHeading.anchor}`);
   }
   for (const [field, values] of Object.entries(golden.filters ?? {})) {
     const wanted = new Set((values ?? []).map((v) => v.toLowerCase()));

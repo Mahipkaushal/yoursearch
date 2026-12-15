@@ -198,7 +198,7 @@ describe('load errors (T-ER1, T-ER3, T-ER7)', () => {
     expect(error).toBeInstanceOf(SearchClientError);
   });
 
-  it('an analyzer mismatch is the caller’s YourSearchError, with a core code, not retryable', async () => {
+  it("an analyzer mismatch is the caller's YourSearchError, with a core code, not retryable", async () => {
     const json = manifestJson(artifacts);
     json.analyzer.fingerprint = '0'.repeat(64);
     const tampered = { ...artifacts, manifestText: JSON.stringify(json) };
@@ -264,7 +264,7 @@ describe('generation loss end to end (section 7.5)', () => {
     return { gate, intercept };
   }
 
-  it('T-G1: a chunk 404 rejects the search with E; the client goes ready → error; later calls get E without fetching', async () => {
+  it('T-G1: a chunk 404 rejects the search with E; the client goes ready -> error; later calls get E without fetching', async () => {
     const target = chunkOf(5);
     const { gate, intercept } = heldChunk(target);
     const { client, calls, states } = setup(artifacts, { intercept });

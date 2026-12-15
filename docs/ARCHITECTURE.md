@@ -1,7 +1,7 @@
-# YourSearch — Architecture
+# YourSearch: Architecture
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). The M4 design (§3.8) was approved in planning on 2026-12-12 (TECHNICAL_DECISIONS TD-29) and is not implemented yet. Sections marked *As implemented* record deviations.
-> Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). The M4 design (section 3.8) was approved in planning on 2026-12-12 (TECHNICAL_DECISIONS TD-29) and is not implemented yet. Sections marked *As implemented* record deviations.
+> Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).
 
@@ -14,7 +14,7 @@ YourSearch has two phases.
 1. **Build time (Node.js).** Adapters read sources and emit document drafts. The indexing pipeline normalizes, validates, bounds, deduplicates, and sorts them, then uses the search core to produce **static index artifacts**: a manifest, index files, and document-store chunks.
 2. **Query time (any runtime).** A runtime loads those artifacts into the search core and answers queries. The same core and the same artifacts are used in the browser main thread and a Web Worker. They will also be used by the optional Node server, which is delivered after the first static release (dashed in the diagram).
 
-**Release boundary.** The first usable release (v0.1) is the **static product**: Markdown, MDX, and JSON sources, static artifacts, browser search in a Worker with main-thread fallback, and the UI. PDF, URL ingestion, the server, and hybrid execution come in later milestones ([IMPLEMENTATION_ROADMAP.md §2](./IMPLEMENTATION_ROADMAP.md#2-milestones-and-release-boundaries)). Their designs appear here only as compatibility constraints. They are not v0.1 APIs.
+**Release boundary.** The first usable release (v0.1) is the **static product**: Markdown, MDX, and JSON sources, static artifacts, browser search in a Worker with main-thread fallback, and the UI. PDF, URL ingestion, the server, and hybrid execution come in later milestones ([IMPLEMENTATION_ROADMAP.md section 2](./IMPLEMENTATION_ROADMAP.md#2-milestones-and-release-boundaries)). Their designs appear here only as compatibility constraints. They are not v0.1 APIs.
 
 ```mermaid
 flowchart LR
@@ -43,8 +43,8 @@ These are the properties the design exists to protect. Every package and every r
 | --- | --- |
 | **I1** | `@yoursearch/core` has no dependency on any UI framework, Node built-in, DOM API, or network API. It runs unchanged in browsers, Workers, and Node. |
 | **I2** | Everything that affects relevance (analyzer, field weights, ranking signals, query defaults and caps) is fixed at build time and written into the manifest. Runtimes read it from the manifest and cannot silently diverge. |
-| **I3** | Given identical source bytes, effective configuration, dependency lockfile, Node.js version, and YourSearch version, the generated artifacts are byte-identical on every supported operating system (Linux, macOS, Windows). See §6.3. |
-| **I4** | The same query on the same index produces the same ranked IDs in every runtime. Scores are compared after rounding (see §9.1). |
+| **I3** | Given identical source bytes, effective configuration, dependency lockfile, Node.js version, and YourSearch version, the generated artifacts are byte-identical on every supported operating system (Linux, macOS, Windows). See section 6.3. |
+| **I4** | The same query on the same index produces the same ranked IDs in every runtime. Scores are compared after rounding (see section 9.1). |
 | **I5** | Static search never needs a backend. Server and hybrid modes are opt-in and are delivered only after the static product has been validated. |
 | **I6** | No content is ever rendered as HTML. Every text field that leaves the core is plain text plus highlight ranges. |
 | **I7** | No database, no paid service, no mandatory external API, no LLM or vector dependency. |
@@ -57,28 +57,28 @@ These are the properties the design exists to protect. Every package and every r
 
 ```text
 yoursearch/
-├─ packages/
-│  ├─ core/               @yoursearch/core            isomorphic search core
-│  ├─ config/             @yoursearch/config          config schema, defineConfig, loader
-│  ├─ indexing/           @yoursearch/indexing        build pipeline and artifact writer
-│  ├─ adapters/           @yoursearch/adapters        markdown, mdx, json (v0.1); url (post-v0.1)
-│  ├─ adapter-pdf/        @yoursearch/adapter-pdf     pdf adapter, isolated heavy dependency (post-v0.1)
-│  ├─ runtime-browser/    @yoursearch/runtime-browser client, loader, Worker, main-thread fallback
-│  ├─ runtime-server/     @yoursearch/runtime-server  search service and Fastify server (post-v0.1)
-│  ├─ ui/                 @yoursearch/ui              framework-free controller and React components
-│  └─ cli/                yoursearch                  CLI binary: init, build, validate, query, inspect
-├─ examples/
-│  ├─ m1-playground/      terminal prompt for manually testing core (M1, dev aid, public API only)
-│  ├─ basic/              vanilla HTML/TS, no framework (proves I1 and I5)
-│  ├─ documentation/      React docs site indexing this repo's docs/ (dogfooding)
-│  └─ developer-portfolio/ mixed sources: md, json, pdf, urls (post-v0.1)
-├─ benchmarks/            corpora generators, benchmark harness, results schema
-├─ docs/                  these documents, then user documentation
-├─ scripts/               repo maintenance scripts (asset copy, license check, size check)
-├─ fixtures/              shared test corpora (self-authored or CC0)
-├─ pnpm-workspace.yaml
-├─ tsconfig.base.json
-└─ package.json
+|- packages/
+|  |- core/               @yoursearch/core            isomorphic search core
+|  |- config/             @yoursearch/config          config schema, defineConfig, loader
+|  |- indexing/           @yoursearch/indexing        build pipeline and artifact writer
+|  |- adapters/           @yoursearch/adapters        markdown, mdx, json (v0.1); url (post-v0.1)
+|  |- adapter-pdf/        @yoursearch/adapter-pdf     pdf adapter, isolated heavy dependency (post-v0.1)
+|  |- runtime-browser/    @yoursearch/runtime-browser client, loader, Worker, main-thread fallback
+|  |- runtime-server/     @yoursearch/runtime-server  search service and Fastify server (post-v0.1)
+|  |- ui/                 @yoursearch/ui              framework-free controller and React components
+|  `- cli/                yoursearch                  CLI binary: init, build, validate, query, inspect
+|- examples/
+|  |- m1-playground/      terminal prompt for manually testing core (M1, dev aid, public API only)
+|  |- basic/              vanilla HTML/TS, no framework (proves I1 and I5)
+|  |- documentation/      React docs site indexing this repo's docs/ (dogfooding)
+|  `- developer-portfolio/ mixed sources: md, json, pdf, urls (post-v0.1)
+|- benchmarks/            corpora generators, benchmark harness, results schema
+|- docs/                  these documents, then user documentation
+|- scripts/               repo maintenance scripts (asset copy, license check, size check)
+|- fixtures/              shared test corpora (self-authored or CC0)
+|- pnpm-workspace.yaml
+|- tsconfig.base.json
+`- package.json
 ```
 
 ### 2.2 Changes from the Proposed Structure
@@ -195,7 +195,7 @@ export function parseManifest(input: unknown): IndexManifest;  // throws YourSea
 
 **Completion dictionary (M1 decision, TD-25).** The partition file also carries a build-time completion dictionary (`data.completions`, own version 1). It is built from the analyzer's index terms independently of the engine, and holds each term's document frequency and field-weighted document frequency, sorted by code point. Suggestions take their candidates from it. It is part of the opaque partition format, now version 2.
 
-**Index serialization is opaque.** A `*.index.*.json` file contains MiniSearch's serialization plus YourSearch's internal stored fields. It is **not** a public or stable API. Only `buildIndex` produces it and only `openIndex` consumes it. Compatibility is governed by `formatVersion` and `engine.serializationVersion` (§6.4), and no MiniSearch type appears in any exported signature. The public, documented formats are the manifest (§6.2), document-store chunks (`StoredDocument[]`), and the request and response contracts (§7.1).
+**Index serialization is opaque.** A `*.index.*.json` file contains MiniSearch's serialization plus YourSearch's internal stored fields. It is **not** a public or stable API. Only `buildIndex` produces it and only `openIndex` consumes it. Compatibility is governed by `formatVersion` and `engine.serializationVersion` (section 6.4), and no MiniSearch type appears in any exported signature. The public, documented formats are the manifest (section 6.2), document-store chunks (`StoredDocument[]`), and the request and response contracts (section 7.1).
 
 **`SearchEngine` interface:** this is internal for v0.1. It is exported only once a second engine exists, so the abstraction isn't frozen too early.
 
@@ -231,7 +231,7 @@ interface SearchEngine {
 Other implementation notes:
 
 - `SearchEngine` was implemented as a smaller internal interface than sketched: an engine **builder** (`addAll`, `toJSON`) and a loaded **searcher** (`query` returning the complete match set). Suggestions are computed in `core` from `query` results, so the engine needs no `suggest` method.
-- `ContentAdapter`, `AdapterContext`, and `DocumentDraft` (CONTENT_MODEL §5) are **not** in M1. They would be type-only placeholders until adapters exist, so they move to M2.
+- `ContentAdapter`, `AdapterContext`, and `DocumentDraft` (CONTENT_MODEL section 5) are **not** in M1. They would be type-only placeholders until adapters exist, so they move to M2.
 - *M2 addition (approved, TD-26):* the adapter contract is exported from core as **types only**: `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability` (`'filesystem'` only in v0.1), and `SkipReason`. Core's runtime exports, algorithms, and manifest format are unchanged; `packages/core/test/adapter-contract.test.ts` asserts this and compiles a third-party adapter against the types.
 - Out-of-range `limit`, `offset`, filter fields, or filter value counts raise `QUERY_INVALID` rather than being clamped.
 - *M1 review:* `SearchIndex` keeps a single-entry cache of the last engine result, keyed by the exact engine query. A type-ahead keystroke runs `search(q)` then `suggest(q)`, and paging or toggling filters repeats the same engine query. The engine is pure, so reuse is output-identical, which a test asserts. Measurements are in TD-25. Over-long query text and excess terms are truncated and reported with `truncated: true`.
@@ -247,7 +247,7 @@ export function resolveConfig(raw: unknown, ctx: { projectRoot: string }): Resol
 export const configJsonSchema: object;  // generated with z.toJSONSchema, published for editor autocomplete
 ```
 
-- Supported files: `yoursearch.config.json` (data only, the default), and `yoursearch.config.ts`, `.mts`, `.mjs`, `.js` (code, trusted, **explicit opt-in only** since M2). See [SECURITY_AND_PERFORMANCE.md §2.9](./SECURITY_AND_PERFORMANCE.md#29-untrusted-configuration).
+- Supported files: `yoursearch.config.json` (data only, the default), and `yoursearch.config.ts`, `.mts`, `.mjs`, `.js` (code, trusted, **explicit opt-in only** since M2). See [SECURITY_AND_PERFORMANCE.md section 2.9](./SECURITY_AND_PERFORMANCE.md#29-untrusted-configuration).
 - Adapter `options` are left as opaque `unknown` here and are validated by each adapter's own `parseOptions`. That keeps `config` independent of `adapters`.
 
 **As implemented (M2):**
@@ -272,7 +272,7 @@ export class ConfigError extends Error { code; issues: { path; message }[] }
 
 ### 3.4 `@yoursearch/indexing`
 
-**Responsibility:** the programmatic build pipeline. It runs injected adapters, applies the document lifecycle from [CONTENT_MODEL.md §4](./CONTENT_MODEL.md#4-document-lifecycle), calls `core.buildIndex`, and publishes artifacts with the manifest-commit protocol (§6.6).
+**Responsibility:** the programmatic build pipeline. It runs injected adapters, applies the document lifecycle from [CONTENT_MODEL.md section 4](./CONTENT_MODEL.md#4-document-lifecycle), calls `core.buildIndex`, and publishes artifacts with the manifest-commit protocol (section 6.6).
 
 ```ts
 export async function build(options: {
@@ -286,22 +286,22 @@ export async function build(options: {
 export function createAdapterRegistry(adapters: readonly ContentAdapter[]): AdapterRegistry;
 ```
 
-Internal modules: `pipeline/normalize`, `pipeline/validate` (Zod `SearchDocument` schema), `pipeline/limits`, `pipeline/dedupe`, `io/safe-fs` (root-confined file access), `io/publish` (§6.6), `report/*`. It also provides the guarded `SafeFileSystem` implementation passed to adapters through `AdapterContext`. `SafeFetcher` is added with the URL adapter in a later milestone.
+Internal modules: `pipeline/normalize`, `pipeline/validate` (Zod `SearchDocument` schema), `pipeline/limits`, `pipeline/dedupe`, `io/safe-fs` (root-confined file access), `io/publish` (section 6.6), `report/*`. It also provides the guarded `SafeFileSystem` implementation passed to adapters through `AdapterContext`. `SafeFetcher` is added with the URL adapter in a later milestone.
 
 The **build report** (`.yoursearch/build-report.json`) is written **outside** `outDir` and is never published. It has three sections:
 
 | Section | Contents |
 | --- | --- |
 | `diagnostics` | Errors, warnings, and info, each with source location |
-| `identity` | `buildId`, `inputFingerprint`, and the input factors behind it (§6.3) |
+| `identity` | `buildId`, `inputFingerprint`, and the input factors behind it (section 6.3) |
 | `publication` | The **publication report**: exactly what the public artifacts expose (below) |
 
-**Publication report.** It shows what anyone who can reach the site can download ([SECURITY_AND_PERFORMANCE.md §2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure)):
+**Publication report.** It shows what anyone who can reach the site can download ([SECURITY_AND_PERFORMANCE.md section 2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure)):
 
 - **Included documents:** for each one, `id`, `url`, `source`, `type`, the published stored fields with their byte sizes, the metadata keys published, and the indexed fields. Indexed fields are recoverable as terms from the inverted index even when they aren't stored.
 - **Truncation:** for each document, original and published character counts for `content` (indexed and stored), `description`, and `headings`, with a `truncated` flag.
 - **Totals:** published bytes per field across all documents, total stored bytes in the document store, inverted-index bytes, and total artifact bytes (uncompressed, gzip, brotli).
-- **Size budgets:** each budget with its limit, the measured value, and its status. That is uncompressed index bytes against `budgets.maxIndexRawBytes`, compressed (gzip) index bytes against `budgets.maxIndexTransferBytes`, and the largest document-store chunk against `maxChunkBytes` ([SECURITY_AND_PERFORMANCE.md §3.4](./SECURITY_AND_PERFORMANCE.md#34-browser-loading-and-memory)). Uncompressed and compressed sizes are always reported separately.
+- **Size budgets:** each budget with its limit, the measured value, and its status. That is uncompressed index bytes against `budgets.maxIndexRawBytes`, compressed (gzip) index bytes against `budgets.maxIndexTransferBytes`, and the largest document-store chunk against `maxChunkBytes` ([SECURITY_AND_PERFORMANCE.md section 3.4](./SECURITY_AND_PERFORMANCE.md#34-browser-loading-and-memory)). Uncompressed and compressed sizes are always reported separately.
 - **Excluded documents:** each with location and a reason code: `DRAFT`, `INVALID`, `DUPLICATE_ID`, `DUPLICATE_URL`, `NOT_TEXT`, `FILE_TOO_LARGE`, `LIMIT_EXCEEDED`, plus adapter-specific codes added with their adapters (for example `PDF_NO_TEXT`, `ROBOTS_DISALLOWED`).
 
 `yoursearch build` prints a summary of it. `yoursearch inspect --publication` renders the full report as a table, Markdown, or JSON, so it can be reviewed in CI.
@@ -319,18 +319,18 @@ export async function readBuildReport(projectRoot: string): Promise<BuildReport 
 ```
 
 - `build` never throws for build problems. They are diagnostics with `ok: false`, and the previous output is untouched. `--strict` turns warnings into errors *before* anything is published.
-- Order: lock → collect (adapters run concurrently, results combined in config order) → lifecycle → `core.buildIndex` → hash and name files → `assembleManifest` → `buildId` → budgets and publication report → stage → **self-check on the staged generation** → move-in → manifest commit → GC → build report → unlock.
+- Order: lock -> collect (adapters run concurrently, results combined in config order) -> lifecycle -> `core.buildIndex` -> hash and name files -> `assembleManifest` -> `buildId` -> budgets and publication report -> stage -> **self-check on the staged generation** -> move-in -> manifest commit -> GC -> build report -> unlock.
 - The build report also has a `status` and is written for failed builds, so `inspect --publication` can show what a failed build would have published.
 
-**Atomic publication (as implemented):** as designed in §6.6, with two refinements (TD-26):
+**Atomic publication (as implemented):** as designed in section 6.6, with two refinements (TD-26):
 - An identical rebuild rewrites neither the artifacts nor `manifest.json` (status `unchanged`).
 - An unreadable previous manifest (held open on Windows) still lets the commit retry, and that build's GC keeps every existing artifact.
 
-The §6.6 scenario table is covered by `packages/indexing/test/publish.test.ts`, which injects faults through internal hooks that are not exported.
+The section 6.6 scenario table is covered by `packages/indexing/test/publish.test.ts`, which injects faults through internal hooks that are not exported.
 
 ### 3.5 `@yoursearch/adapters` and `@yoursearch/adapter-pdf`
 
-**Responsibility:** turn a configured source into a stream of `DocumentDraft`s. The full contract and per-adapter behaviour are in [CONTENT_MODEL.md §5–6](./CONTENT_MODEL.md#5-contentadapter-interface).
+**Responsibility:** turn a configured source into a stream of `DocumentDraft`s. The full contract and per-adapter behaviour are in [CONTENT_MODEL.md sections 5-6](./CONTENT_MODEL.md#5-contentadapter-interface).
 
 ```ts
 // @yoursearch/adapters (v0.1)
@@ -344,13 +344,13 @@ export const builtinAdapters: readonly ContentAdapter[];
 // @yoursearch/adapter-pdf   pdfAdapter: ContentAdapter<PdfOptions>   (M6)
 ```
 
-Subpath exports (`@yoursearch/adapters/markdown`, `/json`, …) allow importing a single adapter. Shared internals (`mdast-to-text`, `hast-to-text`, `headings`, `url-mapping`) are not exported.
+Subpath exports (`@yoursearch/adapters/markdown`, `/json`, ...) allow importing a single adapter. Shared internals (`mdast-to-text`, `hast-to-text`, `headings`, `url-mapping`) are not exported.
 
-*As implemented (M2):* exactly the three v0.1 adapters plus `builtinAdapters` and `VERSION`, with subpaths `/markdown`, `/mdx`, and `/json`. The walkers are iterative and bounded by `limits.astDepth`. The deviations from CONTENT_MODEL §4.1, §4.6, and §6.1 (JSON ids, anchor order, inline code) are listed in TECHNICAL_DECISIONS TD-26.
+*As implemented (M2):* exactly the three v0.1 adapters plus `builtinAdapters` and `VERSION`, with subpaths `/markdown`, `/mdx`, and `/json`. The walkers are iterative and bounded by `limits.astDepth`. The deviations from CONTENT_MODEL section 4.1, section 4.6, and section 6.1 (JSON ids, anchor order, inline code) are listed in TECHNICAL_DECISIONS TD-26.
 
 ### 3.6 `@yoursearch/runtime-browser`
 
-**Responsibility (v0.1):** load static artifacts over HTTP, enforce loading limits, verify integrity, and run queries in a Worker with automatic main-thread fallback. It exposes one `SearchClient` interface. That interface is the seam where server and hybrid execution plug in later (§5.3), without changing callers.
+**Responsibility (v0.1):** load static artifacts over HTTP, enforce loading limits, verify integrity, and run queries in a Worker with automatic main-thread fallback. It exposes one `SearchClient` interface. That interface is the seam where server and hybrid execution plug in later (section 5.3), without changing callers.
 
 ```ts
 export function createSearchClient(options: SearchClientOptions): SearchClient;
@@ -360,9 +360,9 @@ export interface SearchClientOptions {
   worker?: boolean | (() => Worker);                   // default: true when Worker is available
   preload?: 'eager' | 'idle' | 'intent' | 'none';      // default 'intent'
   integrity?: 'verify' | 'skip';                       // default 'verify'
-  maxIndexRawBytes?: number;                           // default 25 MiB uncompressed (SECURITY_AND_PERFORMANCE §3.4)
+  maxIndexRawBytes?: number;                           // default 25 MiB uncompressed (SECURITY_AND_PERFORMANCE section 3.4)
   maxIndexTransferBytes?: number;                      // default 5 MiB compressed (gzip estimate)
-  docStoreCacheBytes?: number;                         // default 8 MiB raw (SECURITY_AND_PERFORMANCE §3.4)
+  docStoreCacheBytes?: number;                         // default 8 MiB raw (SECURITY_AND_PERFORMANCE section 3.4)
   fetch?: typeof fetch;
 }
 
@@ -393,7 +393,7 @@ export type ClientState =
 | `INDEX_INTEGRITY_FAILED` | Hash mismatch (corruption, mixed deploy) | yes | As above. A retry re-fetches the manifest with `cache: 'no-cache'`. |
 | `INDEX_TOO_LARGE` | Manifest declares, or the download exceeds, `maxIndexRawBytes`; or the declared compressed estimate exceeds `maxIndexTransferBytes` | no | Enters `error` before or during the download. |
 | `INDEX_FORMAT_UNSUPPORTED` / `ANALYZER_MISMATCH` | Runtime and artifacts come from incompatible versions | no | Enters `error`. The message names both versions. |
-| Worker start-up or `init` failure | CSP `worker-src`, no Worker support | — | Not an error. Loads on the main thread and reports `execution: 'main-thread'`. |
+| Worker start-up or `init` failure | CSP `worker-src`, no Worker support | - | Not an error. Loads on the main thread and reports `execution: 'main-thread'`. |
 
 There are no automatic retry loops, backoff timers, or circuit breakers in v0.1. A retry always starts from a fresh manifest fetch, because most failures mid-deploy are fixed by the new manifest.
 
@@ -413,8 +413,8 @@ The Worker entry is `@yoursearch/runtime-browser/worker`. Bundlers resolve it wi
 
 - **Options (M3-D10):** `manifestUrl`, `worker` (`false` or a factory; the default is the bundled Worker), `preload` (`'none'` default, `'eager'`, `'idle'`), `maxIndexRawBytes` (also bounds each document-store chunk's declared size), `docStoreCacheBytes`. There is no `integrity` option (no `'skip'`, M3-D4), no `maxIndexTransferBytes` (M3-D1), no `fetch`, no `'intent'` (a UI calls `preload()` on focus), and no `worker: true`. `preload()` never rejects.
 - **`ClientState`:** `loading.totalBytes` is `null` until the manifest is read. `ready.integrity` is `'verified' | 'unavailable'`, and `ready` has an optional `fallback` (`'unsupported' | 'blocked' | 'failed' | 'mismatch'`). `error.code` is `ErrorCode | ClientErrorCode` (M3-D2): core codes only for errors core raised, client codes otherwise.
-- **Errors (M3-D2):** client-side failures are `SearchClientError` with `INDEX_FETCH_FAILED`, `INDEX_TOO_LARGE`, `INDEX_INTEGRITY_FAILED`, `WORKER_FAILED`, `ABORTED`, `INTERNAL_ERROR`, or `REQUEST_NOT_CLONEABLE`. Core-raised errors reach callers as their own `YourSearchError`. `INDEX_TOO_LARGE` comes only from declared sizes (and the 1 MiB manifest cap); a download longer than declared is `INDEX_INTEGRITY_FAILED`. A Worker failure before `ready` is a fallback, not an error (planning review §7.4). A crash or protocol violation after `ready` is `WORKER_FAILED`, retryable.
-- **States:** `ready → error` exists. A chunk 404 or 410, a chunk size or SHA-256 mismatch, invalid UTF-8, or a malformed chunk invalidates the generation, and every outstanding request rejects with the same error (M3-D5, planning review §7.5). `WORKER_FAILED` after `ready` does the same. `destroy()` freezes the state; later calls reject with `ABORTED`.
+- **Errors (M3-D2):** client-side failures are `SearchClientError` with `INDEX_FETCH_FAILED`, `INDEX_TOO_LARGE`, `INDEX_INTEGRITY_FAILED`, `WORKER_FAILED`, `ABORTED`, `INTERNAL_ERROR`, or `REQUEST_NOT_CLONEABLE`. Core-raised errors reach callers as their own `YourSearchError`. `INDEX_TOO_LARGE` comes only from declared sizes (and the 1 MiB manifest cap); a download longer than declared is `INDEX_INTEGRITY_FAILED`. A Worker failure before `ready` is a fallback, not an error (planning review section 7.4). A crash or protocol violation after `ready` is `WORKER_FAILED`, retryable.
+- **States:** `ready -> error` exists. A chunk 404 or 410, a chunk size or SHA-256 mismatch, invalid UTF-8, or a malformed chunk invalidates the generation, and every outstanding request rejects with the same error (M3-D5, planning review section 7.5). `WORKER_FAILED` after `ready` does the same. `destroy()` freezes the state; later calls reject with `ABORTED`.
 - **Caching (M3-D16):** the manifest is always fetched with `cache: 'no-cache'`, not only on retry. Artifacts that failed size, hash, or UTF-8 checks are refetched with `cache: 'reload'` on the next attempt.
 - **Worker URL (M3-D9):** the client creates the bundled Worker from the relative `new URL('./worker.js', import.meta.url)`, not from a bare package specifier. `./worker` is exported for custom factories.
 
@@ -488,7 +488,7 @@ Arguments are parsed with Node's built-in `util.parseArgs`, so there is no CLI-f
 | Command | Purpose |
 | --- | --- |
 | `yoursearch init` | Writes a starter `yoursearch.config.ts` or `.json`, detecting common content folders. |
-| `yoursearch build [--strict]` | Runs the pipeline, publishes artifacts (§6.6), writes the build report, and prints the publication summary. |
+| `yoursearch build [--strict]` | Runs the pipeline, publishes artifacts (section 6.6), writes the build report, and prints the publication summary. |
 | `yoursearch validate` | Validates config and content and reports diagnostics without writing artifacts. |
 | `yoursearch query "<q>" [--explain] [--json]` | Runs a query against built artifacts. `--explain` prints per-field term matches, the chosen heading, and ranking factors. |
 | `yoursearch inspect [--publication] [--format table\|md\|json]` | Prints index stats (documents by type and source, term count, file sizes raw/gzip/brotli, largest documents) or the full publication report. |
@@ -561,9 +561,9 @@ sequenceDiagram
   C-->>UI: results with snippets and highlight ranges
 ```
 
-Only the final page of hydrated results crosses `postMessage`, so payloads stay small whatever the index size. If the Worker can't start, the same sequence runs on the main thread (§8.1). Loading, error, and retry states are defined in §3.6.
+Only the final page of hydrated results crosses `postMessage`, so payloads stay small whatever the index size. If the Worker can't start, the same sequence runs on the main thread (section 8.1). Loading, error, and retry states are defined in section 3.6.
 
-*As implemented (M3):* the Worker first posts `hello`; the client sends `init` only to a compatible Worker. `ready` and every result carry the manifest `buildId`, which the client checks (protocol v1, §8.1). The index is fetched with `cache: 'default'` (or `'reload'` after a failed check), not with a fixed `immutable` request mode; `immutable` describes how hosts should serve it (§6.1).
+*As implemented (M3):* the Worker first posts `hello`; the client sends `init` only to a compatible Worker. `ready` and every result carry the manifest `buildId`, which the client checks (protocol v1, section 8.1). The index is fetched with `cache: 'default'` (or `'reload'` after a failed check), not with a fixed `immutable` request mode; `immutable` describes how hosts should serve it (section 6.1).
 
 ### 5.3 Server and Hybrid Execution (Deferred Design Outline)
 
@@ -583,16 +583,16 @@ Only the final page of hydrated results crosses `postMessage`, so payloads stay 
 
 ```text
 <outDir>/                              default: public/yoursearch
-├─ manifest.json                       mutable entry point; short cache
-├─ default.index.3f9a1c2b7d4e5f60.json  serialized inverted index for partition "default"
-├─ default.docs.0000.9b1e44c0aa12d3f8.json  document-store chunk 0
-├─ default.docs.0001.c07d5e2f19ab8e41.json  document-store chunk 1
-└─ ...
+|- manifest.json                       mutable entry point; short cache
+|- default.index.3f9a1c2b7d4e5f60.json  serialized inverted index for partition "default"
+|- default.docs.0000.9b1e44c0aa12d3f8.json  document-store chunk 0
+|- default.docs.0001.c07d5e2f19ab8e41.json  document-store chunk 1
+`- ...
 .yoursearch/                           never deployed; add to .gitignore
-├─ build-report.json                   diagnostics, identity, publication report (§3.4)
-├─ build.lock                          present only while a build is running (§6.6)
-├─ staging/                            new artifacts before they move into outDir (§6.6)
-└─ cache/                              URL adapter snapshots, from M7 (CONTENT_MODEL.md §6.5)
+|- build-report.json                   diagnostics, identity, publication report (section 3.4)
+|- build.lock                          present only while a build is running (section 6.6)
+|- staging/                            new artifacts before they move into outDir (section 6.6)
+`- cache/                              URL adapter snapshots, from M7 (CONTENT_MODEL.md section 6.5)
 ```
 
 - File names include the first 16 hex characters of the file's SHA-256, so every file except `manifest.json` is **immutable** and can be cached as `Cache-Control: public, max-age=31536000, immutable`.
@@ -662,7 +662,7 @@ The Node.js version is part of the contract because `String.prototype.normalize`
 
 1. **Discovery:** paths are made POSIX-relative, NFC-normalized (macOS can return NFD names), and sorted by code point, never with `localeCompare`. Two paths that differ only by case are a build error, because they can't coexist on default Windows and macOS file systems.
 2. **Adapter concurrency:** adapters may run concurrently. Their outputs are collected and **sorted by document `id`**, and diagnostics are sorted by `(sourceId, location, code)`.
-3. **Text normalization:** as in [CONTENT_MODEL.md §4.3](./CONTENT_MODEL.md#43-text-normalization) (LF, NFC, control characters stripped). Dates are converted to UTC.
+3. **Text normalization:** as in [CONTENT_MODEL.md section 4.3](./CONTENT_MODEL.md#43-text-normalization) (LF, NFC, control characters stripped). Dates are converted to UTC.
 4. **Paths in output:** POSIX and relative only. Absolute paths, drive letters, backslashes, user names, and host names never appear in artifacts.
 5. **Serialization:** JSON owned by YourSearch (manifest, document-store chunks) goes through one **canonical writer**. It uses a fixed key order, no insignificant whitespace, UTF-8 without BOM, ECMAScript's shortest round-trip number formatting, `-0` written as `0`, and rejects `NaN`, `Infinity`, and `undefined`. Engine output is written in the engine's own order, which is deterministic because input is sorted by `id`. Determinism tests verify it.
 6. **No ambient inputs:** no timestamps, random values, locale, or time zone. `stats.referenceDate` comes from document dates. `SOURCE_DATE_EPOCH` is honoured if a timestamp is ever needed.
@@ -703,7 +703,7 @@ A runtime declares the `formatVersion` range it supports. Format changes are doc
 
 ### 6.5 Loading and Consumption
 
-- **Browser:** fetch the manifest → validate it → check the declared uncompressed size against `maxIndexRawBytes` **before** downloading → stream the index file, aborting if it exceeds its declared size or the limit → verify SHA-256 (`crypto.subtle`, where available) → parse → `openIndex`. Document-store chunks are fetched lazily for the documents on the current result page. *As implemented (M3):* the manifest carries no compressed estimate, so there is no client-side `maxIndexTransferBytes`; the compressed budget stays a build-time gate (TD-28 M3-D1). The download is cut at the declared size, so a longer body is `INDEX_INTEGRITY_FAILED`, never `INDEX_TOO_LARGE`.
+- **Browser:** fetch the manifest -> validate it -> check the declared uncompressed size against `maxIndexRawBytes` **before** downloading -> stream the index file, aborting if it exceeds its declared size or the limit -> verify SHA-256 (`crypto.subtle`, where available) -> parse -> `openIndex`. Document-store chunks are fetched lazily for the documents on the current result page. *As implemented (M3):* the manifest carries no compressed estimate, so there is no client-side `maxIndexTransferBytes`; the compressed budget stays a build-time gate (TD-28 M3-D1). The download is cut at the declared size, so a longer body is `INDEX_INTEGRITY_FAILED`, never `INDEX_TOO_LARGE`.
 - **CLI `query` / `inspect`:** a Node file loader in `indexing` reads the same files and verifies them.
 - **Server (M8):** will read the same files from disk with the same verification.
 
@@ -717,7 +717,7 @@ A runtime declares the `formatVersion` range it supports. Format changes are doc
 | Memory | Peak during load is about the response text, the parsed JSON object, and the deserialized index together. The first two are released afterwards. | Bounded by an LRU byte budget (`docStoreCacheBytes`). Chunks for the current page are pinned. |
 | Size limit | Uncompressed: `maxIndexRawBytes` (client), `budgets.maxIndexRawBytes` (build). Compressed: `maxIndexTransferBytes` (client), `budgets.maxIndexTransferBytes` (build). | `chunkTargetBytes` / `maxChunkBytes` (build), `docStoreCacheBytes` (client) |
 
-So lazy hydration reduces the initial download and the steady-state memory used by stored fields, but **does nothing for inverted-index size**. v0.1 always has exactly one partition, so there is **no lazy index loading in v0.1**. Collection partitions could later provide it, if benchmarks justify them ([SECURITY_AND_PERFORMANCE.md §4.6](./SECURITY_AND_PERFORMANCE.md#46-lazy-loaded-partitions-designed-now-built-after-benchmarks)). Limits and their defaults are in [SECURITY_AND_PERFORMANCE.md §3.4](./SECURITY_AND_PERFORMANCE.md#34-browser-loading-and-memory).
+So lazy hydration reduces the initial download and the steady-state memory used by stored fields, but **does nothing for inverted-index size**. v0.1 always has exactly one partition, so there is **no lazy index loading in v0.1**. Collection partitions could later provide it, if benchmarks justify them ([SECURITY_AND_PERFORMANCE.md section 4.6](./SECURITY_AND_PERFORMANCE.md#46-lazy-loaded-partitions-designed-now-built-after-benchmarks)). Limits and their defaults are in [SECURITY_AND_PERFORMANCE.md section 3.4](./SECURITY_AND_PERFORMANCE.md#34-browser-loading-and-memory).
 
 ### 6.6 Atomic Artifact Publication
 
@@ -787,7 +787,7 @@ flowchart LR
   SN --> RESP["SearchResponse"]
 ```
 
-Filters apply **after** the engine query, on filter values stored in the index. This allows disjunctive facet counts (the count for a field ignores that field's own selection) from one engine query (§7.2). Defaults, caps, and the scoring formula are in [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) TD-07 and TD-08. Limits are in [SECURITY_AND_PERFORMANCE.md §3](./SECURITY_AND_PERFORMANCE.md#3-default-limits).
+Filters apply **after** the engine query, on filter values stored in the index. This allows disjunctive facet counts (the count for a field ignores that field's own selection) from one engine query (section 7.2). Defaults, caps, and the scoring formula are in [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) TD-07 and TD-08. Limits are in [SECURITY_AND_PERFORMANCE.md section 3](./SECURITY_AND_PERFORMANCE.md#3-default-limits).
 
 ### 7.1 Request and Response Contracts
 
@@ -805,7 +805,7 @@ interface SearchRequest {
 interface SearchResponse {
   buildId: string;
   query: { q: string; terms: string[]; relaxed: boolean; truncated: boolean };
-  total: number;                             // size of the complete filtered match set (§7.2)
+  total: number;                             // size of the complete filtered match set (section 7.2)
   results: SearchResult[];
   facets?: Record<FilterField, Array<{ value: string; count: number }>>;
 }
@@ -821,21 +821,21 @@ interface SearchResult {
 }
 ```
 
-Timing data (`tookMs`) is exposed only through the client's debug hook (and later as a `Server-Timing` header), so response bodies stay deterministic. *As implemented (M3, M3-D14):* there is no debug hook yet (deferred to M5). The browser runtime records load-phase User Timing measures only (`yoursearch:manifest`, `yoursearch:index-fetch`, `yoursearch:verify`, `yoursearch:parse`, `yoursearch:open`), with no query text. *Change from the first Task 0 draft:* `execution` and `stale` are removed from `SearchResponse` until server and hybrid execution exist (§5.3).
+Timing data (`tookMs`) is exposed only through the client's debug hook (and later as a `Server-Timing` header), so response bodies stay deterministic. *As implemented (M3, M3-D14):* there is no debug hook yet (deferred to M5). The browser runtime records load-phase User Timing measures only (`yoursearch:manifest`, `yoursearch:index-fetch`, `yoursearch:verify`, `yoursearch:parse`, `yoursearch:open`), with no query text. *Change from the first Task 0 draft:* `execution` and `stale` are removed from `SearchResponse` until server and hybrid execution exist (section 5.3).
 
 ### 7.2 Complete Match Evaluation, Filters, and Facets
 
 Totals and facet counts are always computed over the **complete** match set, never over the visible page or a truncated candidate list.
 
-1. **Complete match set.** The engine returns *every* document that satisfies the analyzed query: AND, or OR after relaxation. Nothing caps or ends the engine query early. The internal `SearchEngine` contract requires this, and MiniSearch returns all matches by design. Relaxation is decided on the **unfiltered** match set (AND gives zero matches → retry with OR), so it doesn't depend on which filters are active.
+1. **Complete match set.** The engine returns *every* document that satisfies the analyzed query: AND, or OR after relaxation. Nothing caps or ends the engine query early. The internal `SearchEngine` contract requires this, and MiniSearch returns all matches by design. Relaxation is decided on the **unfiltered** match set (AND gives zero matches -> retry with OR), so it doesn't depend on which filters are active.
 2. **Signals.** Each hit carries its raw score and its internal stored filter values, so no document-store access is needed. Document signals and rounding are applied to every hit.
 3. **One pass for filters, total, and disjunctive facets.** For each hit, the pipeline computes the set of filter fields with an active selection that the document *fails* (OR within a field, AND across fields):
-   - fails none → the document is in the result set *R* and counts toward every facet field
-   - fails exactly one field *f* → counts only toward facet *f* (disjunctive: a field's counts ignore its own selection)
-   - fails two or more → counts toward nothing
+   - fails none -> the document is in the result set *R* and counts toward every facet field
+   - fails exactly one field *f* -> counts only toward facet *f* (disjunctive: a field's counts ignore its own selection)
+   - fails two or more -> counts toward nothing
 
    `total = |R|`.
-4. **Facet output.** Per field: values sorted by count descending, then value by code point, with the top 50 values returned (SECURITY §3.3). The *counts* always come from the full pass; only the *list* is shortened. Selected values are always returned, even with a count of 0, so the UI can show and clear them.
+4. **Facet output.** Per field: values sorted by count descending, then value by code point, with the top 50 values returned (SECURITY section 3.3). The *counts* always come from the full pass; only the *list* is shortened. Selected values are always returned, even with a count of 0, so the UI can show and clear them.
 5. **Page selection.** Choose the top `offset + limit` documents of *R* by (rounded score descending, `id` ascending) with a bounded heap. The order is total, so pages are deterministic and consecutive pages never overlap or skip.
 6. **Hydration, snippets, and headings** run only for the documents on the page.
 
@@ -843,18 +843,18 @@ Totals and facet counts are always computed over the **complete** match set, nev
 
 | Step | Cost | Notes |
 | --- | --- | --- |
-| Engine query | Depends on query terms and prefix/fuzzy expansion | Bounded by the query caps (SECURITY §3.3) |
-| Signals + filter/facet pass | O(\|M\| · (F + V)) | \|M\| = matches, F = active filter fields, V = filter values per document (such as tags) |
-| Page selection | O(\|R\| · log(offset + limit)) | `offset + limit` ≤ 550 |
+| Engine query | Depends on query terms and prefix/fuzzy expansion | Bounded by the query caps (SECURITY section 3.3) |
+| Signals + filter/facet pass | O(\|M\| * (F + V)) | \|M\| = matches, F = active filter fields, V = filter values per document (such as tags) |
+| Page selection | O(\|R\| * log(offset + limit)) | `offset + limit` <= 550 |
 | Hydration and snippets | O(page) chunk fetches and window scans | Independent of \|M\| |
 | Memory per query | O(\|M\|) hit entries | Released after the query |
 
-The worst case is a broad query (a very common term, or an OR relaxation) where \|M\| approaches the corpus size, so **each keystroke can cost time linear in the number of documents**. That is the price of exact totals and exact disjunctive counts, and it's accepted for v0.1. It's why the benchmarks measure broad and relaxed queries with filters as their own category (SECURITY §5.3), and why `facets: false` skips counting (but not filtering) for callers that don't need it. v0.1 doesn't approximate counts, truncate candidates, or cache match sets between pages. Caching the last match set for pagination is a possible later optimization, provided it returns identical results.
+The worst case is a broad query (a very common term, or an OR relaxation) where \|M\| approaches the corpus size, so **each keystroke can cost time linear in the number of documents**. That is the price of exact totals and exact disjunctive counts, and it's accepted for v0.1. It's why the benchmarks measure broad and relaxed queries with filters as their own category (SECURITY section 5.3), and why `facets: false` skips counting (but not filtering) for callers that don't need it. v0.1 doesn't approximate counts, truncate candidates, or cache match sets between pages. Caching the last match set for pagination is a possible later optimization, provided it returns identical results.
 
 **Fixtures and tests.** `fixtures/corpus-facets/` is generated deterministically. It has at least 300 documents across several types, sources, and overlapping multi-valued tags, with common terms that match at least 250 documents (far more than the maximum `limit` of 50). Tests compare `core` against an independent **brute-force oracle** written in the test code (naive filtering and counting over all documents):
 
 - `total` for queries with 0, 1, 2, and 3 active filter fields, including multi-valued OR within `tags`
-- every page for `limit` ∈ {1, 10, 50} up to `offset` 500: concatenated pages equal the oracle's order with no duplicates or gaps
+- every page for `limit` in {1, 10, 50} up to `offset` 500: concatenated pages equal the oracle's order with no duplicates or gaps
 - facet counts per field match the oracle's disjunctive definition, including selected values with zero count
 - relaxed (OR) queries, `offset` beyond `total` (empty page, correct `total`), and `facets: false` (same `total` and page)
 
@@ -864,7 +864,7 @@ Each document stays **one public search record** (no section-level documents in 
 
 **Kept at index time:**
 
-1. Heading limits (count and length, CONTENT_MODEL §2.1) are applied **once**, in the pipeline, producing the definitive ordered heading list. Anchors are made unique within the document (CONTENT_MODEL §4.6).
+1. Heading limits (count and length, CONTENT_MODEL section 2.1) are applied **once**, in the pipeline, producing the definitive ordered heading list. Anchors are made unique within the document (CONTENT_MODEL section 4.6).
 2. The searchable `headings` field is built from exactly that list, joined with `\n`. The analyzer never joins tokens across a newline, so no token spans two headings. This field is used **only for scoring**.
 3. The same ordered list, with `depth`, `text`, and `anchor`, is stored in full in the document store (`StoredDocument.headings`) whatever `store.content` is. A heading's identity is its **position** in that list. Anchors aren't used as identity, because they may be missing or repeated in source text.
 4. No per-heading term lists are stored. The analyzer is deterministic and locked to the index by its fingerprint (I2), so re-analyzing a stored heading at query time gives exactly the index-time terms. This keeps the inverted index small.
@@ -888,7 +888,7 @@ The cost is at most the page size times the headings per document (both bounded)
 | Body-only match | Omitted |
 | Body and heading match | The matching heading. The snippet still comes from the body. |
 | Multiple matching headings | The heading covering the most distinct query terms. On a tie, exact beats prefix or fuzzy. Then the earliest. |
-| Duplicate heading text with different anchors (`## Usage` twice → `usage`, `usage-1`) | The first occurrence (`usage`). Each stored heading keeps its own anchor. |
+| Duplicate heading text with different anchors (`## Usage` twice -> `usage`, `usage-1`) | The first occurrence (`usage`). Each stored heading keeps its own anchor. |
 | Prefix-only or fuzzy-only heading match vs exact match in another heading | The exact match wins |
 | Code sub-token (`## useEffect cleanup`, query `effect`) | That heading |
 | Term only in the truncated-away part of an over-long heading | Not matched (no false positive) |
@@ -906,11 +906,11 @@ type WorkerResponse = { v: 1; id: number; ok: true; result: unknown }
 ```
 
 - **Latest-wins:** when a newer `search` is queued, older queued searches are dropped and resolve as `ABORTED`. An `AbortSignal` on the main thread maps to the same behaviour.
-- **Fallback:** if `Worker` is unavailable, construction fails (for example a CSP `worker-src` restriction), or the Worker throws during `init`, the client runs the same code on the main thread and reports `{ status: 'ready', execution: 'main-thread' }`. Loading errors that aren't Worker-specific (fetch, size, integrity, format) are *not* retried on the main thread. They put the client in the `error` state (§3.6).
+- **Fallback:** if `Worker` is unavailable, construction fails (for example a CSP `worker-src` restriction), or the Worker throws during `init`, the client runs the same code on the main thread and reports `{ status: 'ready', execution: 'main-thread' }`. Loading errors that aren't Worker-specific (fetch, size, integrity, format) are *not* retried on the main thread. They put the client in the `error` state (section 3.6).
 - **Limits** (`maxIndexRawBytes`, `maxIndexTransferBytes`, `docStoreCacheBytes`) are enforced the same way in both execution paths.
 - No `eval` or `new Function` anywhere, so a strict CSP without `'unsafe-eval'` works.
 
-**As implemented (M3, protocol v1, TD-28 M3-D7, M3-D8; full contract in the [planning review](./reviews/M3_PLANNING_REVIEW.md) §6.3 and §6.5):**
+**As implemented (M3, protocol v1, TD-28 M3-D7, M3-D8; full contract in the [planning review](./reviews/M3_PLANNING_REVIEW.md) section 6.3 and section 6.5):**
 
 - Main to Worker: `init`, `search`, `suggest`. Worker to main: `hello`, `progress`, `ready`, `released`, `result`, `error`. There are no `preload`, `dispose`, or `cancel` messages: the main thread ends a generation by terminating the Worker. `ready` is the only readiness signal; `ready` and `result` carry `buildId`.
 - **Latest-wins** is strict per lane (`search`, `suggest`), with one engine slot: a newer request supersedes both a queued and an in-flight one, and the superseded caller settles with `ABORTED` at once; a late result is dropped. A caller's signal rejects immediately and is never passed to core.
@@ -923,12 +923,12 @@ A design target, recorded so that v0.1 contracts stay compatible with it. Nothin
 
 | Method and path | Purpose | Responses |
 | --- | --- | --- |
-| `GET /search?q=&limit=&offset=&filter.<field>=<value>&prefix=&fuzzy=` | Search | 200 `SearchResponse` · 400 `QUERY_INVALID` · 429 · 503 `INDEX_NOT_READY` |
+| `GET /search?q=&limit=&offset=&filter.<field>=<value>&prefix=&fuzzy=` | Search | 200 `SearchResponse`, 400 `QUERY_INVALID`, 429, 503 `INDEX_NOT_READY` |
 | `GET /suggest?q=&limit=` | Query completions | 200 `SuggestResponse` |
 | `GET /health` | Liveness and readiness | 200 `{ status, buildId, documentCount }` |
-| `GET /index/*` *(opt-in, `serveArtifacts: true`)* | Serve the artifacts so one origin serves both modes | Static files with the cache headers from §6.1 |
+| `GET /index/*` *(opt-in, `serveArtifacts: true`)* | Serve the artifacts so one origin serves both modes | Static files with the cache headers from section 6.1 |
 
-Query-string schemas are defined in Zod and converted to JSON Schema (`z.toJSONSchema`) for Fastify's native validator, so one schema source covers both. Responses are always `application/json` with `X-Content-Type-Options: nosniff`. Query text is not logged by default (see [SECURITY_AND_PERFORMANCE.md §2.8](./SECURITY_AND_PERFORMANCE.md#28-excessive-or-abusive-queries)).
+Query-string schemas are defined in Zod and converted to JSON Schema (`z.toJSONSchema`) for Fastify's native validator, so one schema source covers both. Responses are always `application/json` with `X-Content-Type-Options: nosniff`. Query text is not logged by default (see [SECURITY_AND_PERFORMANCE.md section 2.8](./SECURITY_AND_PERFORMANCE.md#28-excessive-or-abusive-queries)).
 
 ---
 
@@ -937,21 +937,21 @@ Query-string schemas are defined in Zod and converted to JSON Schema (`z.toJSONS
 | Layer | Tooling | What is tested | What is **not** tested here |
 | --- | --- | --- | --- |
 | `core` unit | Vitest (Node) | Analyzer (developer-token matrix in TD-07, Unicode, offsets), ranking signals, stable sort, snippet windows, manifest validation, serialize/open round-trip | I/O, HTTP |
-| `core` filters and facets | Vitest + `fixtures/corpus-facets` + brute-force oracle | Totals, pagination, and disjunctive facets over match sets far larger than `limit` (§7.2) | Performance |
-| `core` heading matching | Vitest + case fixtures | The `bestHeading` cases in §7.3 | — |
-| `core` relevance (golden) | Vitest + `fixtures/` | Fixed corpus × query set → expected ranked IDs. Changes need a reviewed snapshot update. | Performance |
+| `core` filters and facets | Vitest + `fixtures/corpus-facets` + brute-force oracle | Totals, pagination, and disjunctive facets over match sets far larger than `limit` (section 7.2) | Performance |
+| `core` heading matching | Vitest + case fixtures | The `bestHeading` cases in section 7.3 | - |
+| `core` relevance (golden) | Vitest + `fixtures/` | Fixed corpus x query set -> expected ranked IDs. Changes need a reviewed snapshot update. | Performance |
 | `config` | Vitest | Schema acceptance and rejection, defaults, path confinement, JSON Schema generation | Adapter options |
 | `adapters` (md, mdx, json) | Vitest + fixture files | Draft output per fixture, malformed and adversarial inputs, limits | Indexing, ranking |
-| `indexing` integration | Vitest + temp dirs | Fixture project → artifacts, the publication report, duplicate and invalid-document policies | Browser loading |
-| **Determinism** (cross-platform) | Vitest, CI on Linux, macOS, Windows + comparison job | The §6.3 test matrix and build identity | — |
-| **Atomic publication** (platform-specific) | Vitest + child processes, CI on Linux, macOS, Windows | The §6.6 scenario table | — |
+| `indexing` integration | Vitest + temp dirs | Fixture project -> artifacts, the publication report, duplicate and invalid-document policies | Browser loading |
+| **Determinism** (cross-platform) | Vitest, CI on Linux, macOS, Windows + comparison job | The section 6.3 test matrix and build identity | - |
+| **Atomic publication** (platform-specific) | Vitest + child processes, CI on Linux, macOS, Windows | The section 6.6 scenario table | - |
 | `runtime-browser` | Playwright (Chromium, Firefox, WebKit) against a static fixture server | Loading, error, and retry states. Size limits (declared and streamed). Integrity failures. Worker and main-thread paths. Cancellation. Document-store cache eviction. | UI |
-| `runtime-browser` *(as implemented, M3)* | Vitest in Node (protocol over `MessageChannel`, a scriptable fake Worker, the built package) and Playwright against an in-house fault-injecting server; `examples/basic` has its own Playwright suite | The planning review §9 matrix; mapping in the [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) section 6 | UI |
+| `runtime-browser` *(as implemented, M3)* | Vitest in Node (protocol over `MessageChannel`, a scriptable fake Worker, the built package) and Playwright against an in-house fault-injecting server; `examples/basic` has its own Playwright suite | The planning review section 9 matrix; mapping in the [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) section 6 | UI |
 | `ui` controller | Vitest | State transitions (including loading, error, and retry), debounce, keyboard model, ARIA ID wiring | DOM rendering |
 | `ui` React and a11y | Playwright + axe on `examples/documentation` | Keyboard flows, focus management, screen-reader attributes, highlight rendering safety | Search relevance |
-| **Cross-runtime parity** | Playwright + Vitest | Same query set → identical ranked IDs, totals, and facets for `core` in Node, the Worker, and the main thread (the server joins in M8) | — |
-| Benchmarks | Vitest bench + custom harness | See [SECURITY_AND_PERFORMANCE.md §5](./SECURITY_AND_PERFORMANCE.md#5-benchmark-strategy) | Pass/fail correctness |
-| *Later:* `adapter-pdf` (M6), URL adapter (M7), `runtime-server` (M8), hybrid (M9) | As in the respective milestones in IMPLEMENTATION_ROADMAP | PDF hardening. The SSRF matrix in SECURITY §2.3. Fastify `inject()` endpoint tests. Fallback scenarios. | — |
+| **Cross-runtime parity** | Playwright + Vitest | Same query set -> identical ranked IDs, totals, and facets for `core` in Node, the Worker, and the main thread (the server joins in M8) | - |
+| Benchmarks | Vitest bench + custom harness | See [SECURITY_AND_PERFORMANCE.md section 5](./SECURITY_AND_PERFORMANCE.md#5-benchmark-strategy) | Pass/fail correctness |
+| *Later:* `adapter-pdf` (M6), URL adapter (M7), `runtime-server` (M8), hybrid (M9) | As in the respective milestones in IMPLEMENTATION_ROADMAP | PDF hardening. The SSRF matrix in SECURITY section 2.3. Fastify `inject()` endpoint tests. Fallback scenarios. | - |
 
 ### 9.1 Parity Definition
 

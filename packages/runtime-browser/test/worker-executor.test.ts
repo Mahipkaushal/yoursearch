@@ -243,7 +243,7 @@ describe('fallback before ready (section 7.4)', () => {
         t.worker().error(null, clientError('INDEX_INTEGRITY_FAILED'), false, '../x.json');
       },
     ],
-  ])("%s → fallback 'failed', load restarted on the main thread", async (_name, trigger) => {
+  ])("%s -> fallback 'failed', load restarted on the main thread", async (_name, trigger) => {
     const t = await fallsBack(trigger);
     expect(t.client.state).toEqual({
       status: 'ready',
@@ -259,7 +259,7 @@ describe('fallback before ready (section 7.4)', () => {
     ['protocol', { protocol: 2 }],
     ['runtime', { runtime: '@yoursearch/runtime-browser@9.9.9' }],
   ])(
-    "L2 / T-W8: an incompatible hello (%s) → 'mismatch'; init is never sent",
+    "L2 / T-W8: an incompatible hello (%s) -> 'mismatch'; init is never sent",
     async (_name, overrides) => {
       const t = await fallsBack((s) => {
         s.worker().hello(overrides);
@@ -270,7 +270,7 @@ describe('fallback before ready (section 7.4)', () => {
     },
   );
 
-  it("no Worker support → 'unsupported'", async () => {
+  it("no Worker support -> 'unsupported'", async () => {
     const t = await fallsBack(
       () => undefined,
       () => undefined,
@@ -278,7 +278,7 @@ describe('fallback before ready (section 7.4)', () => {
     expect(t.client.state).toMatchObject({ fallback: 'unsupported' });
   });
 
-  it("a factory that throws (CSP) → 'blocked'", async () => {
+  it("a factory that throws (CSP) -> 'blocked'", async () => {
     const t = await fallsBack(
       () => undefined,
       () => {
@@ -393,7 +393,7 @@ describe('requests after ready', () => {
     expect(Object.keys(must(worker().requests[0]))).toEqual(['v', 'type', 'id', 'request']);
   });
 
-  it('a core error round-trips as the caller’s YourSearchError (T-W13, scripted)', async () => {
+  it("a core error round-trips as the caller's YourSearchError (T-W13, scripted)", async () => {
     const { client, worker } = await readyClient();
     const call = rejection(client.search({ q: 'x', limit: 0 }));
     worker().error(1, {
@@ -452,7 +452,7 @@ describe('Worker failure after ready (L8)', () => {
   );
 });
 
-describe('protocol violations after ready (T-WL6, L12, L13, L16) → WORKER_FAILED', () => {
+describe('protocol violations after ready (T-WL6, L12, L13, L16) -> WORKER_FAILED', () => {
   it.each<[string, (w: FakeWorker) => void]>([
     [
       'an unknown type',

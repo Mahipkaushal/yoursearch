@@ -1,7 +1,7 @@
-# YourSearch — Technical Decisions
+# YourSearch: Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29), not implemented yet. Sections marked *As implemented* record deviations.
-> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29), not implemented yet. Sections marked *As implemented* record deviations.
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
 
@@ -15,31 +15,31 @@ Exact dependency versions were pinned when the repository was scaffolded (M0) an
 | --- | --- | --- | --- |
 | Language | TypeScript | TypeScript, `strict`, ESM-only, ES2022 target. Node `>=22.18` for build-time and server packages. | Adopted (TD-01) |
 | Workspace | pnpm workspaces | pnpm workspaces + catalogs + supply-chain settings | Adopted (TD-02) |
-| Library build | — | `tsc -b` project references. esbuild (dev-only) for the standalone Worker bundle and size checks. | Added (TD-03) |
+| Library build | - | `tsc -b` project references. esbuild (dev-only) for the standalone Worker bundle and size checks. | Added (TD-03) |
 | Search engine | MiniSearch behind abstraction | MiniSearch 7.x behind an internal `SearchEngine` interface | Adopted (TD-04) |
 | Validation | Zod | Zod 4, used at build time and on the server only, **not in browser bundles** | Adopted with changes (TD-05) |
 | Markdown/MDX | unified ecosystem | remark-parse, remark-gfm, remark-frontmatter, remark-mdx, rehype-parse, hast-util-select, github-slugger, yaml | Adopted (TD-06) |
-| Tokenization | — | Custom deterministic analyzer in `core` | Added (TD-07) |
+| Tokenization | - | Custom deterministic analyzer in `core` | Added (TD-07) |
 | Relevance | Configurable ranking | BM25+ (MiniSearch) + field weights + small set of document signals, all baked into the manifest | Adopted (TD-08) |
 | PDF | pdfjs-dist | pdfjs-dist (legacy Node build), hardened, in `worker_threads`. Built in M6, after v0.1. | Adopted, deferred (TD-09) |
-| URL fetching | — | `node:http`/`node:https` with a custom DNS `lookup`, plus an in-house RFC 9309 robots.txt parser. No HTTP client dependency. Built in M7, after v0.1. | Added, deferred (TD-10) |
+| URL fetching | - | `node:http`/`node:https` with a custom DNS `lookup`, plus an in-house RFC 9309 robots.txt parser. No HTTP client dependency. Built in M7, after v0.1. | Added, deferred (TD-10) |
 | Server | Node.js + Fastify | Fastify 5 + `@fastify/cors` + `@fastify/rate-limit`, isolated behind a framework-free `SearchService`. Built in M8, after v0.1. | Adopted, deferred (TD-11) |
 | UI | React | React (peer, `^18.3 \|\| ^19`) + a framework-free controller | Adopted with changes (TD-12); M4 design approved (TD-29) |
 | UI styling | Tailwind CSS | **Plain CSS with custom properties** in the library. Tailwind only in examples, if anywhere. | **Replaced** (TD-12) |
 | Unit/integration tests | Vitest | Vitest (also used for micro-benchmarks via `vitest bench`) | Adopted (TD-13) |
 | Browser tests | Playwright | Playwright (Chromium, Firefox, WebKit) + `@axe-core/playwright` | Adopted (TD-13) |
-| Index format | — | JSON, content-hashed files, versioned manifest | Added (TD-14) |
-| Config loading | — | JSON by default (data only). TS/JS configs only with the explicit `--allow-code-config` opt-in, through Node's native type stripping. No loader dependency. | **Changed** at M2 (TD-15) |
-| CLI | — | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
-| File discovery | — | In-house matcher and walker, no dependency (TD-26 #6) | Added (TD-17), changed at M2 |
-| Lint/format | — | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
-| Release | — | Changesets, lockstep versions before 1.0, npm provenance | Open (TD-19) |
-| Hashing | — | `node:crypto` at build time, `crypto.subtle` in browsers | Added (TD-20) |
-| Reproducibility and build identity | — | Explicit reproducibility contract. `buildId` derived from output, `inputFingerprint` from inputs. | **Changed** (TD-21) |
+| Index format | - | JSON, content-hashed files, versioned manifest | Added (TD-14) |
+| Config loading | - | JSON by default (data only). TS/JS configs only with the explicit `--allow-code-config` opt-in, through Node's native type stripping. No loader dependency. | **Changed** at M2 (TD-15) |
+| CLI | - | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
+| File discovery | - | In-house matcher and walker, no dependency (TD-26 #6) | Added (TD-17), changed at M2 |
+| Lint/format | - | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
+| Release | - | Changesets, lockstep versions before 1.0, npm provenance | Open (TD-19) |
+| Hashing | - | `node:crypto` at build time, `crypto.subtle` in browsers | Added (TD-20) |
+| Reproducibility and build identity | - | Explicit reproducibility contract. `buildId` derived from output, `inputFingerprint` from inputs. | **Changed** (TD-21) |
 | Artifact publication | Temp directory + rename | Content-addressed files plus a single atomic manifest replacement | **Changed** (TD-22) |
-| Release scope | — (first Task 0 draft put everything in v0.1) | v0.1 is the static product. PDF, URL, server, and hybrid come after it. | **Changed** (TD-23) |
+| Release scope | None (first Task 0 draft put everything in v0.1) | v0.1 is the static product. PDF, URL, server, and hybrid come after it. | **Changed** (TD-23) |
 
-Runtime dependency count per published package (target): `core` 1, `runtime-browser` 0 beyond `core`, `ui` 0 beyond `runtime-browser` (React is a peer), `config` 1, `adapters` about 10 small unified-ecosystem packages, `cli` 0 beyond workspace packages. Later: `adapter-pdf` 1–2 (M6), `runtime-server` 3 (M8).
+Runtime dependency count per published package (target): `core` 1, `runtime-browser` 0 beyond `core`, `ui` 0 beyond `runtime-browser` (React is a peer), `config` 1, `adapters` about 10 small unified-ecosystem packages, `cli` 0 beyond workspace packages. Later: `adapter-pdf` 1-2 (M6), `runtime-server` 3 (M8).
 
 ---
 
@@ -83,10 +83,10 @@ Runtime dependency count per published package (target): `core` 1, `runtime-brow
 | Orama | TypeScript, BM25, facets, typo tolerance | Larger runtime and feature surface (including vector and hybrid features we explicitly don't need). Persistence through a plugin. |
 | Pagefind | Excellent chunked static index for large sites | Indexes built HTML through a Rust binary. Isn't an embeddable library for custom sources. A different execution model from a shared JS core. Its chunking design does inform our partitioning roadmap. |
 
-- **Decision:** MiniSearch 7.x, wrapped in an internal `SearchEngine` interface (ARCHITECTURE §3.2). Snippets, highlighting, filters, facets, and ranking signals are implemented in `core` **outside** the engine, so a future engine swap only touches `engine/`.
+- **Decision:** MiniSearch 7.x, wrapped in an internal `SearchEngine` interface (ARCHITECTURE section 3.2). Snippets, highlighting, filters, facets, and ranking signals are implemented in `core` **outside** the engine, so a future engine swap only touches `engine/`.
 - **Determinism requirements:** documents are added in `id` order, and the MiniSearch version and serialization version are recorded in the manifest (a mismatch refuses to load). The MiniSearch dependency uses a `~` (patch-only) range, and any upgrade must pass the golden relevance and determinism tests.
 - **Trade-off:** no phrase search in v0.1 (quoted queries are treated as ordinary terms). **Decided (Q6):** no exact-phrase search in v0.1. Quote characters are separators, so quoted words are searched as ordinary terms, and this limitation is documented.
-- **Whole-index loading (explicit constraint):** MiniSearch can only be queried after its *entire* serialized index has been parsed and deserialized. It has no partial or streaming load. In v0.1 (one partition) the browser therefore always downloads, parses, and deserializes the whole inverted index before the first local query. Lazy loading applies only to the document store. That's why v0.1 sets hard size limits (SECURITY §3.4) and makes no claims about large-index browser capacity (ARCHITECTURE §6.5).
+- **Whole-index loading (explicit constraint):** MiniSearch can only be queried after its *entire* serialized index has been parsed and deserialized. It has no partial or streaming load. In v0.1 (one partition) the browser therefore always downloads, parses, and deserializes the whole inverted index before the first local query. Lazy loading applies only to the document store. That's why v0.1 sets hard size limits (SECURITY section 3.4) and makes no claims about large-index browser capacity (ARCHITECTURE section 6.5).
 - **Serialization is internal:** the MiniSearch JSON inside `*.index.*.json` is not a public or stable API. Only `core.buildIndex` writes it and `core.openIndex` reads it, through the opaque `SerializedPartition` type. No MiniSearch type appears in exported signatures.
 
 ## TD-05 Zod 4 at the Boundaries, Not in the Browser
@@ -108,7 +108,7 @@ Runtime dependency count per published package (target): `core` 1, `runtime-brow
 - **Decision:** `core` ships its own analyzer, which both index time and query time use through MiniSearch's `tokenize`/`processTerm` hooks.
   1. Unicode NFKC.
   2. **Tokenize** on the original case: runs of `[\p{L}\p{N}_]` with internal joiners `.` `-` `'` `:` (one joiner character between alphanumerics: `vite.config`, `e-mail`, `node:fs`; a double `::` separates, as in `std::vector`). A configurable **preserve list** of literal tokens (default `c++`, `c#`, `f#`, `.net`) is matched first. The list is declarative and serialized in the manifest (Q13: no custom analyzer functions).
-  3. **Code-aware sub-tokens at index time:** compounds also emit their parts. camelCase/PascalCase (`useEffect` → `use`, `effect`), acronym boundaries (`HTTPServer` → `http`, `server`), and joiners and underscores (`snake_case` → `snake`, `case`). Queries are *not* expanded, so `useEffect` matches the compound exactly, and `use effect` still finds it through the sub-tokens.
+  3. **Code-aware sub-tokens at index time:** compounds also emit their parts. camelCase/PascalCase (`useEffect` -> `use`, `effect`), acronym boundaries (`HTTPServer` -> `http`, `server`), and joiners and underscores (`snake_case` -> `snake`, `case`). Queries are *not* expanded, so `useEffect` matches the compound exactly, and `use effect` still finds it through the sub-tokens.
   4. Lowercase with `toLowerCase()` (locale-independent).
   5. Diacritic folding (NFD, strip `\p{Mn}` **following Latin, Greek, or Cyrillic letters**, NFC). On by default, configurable. *Refined at M1:* stripping every `\p{Mn}` would corrupt scripts where combining marks are part of the letter (Devanagari vowel signs and virama, for example), so folding is limited to those three scripts. Tokens also keep `\p{M}` characters for the same reason.
   6. Length bounds: minimum 2 (except digits and preserved tokens), maximum 64 (longer tokens are dropped, which keeps hashes and base64 out of the index).
@@ -157,17 +157,17 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
   - Fuzzy matching for terms of at least 4 characters: `fuzzy: 0.2` (relative), `maxFuzzy: 2`.
 - **Document signals (applied in `core`, after engine scoring, multiplicatively):**
   - `typeBoost: Record<type, number>` (default empty).
-  - `exactTitleMatch` (default ×1.5 when the normalized query equals the normalized title).
-  - `recency` (default **off**): `1 + weight · 0.5^(ageDays / halfLifeDays)`. Age is measured from `stats.referenceDate` (the newest document date in the build), **never from the current time**, so ranking can't change between days without a rebuild.
+  - `exactTitleMatch` (default x1.5 when the normalized query equals the normalized title).
+  - `recency` (default **off**): `1 + weight, 0.5^(ageDays / halfLifeDays)`. Age is measured from `stats.referenceDate` (the newest document date in the build), **never from the current time**, so ranking can't change between days without a rebuild.
 - **Rounding and ties:** scores are rounded to 6 decimal places, then sorted by score descending and `id` ascending (code-point order).
-- **Result-set evaluation:** totals, filters, and disjunctive facet counts are always computed over the complete match set in one pass, never over a page or a truncated candidate list. The cost is linear in the number of matches. This was chosen for correctness over approximation (ARCHITECTURE §7.2).
-- **Heading selection:** `bestHeading` is chosen after ranking by re-analyzing the stored, ordered heading list against the matched terms, because the concatenated `headings` field only provides scoring (ARCHITECTURE §7.3).
+- **Result-set evaluation:** totals, filters, and disjunctive facet counts are always computed over the complete match set in one pass, never over a page or a truncated candidate list. The cost is linear in the number of matches. This was chosen for correctness over approximation (ARCHITECTURE section 7.2).
+- **Heading selection:** `bestHeading` is chosen after ranking by re-analyzing the stored, ordered heading list against the matched terms, because the concatenated `headings` field only provides scoring (ARCHITECTURE section 7.3).
 - **Explainability:** `yoursearch query --explain` prints per-term, per-field matches, the engine score, each signal multiplier, the final rounded score, and the heading candidates.
 - **Query-time overrides** are limited to `limit`, `offset`, `filters`, `prefix`, `fuzzy`, and `facets`. Weights and signals can't be changed per request, which keeps static and server results identical (invariant I2).
 
 ## TD-09 pdfjs-dist for Local PDFs
 
-- **Decision:** `pdfjs-dist` (the legacy build, for Node compatibility), used only for metadata, the outline, and `getTextContent()`. It is hardened as described in [SECURITY_AND_PERFORMANCE.md §2.1](./SECURITY_AND_PERFORMANCE.md#21-pdf-parsing): `isEvalSupported: false`, no font loading, no XFA, local CMaps only, a minimum version above known advisories, and isolation in `worker_threads` with a timeout and memory limits.
+- **Decision:** `pdfjs-dist` (the legacy build, for Node compatibility), used only for metadata, the outline, and `getTextContent()`. It is hardened as described in [SECURITY_AND_PERFORMANCE.md section 2.1](./SECURITY_AND_PERFORMANCE.md#21-pdf-parsing): `isEvalSupported: false`, no font loading, no XFA, local CMaps only, a minimum version above known advisories, and isolation in `worker_threads` with a timeout and memory limits.
 - **Packaging:** a separate `@yoursearch/adapter-pdf` package, because the dependency is large and most users won't need it.
 - **Scheduling:** built in M6, after v0.1 (TD-23).
 - **Alternatives:** `pdf-parse` (wraps an old, unmaintained pdf.js build, so rejected), `unpdf` (a convenience wrapper around pdf.js; a reasonable alternative later, but a direct dependency gives tighter control over hardening options), and native tools like `pdftotext` (an external binary, poor Windows portability).
@@ -177,7 +177,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 - **Decision:** `node:http`/`node:https` with a custom `lookup` function, manual redirect handling, streaming byte caps, and decompression caps. There is no HTTP client dependency.
 - **Rationale:** SSRF protection needs control over **DNS resolution and the socket's connect address** (to pin the validated IP and block DNS rebinding) and over each redirect hop. Global `fetch` doesn't expose a connect-time lookup hook without the separate `undici` package. The built-ins do, with no dependency.
 - **Trade-off:** more code to write and test (redirects, decompression, timeouts) than with a client library. That code is security-critical, so owning it is reasonable, and it is covered by a local test server and an injected resolver.
-- **robots.txt (decided):** respected by default, with a per-source opt-out (SECURITY §2.2). The parser is written in-house against RFC 9309: user-agent group matching, `Allow`/`Disallow` with longest match winning, `*` and `$` wildcards, and the RFC's error handling. That's about a hundred lines of well-specified logic with exhaustive tests, so it doesn't justify a dependency.
+- **robots.txt (decided):** respected by default, with a per-source opt-out (SECURITY section 2.2). The parser is written in-house against RFC 9309: user-agent group matching, `Allow`/`Disallow` with longest match winning, `*` and `$` wildcards, and the RFC's error handling. That's about a hundred lines of well-specified logic with exhaustive tests, so it doesn't justify a dependency.
 - **Scheduling:** built in M7, after v0.1.
 
 ## TD-11 Fastify for the Optional Server
@@ -191,7 +191,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 ## TD-12 React UI, Framework-free Controller, and Styling Without Tailwind
 
 - **Decision (React):** `@yoursearch/ui` has a **framework-free controller** (`/controller`) and thin **React bindings** (`/react`), with React `^18.3 || ^19` as a peer dependency. A second framework later only needs a binding to the controller.
-- **Decision (styling), which replaces Tailwind:** the library ships an optional `styles.css` written in plain CSS. Theming is done with CSS custom properties (`--ys-color-accent`, `--ys-radius`, …), all rules sit inside `@layer yoursearch` so consumer styles always win, and stable class hooks (`ys-result`, `ys-highlight`) are provided. Components also accept `className` and render props, so they can run fully headless.
+- **Decision (styling), which replaces Tailwind:** the library ships an optional `styles.css` written in plain CSS. Theming is done with CSS custom properties (`--ys-color-accent`, `--ys-radius`, ...), all rules sit inside `@layer yoursearch` so consumer styles always win, and stable class hooks (`ys-result`, `ys-highlight`) are provided. Components also accept `className` and render props, so they can run fully headless.
 - **Why not Tailwind in the library:**
 
 | Concern | Tailwind in a distributed component library | Plain CSS with custom properties |
@@ -212,7 +212,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 
 ## TD-14 Index Artifacts as Content-Hashed JSON
 
-- **Decision:** JSON files named by content hash, with a versioned manifest (ARCHITECTURE §6).
+- **Decision:** JSON files named by content hash, with a versioned manifest (ARCHITECTURE section 6).
 - **Rationale:** `JSON.parse` is native and fast everywhere. JSON compresses well with the gzip/brotli that static hosts already apply. It needs no decoder dependency, it's debuggable, and MiniSearch serializes to it natively.
 - **Alternatives:** MessagePack or CBOR (needs a decoder in the bundle; gains unproven), and a custom binary format (premature). These will be revisited **only** if benchmarks show parse time or transfer size dominating load time.
 
@@ -226,7 +226,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
   - With the opt-in, the CLI prints a warning *before* executing the file: it runs with the full permissions of the CLI process and is **not sandboxed**. Importing a JavaScript module does not make it safe, and YourSearch makes no sandboxing claim.
   - Custom adapters can be registered in two ways: programmatically, by passing them to `build({ adapters })` (no config execution involved), or through the CLI with a code config (`adapters: [...]`) and `--allow-code-config`. A JSON config that contains `adapters` is rejected.
 - **Constraint:** TS configs must use erasable syntax only (no `enum`, `namespace`, or parameter properties). Users who need more can write `.mjs`.
-- **Security:** code configs are code. Loading one is equivalent to running a build script, so it must only be done for trusted files. JSON configs can't run code. See SECURITY §2.9.
+- **Security:** code configs are code. Loading one is equivalent to running a build script, so it must only be done for trusted files. JSON configs can't run code. See SECURITY section 2.9.
 - **Change from revision 2:** TS/JS configs were loaded automatically when present. Since M2 they need the explicit opt-in (maintainer decision, 2026-12-08), so a pull request that adds a `.ts` config cannot get code executed by a build that did not ask for it.
 
 ## TD-16 CLI Argument Parsing
@@ -259,26 +259,26 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 
 ## TD-21 Reproducibility Contract and Build Identity (Changed)
 
-- **Context:** the first draft promised "same inputs → identical bytes" without naming the inputs, and derived `buildId` from a selected subset of inputs. That subset could miss settings that change output (chunk size, store options, adapter versions).
-- **Decision:** artifacts are byte-identical across Linux, macOS, and Windows given identical **source bytes, effective configuration, dependency lockfile, Node.js version, and YourSearch version** (ARCHITECTURE §6.3).
+- **Context:** the first draft promised "same inputs -> identical bytes" without naming the inputs, and derived `buildId` from a selected subset of inputs. That subset could miss settings that change output (chunk size, store options, adapter versions).
+- **Decision:** artifacts are byte-identical across Linux, macOS, and Windows given identical **source bytes, effective configuration, dependency lockfile, Node.js version, and YourSearch version** (ARCHITECTURE section 6.3).
   - `buildId` is the SHA-256 of the canonical manifest without its `buildId` field. The manifest includes every artifact's hash, adapter names and versions, engine, analyzer, and all output-affecting settings, so `buildId` changes exactly when published bytes change.
   - `inputFingerprint` (build report only) hashes the inputs named in the contract. Same `inputFingerprint` implies same `buildId`, and CI asserts it.
 - **Trade-off:** two identifiers instead of one, and settings that don't change output don't change `buildId`. That is intended: runtimes care about output identity, and people debugging care about input attribution.
-- **Tests:** the cross-platform matrix in ARCHITECTURE §6.3 (file ordering, Unicode normalization, JSON serialization, path normalization, adapter output ordering, build identity) on Linux, macOS, and Windows.
+- **Tests:** the cross-platform matrix in ARCHITECTURE section 6.3 (file ordering, Unicode normalization, JSON serialization, path normalization, adapter output ordering, build identity) on Linux, macOS, and Windows.
 
 ## TD-22 Atomic Publication Through a Manifest Commit Point (Changed)
 
 - **Context:** the first draft renamed a temporary directory onto `outDir`. That fails for a non-empty target on both POSIX (`ENOTEMPTY`) and Windows (`EPERM`/`EACCES`, also with open handles). A rename-aside sequence leaves a moment with no output at all.
-- **Decision:** never replace the directory. Write content-hashed artifacts (immutable names), then atomically replace the single file `manifest.json`, which is the commit point. Garbage-collect unreferenced YourSearch artifacts afterwards, keeping one previous generation. A lock file prevents concurrent builds. Windows rename failures from open handles get bounded retries (ARCHITECTURE §6.6).
+- **Decision:** never replace the directory. Write content-hashed artifacts (immutable names), then atomically replace the single file `manifest.json`, which is the commit point. Garbage-collect unreferenced YourSearch artifacts afterwards, keeping one previous generation. A lock file prevents concurrent builds. Windows rename failures from open handles get bounded retries (ARCHITECTURE section 6.6).
 - **Trade-offs:** `outDir` briefly holds both generations (bounded by GC). `outDir` should be dedicated to YourSearch, because only files matching the artifact name pattern are ever cleaned up. Durability after power loss is best effort on Windows, which has no directory fsync. Atomic visibility is guaranteed on all platforms.
 - **Alternatives rejected:** directory swap through rename-aside (not atomic, breaks on open handles) and symlink swap (needs elevated privileges or Developer Mode on Windows, and many static-hosting deploy tools don't follow or preserve symlinks).
-- **Tests:** platform-specific scenarios in ARCHITECTURE §6.6.
+- **Tests:** platform-specific scenarios in ARCHITECTURE section 6.6.
 
 ## TD-23 Static-First Release Scope (Changed)
 
 - **Decision:** the first usable release (v0.1) is the static product: Markdown, MDX, and JSON adapters, static artifacts, browser search in a Worker with main-thread fallback and clear loading, error, and retry states, the UI, and static deployment. PDF (M6), URL ingestion (M7), the server (M8), and hybrid execution (M9) come after v0.1 and don't block it.
 - **Rationale:** the static path is the core value, and it has to be validated (relevance, determinism, loading limits, accessibility) before execution modes are added that depend on it. Hybrid policies (fallbacks, circuit breakers, cooldowns, stale-build handling) are designed in M9 with real data from v0.1.
-- **Compatibility:** the seams stay (`ContentAdapter`, `SearchClient`, `buildId` in responses, the `partitions` array). No placeholder packages, options, or APIs are created for deferred features (ARCHITECTURE §2.3).
+- **Compatibility:** the seams stay (`ContentAdapter`, `SearchClient`, `buildId` in responses, the `partitions` array). No placeholder packages, options, or APIs are created for deferred features (ARCHITECTURE section 2.3).
 
 ## TD-24 M1 Implementation Decisions (Recorded at M1)
 
@@ -291,7 +291,7 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 | 3 | The internal engine interface is a builder plus a searcher; suggestions are computed in core | Keeps the engine contract minimal: return the complete match set. |
 | 4 | `ContentAdapter`, `AdapterContext`, and `DocumentDraft` types move to M2 | They would be placeholder types with no consumer in M1 (no placeholder APIs rule). |
 | 5 | Suggestions are normalized completions of the last term among documents matching the earlier terms and the filters (*superseded after the M1 review by the completion dictionary, TD-25*) | Uses only the engine's complete-match query. MiniSearch's `autoSuggest` would return mixed compound and sub-term phrases. |
-| 6 | Out-of-range `limit` and `offset` raise `QUERY_INVALID` rather than clamping | Callers see their mistake. Matches SECURITY §3.4. |
+| 6 | Out-of-range `limit` and `offset` raise `QUERY_INVALID` rather than clamping | Callers see their mistake. Matches SECURITY section 3.4. |
 | 7 | `:` and `’` are tokenizer joiners (`node:fs`, `don’t`); `::` separates | Covers Node built-in specifiers without a special preserve rule. TD-07 updated. |
 | 8 | Missing recency dates are stored as `null`, not a `-1` sentinel | Dates before 1970 must not collide with "no date". |
 | 9 | ASCII fast paths in the analyzer, and sub-terms computed only when a matched term could be one of them (snippets) | Output-identical optimizations (all determinism snapshots unchanged) that made queries about 5x faster in the M1 benchmarks. |
@@ -306,21 +306,21 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 | MiniSearch prefix expansion and scoring (`termResults` 37%, `executeQuerySpec` 11%, posting lookups, result assembly) | ~70% |
 | Garbage collection | ~7% |
 | Core `suggest` candidate scan (matched terms of every hit) | ~4% |
-| Core search pipeline: filters, facets, ranking signals, top-k, hydration | ~2–3% |
+| Core search pipeline: filters, facets, ranking signals, top-k, hydration | ~2-3% |
 | Analyzer and snippets | ~1.5% |
 
-**Finding.** Short prefixes expand to hundreds of terms (about 700–750 for 2–3 characters in the synthetic vocabulary) that together match nearly every document. With the approved semantics (complete match set, exact totals and facets, ARCHITECTURE §7.2), the engine must score every posting of every expanded term. At 50k documents one such engine query takes 0.8–1.4 s on its own. Filters, facets, and the analyzer are not bottlenecks. Each keystroke also ran the same engine query twice, once for `search(q)` and once for `suggest(q)`.
+**Finding.** Short prefixes expand to hundreds of terms (about 700-750 for 2-3 characters in the synthetic vocabulary) that together match nearly every document. With the approved semantics (complete match set, exact totals and facets, ARCHITECTURE section 7.2), the engine must score every posting of every expanded term. At 50k documents one such engine query takes 0.8-1.4 s on its own. Filters, facets, and the analyzer are not bottlenecks. Each keystroke also ran the same engine query twice, once for `search(q)` and once for `suggest(q)`.
 
-**Implemented (output-identical):** a single-entry engine result cache keyed by the exact engine query. A cache-equivalence test asserts identical responses. In interleaved runs at 10k: suggestion p95 120–180 ms → 19–37 ms, keystroke (search + suggest) p95 260–365 ms → 160–280 ms, search p50 unchanged within noise. A two-entry cache was rejected: retaining two complete match sets raised garbage-collection cost and slowed `search`.
+**Implemented (output-identical):** a single-entry engine result cache keyed by the exact engine query. A cache-equivalence test asserts identical responses. In interleaved runs at 10k: suggestion p95 120-180 ms -> 19-37 ms, keystroke (search + suggest) p95 260-365 ms -> 160-280 ms, search p50 unchanged within noise. A two-entry cache was rejected: retaining two complete match sets raised garbage-collection cost and slowed `search`.
 
 **Options measured but NOT implemented,** because each changes approved semantics:
 
 | Option | Measured effect (10k unless noted) | Semantic change |
 | --- | --- | --- |
-| `query.prefixMinLength` 2 → 3 | 2-character queries: p50 83 → 0.1 ms, p95 156 → 0.1 ms. 3-character prefixes are unaffected. | Two-character queries match whole terms only. Changes a ranking default. |
+| `query.prefixMinLength` 2 -> 3 | 2-character queries: p50 83 -> 0.1 ms, p95 156 -> 0.1 ms. 3-character prefixes are unaffected. | Two-character queries match whole terms only. Changes a ranking default. |
 | Completion dictionary for `suggest`: sorted terms with document frequency, ranked by frequency | Single-term suggestions: p95 under 0.5 ms (10k and 50k). Deriving it while opening costs 0.4 s at 10k and 4.6 s at 50k, so it would have to be written at build time, which adds about 1% to index size. | Suggestions ranked by corpus frequency instead of the aggregated score of matching documents. Multi-term or filtered suggestions would still use the engine. |
 | Cap prefix expansion at N completions | Expected to be weak. Under Zipf frequencies the few most frequent completions carry most postings, so a frequency-ranked cap keeps most of the cost. | Incomplete match sets for broad prefixes. |
-| Approximate totals and facets for very broad queries (top-k only) | Not prototyped. This is the only option that bounds broad-prefix cost by k rather than by corpus size. | Contradicts the exact totals and facets of ARCHITECTURE §7.2. |
+| Approximate totals and facets for very broad queries (top-k only) | Not prototyped. This is the only option that bounds broad-prefix cost by k rather than by corpus size. | Contradicts the exact totals and facets of ARCHITECTURE section 7.2. |
 
 **Decision (approved after the M1 review):**
 
@@ -328,11 +328,11 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 - **Build-time completion dictionary** (`packages/core/src/completion.ts`), separate from the engine abstraction. It is built from the analyzer's index terms in document-id and canonical field order, and stored in the partition file (`data.completions`) with its own `version` (1). The partition format version is now **2**, so older readers reject it. For each term it records the document frequency and a **field-weighted document frequency** (the sum over documents of the weights of the fields containing the term, rounded to 6 decimal places). Terms are unique and sorted by code point, and the dictionary is validated when the index is opened.
 - **Suggestion behaviour:**
   - *Candidates:* the dictionary's completions of the last term (from 3 characters; shorter terms offer only the exact term), the best 32 in the order given under *Ties* below. Candidate generation is a binary search plus the prefix range, with no corpus scan.
-  - *Single term, no filters:* candidates are ranked by field-weighted document frequency, with no engine query. **This changes final ordering** compared with M1, which aggregated the scores of matching documents. Golden suggestions SG12 (`str` → `streams`, previously `stream`) and SG13 (`con` → `config`, previously `configuration`) document the consequence.
+  - *Single term, no filters:* candidates are ranked by field-weighted document frequency, with no engine query. **This changes final ordering** compared with M1, which aggregated the scores of matching documents. Golden suggestions SG12 (`str` -> `streams`, previously `stream`) and SG13 (`con` -> `config`, previously `configuration`) document the consequence.
   - *Earlier terms or filters:* unchanged relevance semantics. The documents matching all earlier terms (exact), one candidate, and the filters are scored by the engine, and each candidate's score is the sum of the rounded scores of the matching documents that contain it. Only the dictionary candidates are queried, using an internal OR of exact terms, instead of every completion of the prefix. A side-by-side check on the golden corpus produced the same constrained suggestions as the M1 algorithm.
   - *Ties (M1 closure):* suggestions are ordered by relevance score descending. That is the field-weighted document frequency for a single unfiltered term, and the summed document score otherwise. **Only between equal scores**, the completion needing fewer additional characters beyond the typed prefix comes first. All candidates share the typed prefix (and the earlier terms), so this means the shorter last term, counted in code points. Remaining ties keep the earlier deterministic order: document frequency descending, then term by code point, for single terms; text by code point when constrained. Completion length never reorders suggestions with different scores, and it does not replace relevance scoring. The dictionary data and format are unchanged, because the tie-breaker is applied at query time. `Suggestion.score` is comparable only within one response.
   - *Consequence for single unfiltered terms:* between equal weights, length now comes before document frequency. For example, `zebu` (weight 4, 1 document) now precedes `zebra` (weight 4, 4 documents). Suggestions with different weights, including SG12 and SG13, are unchanged.
-- **Measured after implementation** (Node.js, synthetic corpus, warm p50/p95/p99 in ms; `benchmarks/results/2026-12-06-*`). Same-session A/B against `prefixMinLength: 2` at 10k: type-ahead search 13.0/189.8/222.2 → 9.0/134.3/168.1, keystroke (search + suggest) 13.1/198.9/242.2 → 9.4/135.8/172.7. Suggestions went from 8.9/276/595 (M1 review run, previous session) to 0.009/0.094/0.106. The remaining type-ahead tail comes from three-character prefixes, which still expand to hundreds of terms in this syllable-built vocabulary. Dictionary cost: 1k documents, 2.87 → 3.23 MiB uncompressed (+12.5%, +0.09 MiB gzip); 10k, 27.07 → 27.50 MiB (+1.6%, +0.12 MiB gzip). The earlier "about 1%" estimate holds only for larger corpora.
+- **Measured after implementation** (Node.js, synthetic corpus, warm p50/p95/p99 in ms; `benchmarks/results/2026-12-06-*`). Same-session A/B against `prefixMinLength: 2` at 10k: type-ahead search 13.0/189.8/222.2 -> 9.0/134.3/168.1, keystroke (search + suggest) 13.1/198.9/242.2 -> 9.4/135.8/172.7. Suggestions went from 8.9/276/595 (M1 review run, previous session) to 0.009/0.094/0.106. The remaining type-ahead tail comes from three-character prefixes, which still expand to hundreds of terms in this syllable-built vocabulary. Dictionary cost: 1k documents, 2.87 -> 3.23 MiB uncompressed (+12.5%, +0.09 MiB gzip); 10k, 27.07 -> 27.50 MiB (+1.6%, +0.12 MiB gzip). The earlier "about 1%" estimate holds only for larger corpora.
 - **M1 closure rerun** (`benchmarks/results/2026-12-06-e95fff6-dirty-win32-node24-1k-10k-m1-closure.json`, with the tie-breaker; warm p50/p95/p99 in ms). At 10k:
   - suggestions: 0.013/0.163/0.257;
   - type-ahead search: 11.8/157.4/228.4;
@@ -340,57 +340,57 @@ These choices were made while implementing `@yoursearch/core`. Each refines or d
 
   The search path is unchanged since the run above, so the higher type-ahead tail (157 ms against 134 ms) is run-to-run variance on this machine, not a regression. Report core tail latency as a range, not a single number.
 - **Not adopted:** approximate totals and facets (explicitly rejected; totals and facets stay exact), capped prefix expansion for search, and a multi-entry cache.
-- **SG03 (`react que` → `react query`), fixed in the M1 closure.** On the golden corpus only the react-query page matches `react` together with a completion of `que`. Every completion (`queries`, `query`, `queryclientprovider`, `queryfn`, `querykey`) therefore receives the same score, 665.513778. Code-point order used to put `queries` first. The approved tie-breaker puts `query` (2 additional characters) before `queries` (4). An earlier note attributed SG03 to `queries` scoring higher; measurement showed that the scores are equal. The tie-breaker's regression tests cover:
+- **SG03 (`react que` -> `react query`), fixed in the M1 closure.** On the golden corpus only the react-query page matches `react` together with a completion of `que`. Every completion (`queries`, `query`, `queryclientprovider`, `queryfn`, `querykey`) therefore receives the same score, 665.513778. Code-point order used to put `queries` first. The approved tie-breaker puts `query` (2 additional characters) before `queries` (4). An earlier note attributed SG03 to `queries` scoring higher; measurement showed that the scores are equal. The tie-breaker's regression tests cover:
   - the SG03 order and its equal scores on the golden corpus;
   - the unchanged SG12 and SG13 top-5 orders;
   - equal-length candidates in code-point order, in both the single-term and constrained paths;
   - a longer completion with a higher score staying first;
   - a completion dictionary identical across repeated builds and input orders.
 - **Performance scope (M1 closure).** No further changes to prefix matching, exact totals, facets, or search semantics to chase latency in M1.
-  - **50 ms is a performance goal, not a guaranteed core-search SLA.** The 10k keystroke p95 is 136–155 ms in Node.js across runs, driven by three-character prefixes.
+  - **50 ms is a performance goal, not a guaranteed core-search SLA.** The 10k keystroke p95 is 136-155 ms in Node.js across runs, driven by three-character prefixes.
   - The synthetic **10k corpus is over both configured index budgets** (27.5 MiB raw against the 25 MiB `maxIndexRawBytes`; 7.52 MiB gzip against the 5 MiB `maxIndexTransferBytes`).
   - **50k is an unsupported stress test**, not a capacity claim.
-  - **Browser-level performance is measured in M5** (reference desktop and mobile profiles, SECURITY_AND_PERFORMANCE §5).
-  - Considerations recorded for later milestones, not M1 work (IMPLEMENTATION_ROADMAP M3–M5):
+  - **Browser-level performance is measured in M5** (reference desktop and mobile profiles, SECURITY_AND_PERFORMANCE section 5).
+  - Considerations recorded for later milestones, not M1 work (IMPLEMENTATION_ROADMAP M3-M5):
     - Worker request cancellation and latest-wins scheduling: M3, browser runtime.
     - Input debouncing: M4, UI controller.
     - Browser keystroke latency against the 50 ms and 100 ms targets: M5, release gate.
 
 ## TD-26 M2 Implementation Decisions (Recorded at M2)
 
-Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design. Items 1–3 were decided by the maintainer before implementation (2026-12-08). **All 20 were accepted with M2 (2026-12-10, PR #2).** Item 3 was resolved in M3 planning: no manifest format change (TD-28, M3-D1).
+Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, and the `yoursearch` CLI. Each refines or deviates from the approved design. Items 1-3 were decided by the maintainer before implementation (2026-12-08). **All 20 were accepted with M2 (2026-12-10, PR #2).** Item 3 was resolved in M3 planning: no manifest format change (TD-28, M3-D1).
 
 | # | Decision | Reason |
 | --- | --- | --- |
 | 1 | Code configs need the explicit `--allow-code-config` opt-in (TD-15 changed) | A config file must never execute merely because it exists. JSON stays the default, data-only format. |
-| 2 | `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability`, and `SkipReason` are **type-only** exports of `@yoursearch/core` | An intentional M2 addition to the public API. Both `adapters` and `indexing` need them, and core is their only shared dependency (ARCHITECTURE §3.1). No runtime export, algorithm, or manifest change: a test asserts core's runtime exports are unchanged, and a third-party adapter is compiled against the types. |
+| 2 | `ContentAdapter`, `AdapterContext`, `DocumentDraft`, `SafeFileSystem`, `DiagnosticLogger`, `AdapterDiagnostic`, `IngestionLimits`, `AdapterCapability`, and `SkipReason` are **type-only** exports of `@yoursearch/core` | An intentional M2 addition to the public API. Both `adapters` and `indexing` need them, and core is their only shared dependency (ARCHITECTURE section 3.1). No runtime export, algorithm, or manifest change: a test asserts core's runtime exports are unchanged, and a third-party adapter is compiled against the types. |
 | 3 | `FileRef.gzipBytes` is **deferred to M3** (*resolved in TD-28: not added*) | No manifest format change in M2. The gzip budget is enforced at build time and reported in the publication report. |
-| 4 | The adapter contract is minimal for v0.1: the only capability is `'filesystem'`, and `AdapterContext` has no `fetcher` or `cache` | No placeholder APIs (ARCHITECTURE §2.3). The URL adapter adds them in M7. |
+| 4 | The adapter contract is minimal for v0.1: the only capability is `'filesystem'`, and `AdapterContext` has no `fetcher` or `cache` | No placeholder APIs (ARCHITECTURE section 2.3). The URL adapter adds them in M7. |
 | 5 | `DiagnosticLogger` has two additions to the sketched info/warn/error: `invalid()` (a malformed document, handled by `onInvalid`) and `skip()` (a file excluded by a safety limit, with a reason code) | Adapters must report `INVALID`, `NOT_TEXT`, and `FILE_TOO_LARGE` exclusions so that the publication report can list them. |
 | 6 | File discovery uses an in-house glob matcher and directory walker instead of `node:fs` `glob` (TD-17) | Confinement stays under our control: symbolic links are followed only inside the root, with cycle detection; dotfiles, `node_modules`, `outDir`, and `.yoursearch` are excluded; names are NFC; case and normalization collisions are errors; order is by code point. Supported syntax: `*`, `?`, `**`, `{a,b}`, `[...]`. No dependency. |
-| 7 | Heading anchors are slugged in document order **including** the depth-1 heading that becomes the title, which is then removed (CONTENT_MODEL §4.6 said to remove it first) | `rehype-slug` slugs every heading on the rendered page. Removing the title first would give a later `## Usage` the anchor `usage` where the site renders `usage-1`. |
-| 8 | Inline code stays in the prose `content`. The `code` option (`field`/`content`/`drop`) applies to fenced code blocks (CONTENT_MODEL §6.1 also moved inline code to `code`) | Removing inline code leaves broken sentences in snippets ("call  to clean up"). Identifiers in prose are still found through the code-aware analyzer. |
-| 9 | Mapped JSON ids are prefixed with the source id: `map.id: 'slug'` gives `projects:my-slug`; unmapped records get `<sourceId>:<file key>#<pointer>` | CONTENT_MODEL §4.1 is contradictory (rule 1 vs rule 2). Prefixing prevents collisions between sources. Markdown frontmatter `id` is still used as-is (rule 1). |
-| 10 | Duplicate content (CONTENT_MODEL §4.9) is compared on `title`, `description`, `content`, and `code`, not on `contentHash` | `contentHash` includes `url` (§4.10), so it could never match "the same content under different URLs". `contentHash` is unchanged and still recorded. |
+| 7 | Heading anchors are slugged in document order **including** the depth-1 heading that becomes the title, which is then removed (CONTENT_MODEL section 4.6 said to remove it first) | `rehype-slug` slugs every heading on the rendered page. Removing the title first would give a later `## Usage` the anchor `usage` where the site renders `usage-1`. |
+| 8 | Inline code stays in the prose `content`. The `code` option (`field`/`content`/`drop`) applies to fenced code blocks (CONTENT_MODEL section 6.1 also moved inline code to `code`) | Removing inline code leaves broken sentences in snippets ("call  to clean up"). Identifiers in prose are still found through the code-aware analyzer. |
+| 9 | Mapped JSON ids are prefixed with the source id: `map.id: 'slug'` gives `projects:my-slug`; unmapped records get `<sourceId>:<file key>#<pointer>` | CONTENT_MODEL section 4.1 is contradictory (rule 1 vs rule 2). Prefixing prevents collisions between sources. Markdown frontmatter `id` is still used as-is (rule 1). |
+| 10 | Duplicate content (CONTENT_MODEL section 4.9) is compared on `title`, `description`, `content`, and `code`, not on `contentHash` | `contentHash` includes `url` (section 4.10), so it could never match "the same content under different URLs". `contentHash` is unchanged and still recorded. |
 | 11 | Default source `root` is the common static prefix of the `include` patterns | `content/blog/**/*.md` gives the natural key `post`, not `content/blog/post`. An explicit `root` overrides it. |
-| 12 | Hard ceilings (SECURITY §3.1 †): Markdown/MDX files 16 MiB, JSON files 160 MiB. Fixed per-field limits follow CONTENT_MODEL §2.1; `contentChars` and `codeChars` are configurable | The design marks these limits † without values. Eight times the defaults leaves room for legitimate large files and still bounds memory. |
+| 12 | Hard ceilings (SECURITY section 3.1, limits marked "(capped)"): Markdown/MDX files 16 MiB, JSON files 160 MiB. Fixed per-field limits follow CONTENT_MODEL section 2.1; `contentChars` and `codeChars` are configurable | The design marks these limits as capped without values. Eight times the defaults leaves room for legitimate large files and still bounds memory. |
 | 13 | `id`, `url`, and `type` over their limits make the document invalid (`LIMIT_EXCEEDED`) instead of being truncated | Truncating them would change identity or produce broken links. |
-| 14 | Dates without an offset (`2026-03-14 10:00`) are read as UTC | Reading them as local time would make output depend on the build machine's time zone (ARCHITECTURE §6.3). |
+| 14 | Dates without an offset (`2026-03-14 10:00`) are read as UTC | Reading them as local time would make output depend on the build machine's time zone (ARCHITECTURE section 6.3). |
 | 15 | `script`, `style`, `template`, `iframe`, and `noscript` are dropped in every form: raw HTML blocks, inline tags inside a paragraph, and JSX elements in MDX | Inline tags and JSX elements reach the walker as separate nodes or as components, so their text would otherwise be indexed (as plain text; nothing executes). |
 | 16 | An unreadable previous `manifest.json` (Windows, held open without sharing) does not stop the build: the commit is retried as designed, and that build's GC keeps every existing artifact | Otherwise reading the old manifest failed before the commit retry could run. |
 | 17 | The self-check runs on the **staged** generation, before anything in `outDir` changes | A broken build is never published, rather than detected after publishing. |
 | 18 | `inspect` does not report the distinct-term count | Core exposes no term count publicly, and adding one would change the core API. Sizes, documents by type and source, the largest documents, and the loading tier are reported. |
-| 19 | The Markdown and MDX parsers run without the mdast tree transforms the remark plugins register (with the pinned versions, only `remark-gfm`'s literal-autolink transform). Literal autolinks are still recognized by the tokenizer. | Found by the first M2 CI run. That transform walks the tree recursively, so a deeply nested document overflowed the stack at a depth that depends on the CPU architecture: the same file was indexed on x64 and rejected on macOS arm64, which breaks ARCHITECTURE §6.3. Without it, parsing no longer recurses per nesting level, and depth is bounded only by `astDepth` (content below it is dropped with `AST_DEPTH_EXCEEDED`). Extraction flattens links to their text, so output is unchanged: the determinism report's `buildId`s are identical before and after. |
+| 19 | The Markdown and MDX parsers run without the mdast tree transforms the remark plugins register (with the pinned versions, only `remark-gfm`'s literal-autolink transform). Literal autolinks are still recognized by the tokenizer. | Found by the first M2 CI run. That transform walks the tree recursively, so a deeply nested document overflowed the stack at a depth that depends on the CPU architecture: the same file was indexed on x64 and rejected on macOS arm64, which breaks ARCHITECTURE section 6.3. Without it, parsing no longer recurses per nesting level, and depth is bounded only by `astDepth` (content below it is dropped with `AST_DEPTH_EXCEEDED`). Extraction flattens links to their text, so output is unchanged: the determinism report's `buildId`s are identical before and after. |
 | 20 | `SafeFileSystem` canonicalizes its root with the native `realpath` itself instead of trusting the caller | Found by the first M2 CI run. A root given as `/var/...` on macOS (really `/private/var/...`) or as a Windows 8.3 short name (`C:\Users\RUNNER~1`) made every file appear outside the root, so programmatic builds through `resolveConfig` failed. `loadConfig` already passed a canonical root, so CLI builds were not affected. |
 
 ## TD-27 CI Validation Tiers (Temporary, Recorded 2026-12-10)
 
 - **Context:** GitHub-hosted macOS runners repeatedly failed to start jobs ("not acquired by Runner of type hosted even after multiple attempts"). That blocked ordinary pull requests, although the same commit had already passed on macOS.
 - **Decision:** CI runs at two tiers, from one workflow (`ci.yml` calling `ci-matrix.yml`):
-  - **Partial** (ordinary pushes and pull requests): Linux and Windows × Node 22 and Node 24, with all checks (format, lint, typecheck, dependency boundaries, tests, determinism reports). No macOS job is created, and the cross-platform determinism comparison is reported as **skipped**. A partial run is never cross-platform validation.
-  - **Full** (a manual run of the CI workflow, whose `full` input defaults to on): Linux, macOS, and Windows × Node 22 and Node 24, then the determinism comparison. That comparison first requires all six reports.
-- **Policy:** a full run on the head commit is **required before milestone acceptance and before every release candidate**. Its checks attach to that commit, so they appear on the pull request. The I3 guarantee and the §6.3 and §6.6 platform tests (ARCHITECTURE) are proven only by full runs.
-- **Branch protection:** if it is configured, require only the Linux and Windows `validate / test (…)` checks. Don't require the macOS checks: they don't exist in partial runs, so they would stay pending. Don't require `validate / cross-platform determinism` either: GitHub counts a skipped required check as passed.
+  - **Partial** (ordinary pushes and pull requests): Linux and Windows x Node 22 and Node 24, with all checks (format, lint, typecheck, dependency boundaries, tests, determinism reports). No macOS job is created, and the cross-platform determinism comparison is reported as **skipped**. A partial run is never cross-platform validation.
+  - **Full** (a manual run of the CI workflow, whose `full` input defaults to on): Linux, macOS, and Windows x Node 22 and Node 24, then the determinism comparison. That comparison first requires all six reports.
+- **Policy:** a full run on the head commit is **required before milestone acceptance and before every release candidate**. Its checks attach to that commit, so they appear on the pull request. The I3 guarantee and the section 6.3 and section 6.6 platform tests (ARCHITECTURE) are proven only by full runs.
+- **Branch protection:** if it is configured, require only the Linux and Windows `validate / test (...)` checks. Don't require the macOS checks: they don't exist in partial runs, so they would stay pending. Don't require `validate / cross-platform determinism` either: GitHub counts a skipped required check as passed.
 - **Revisit:** return macOS to every pull request once hosted macOS capacity is reliable again.
 - **As implemented (M3, step S11):** both tiers also run the browser-runtime checks on Linux only. The `validate / browsers (ubuntu-latest, Node 24)` job runs `pnpm test:e2e` in Chromium, Firefox, and WebKit, with the browser builds cached per Playwright version (TD-28 M3-D12, risk R9). The Linux Node 24 test job runs the bundle-size gate (`pnpm bundle-size`, gzip level 9), the authoritative measurement (TD-28 T5). The other test jobs upload their size reports for comparison and do not gate. If branch protection is configured, the browsers check can be required: it exists in both tiers.
 - **Status:** adopted as the **temporary** CI policy at M2 acceptance (2026-12-10). It stays in force until the revisit condition above is met. Full macOS validation remains **mandatory** at every milestone acceptance and every release-candidate gate. TD-27 only removes it from ordinary pushes and pull requests.
@@ -402,8 +402,8 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 ## TD-28 M3 Browser Runtime Decisions (Approved in Planning, 2026-12-10)
 
-- **Context:** M3 builds `@yoursearch/runtime-browser` and `examples/basic`. Before implementation, the maintainer reviewed the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) in three revisions and approved decisions M3-D1 … M3-D16 and trade-offs T1–T6 on 2026-12-10.
-- **Status:** **implemented and accepted** (2026-12-12; full CI run [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a`; merged to `main` by PR #4, merge commit `4994515`; S12 full run [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6`). The clarifications and amendment approved during implementation are in the table below; the implementation deviations are under "As implemented (M3)" at the end of this record. ARCHITECTURE (§3.2.1, §3.6, §5.2, §6.5, §7.1, §8.1, §9) and SECURITY_AND_PERFORMANCE (§2.7, §3.4, §4.4, §5) carry "As implemented (M3)" notes where they differ from the Task 0 sketch. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) has the complete per-step list, the test coverage, the browser limitations, and the acceptance evidence.
+- **Context:** M3 builds `@yoursearch/runtime-browser` and `examples/basic`. Before implementation, the maintainer reviewed the [M3 planning review](./reviews/M3_PLANNING_REVIEW.md) in three revisions and approved decisions M3-D1 to M3-D16 and trade-offs T1-T6 on 2026-12-10.
+- **Status:** **implemented and accepted** (2026-12-12; full CI run [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a`; merged to `main` by PR #4, merge commit `4994515`; S12 full run [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6`). The clarifications and amendment approved during implementation are in the table below; the implementation deviations are under "As implemented (M3)" at the end of this record. ARCHITECTURE (section 3.2.1, section 3.6, section 5.2, section 6.5, section 7.1, section 8.1, section 9) and SECURITY_AND_PERFORMANCE (section 2.7, section 3.4, section 4.4, section 5) carry "As implemented (M3)" notes where they differ from the Task 0 sketch. The [M3 implementation report](./reviews/M3_IMPLEMENTATION_REPORT.md) has the complete per-step list, the test coverage, the browser limitations, and the acceptance evidence.
 - **Scope boundaries:**
   - No change to core's source or public API (the only core addition is a test, M3-D1b).
   - No manifest format change.
@@ -416,15 +416,15 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | M3-D2 | **Runtime-owned errors.** Core's `ErrorCode` and `YourSearchError` are unchanged. `runtime-browser` defines `SearchClientError` (`code`, `retryable`) with `INDEX_FETCH_FAILED`, `INDEX_TOO_LARGE`, `INDEX_INTEGRITY_FAILED`, `WORKER_FAILED`, `ABORTED`, `INTERNAL_ERROR`. Errors raised by core are re-created as the caller's `YourSearchError` at the executor boundary. Every client rejection is one of the two classes. `SearchClientError` does not extend `YourSearchError`. | Core stays free of browser transport semantics. `YourSearchError.code` is typed `ErrorCode`, so a subclass can't widen it without a core change. Callers distinguish errors by `code`. |
 | M3-D3 | Artifacts resolve against the manifest's final URL. Every response (manifest after redirects, every artifact) must keep the configured manifest URL's origin, otherwise `INDEX_FETCH_FAILED` (not retryable). A cross-origin manifest is allowed with CORS. | Defense in depth on top of `parseManifest`'s bare-file-name rule; supports CDN-hosted indexes. |
 | M3-D4 | SHA-256 through `crypto.subtle`; `integrity: 'unavailable'` in insecure contexts; exact byte length always enforced; no JS SHA-256; no option to skip verification. | Keeps TD-20; no use case for turning a safety check off. |
-| M3-D5 | A transient chunk network error fails only that request. A chunk 404/410, size or hash mismatch, invalid UTF-8, or malformed chunk **invalidates the generation**: `ready → error` (retryable). Every outstanding and queued request of that generation (suggestions included) rejects with the same error (T6). A single main-thread delivery point guarantees that no result from an invalidated generation reaches a caller. No automatic reload. | Fresh CI builds publish one generation, so long-lived tabs lose old chunks on deploy. A reload is the only consistent recovery, and generations never mix. |
-| M3-D6 | Fall back to the main thread only for Worker-specific failures (no `Worker`, construction throws, `error` before `hello`, incompatible `hello`, unexpected failure before `ready`). Coded loading errors go to `error`. A crash after `ready` gives `WORKER_FAILED` (retryable). Optional `fallback` reason in the ready state. Full lifecycle contract (cases L1–L16): planning review §6.5. No startup timeout unless browser tests show an engine that fires no `error` event. | Main-thread retries of fetch, size, integrity, or format failures would only repeat them. Fallbacks must be visible to developers. |
+| M3-D5 | A transient chunk network error fails only that request. A chunk 404/410, size or hash mismatch, invalid UTF-8, or malformed chunk **invalidates the generation**: `ready -> error` (retryable). Every outstanding and queued request of that generation (suggestions included) rejects with the same error (T6). A single main-thread delivery point guarantees that no result from an invalidated generation reaches a caller. No automatic reload. | Fresh CI builds publish one generation, so long-lived tabs lose old chunks on deploy. A reload is the only consistent recovery, and generations never mix. |
+| M3-D6 | Fall back to the main thread only for Worker-specific failures (no `Worker`, construction throws, `error` before `hello`, incompatible `hello`, unexpected failure before `ready`). Coded loading errors go to `error`. A crash after `ready` gives `WORKER_FAILED` (retryable). Optional `fallback` reason in the ready state. Full lifecycle contract (cases L1-L16): planning review section 6.5. No startup timeout unless browser tests show an engine that fires no `error` event. | Main-thread retries of fetch, size, integrity, or format failures would only repeat them. Fallbacks must be visible to developers. |
 | M3-D7 | Strict latest-wins per lane (`search`, `suggest`), one engine slot, at most one pending request per lane. Superseded requests (queued or in flight) reject with `ABORTED`. The slot is released after core's synchronous engine phase. No cancel message. Caller signals reject immediately and are never forwarded to core. | A started engine query can't be interrupted. Dropping stale work before it starts and discarding late results gives every realistic guarantee. |
-| M3-D8 | Protocol v1. Main→Worker: `init`, `search`, `suggest`. Worker→main: `hello`, `progress`, `ready`, `released`, `result`, `error`. `ready` is the only readiness signal. `ready` and `result` carry `buildId`. Main checks that every result's envelope `buildId` and response `buildId` equal the generation's `buildId` from `ready`, and treats a mismatch as a protocol violation. Core response types are unchanged. | Explicit readiness; results provably belong to the generation that produced them. |
+| M3-D8 | Protocol v1. Main->Worker: `init`, `search`, `suggest`. Worker->main: `hello`, `progress`, `ready`, `released`, `result`, `error`. `ready` is the only readiness signal. `ready` and `result` carry `buildId`. Main checks that every result's envelope `buildId` and response `buildId` equal the generation's `buildId` from `ready`, and treats a mismatch as a protocol violation. Core response types are unchanged. | Explicit readiness; results provably belong to the generation that produced them. |
 | M3-D9 | A self-contained `worker.js` (esbuild), created by default from a relative `new URL('./worker.js', import.meta.url)`. The main-thread fallback is a code-split chunk loaded by dynamic `import()`. A standalone client build for pages without a bundler. | Core is downloaded once in the normal path; the same host code runs in both modes. |
-| M3-D10 | Public options: `manifestUrl`, `worker` (`false` or a factory), `preload` (`'none'` default, `'eager'`, `'idle'`), `maxIndexRawBytes`, `docStoreCacheBytes`. The §3.6 sketch's `integrity`, `maxIndexTransferBytes`, `fetch`, `'intent'`, and `worker: true` are removed. `preload()` never rejects. | Smallest useful API. "Intent" is a UI pattern (call `preload()` on focus), not something the runtime can detect. |
-| M3-D11 | Bundle budgets, gzip bytes, **amended 2026-12-11** after the S7 measurement (first approved as 20,000 / 20,000 / 6,000 provisional): standalone Worker ≤ **22,000**; main-thread fallback chunk(s) including the engine ≤ **21,500** (T4); client initial load, meaning the entry plus every chunk it imports statically, ≤ **6,750**. These are M3 budgets, reviewed again at M5. One script with identical minification and gzip-9 settings locally and in CI; raw and gzip sizes reported separately. The CI run (Linux, Node 24) is authoritative (T5). An overrun stops work and needs a separate review and approval; budgets are never raised silently. | The plan assumed about 15,970 bytes gzip for core plus MiniSearch. S7 measured 16,583 for the part the host uses, plus about 5,000 of runtime code in the Worker. A focused optimization pass could not reach 20,000 without losing diagnostics. |
+| M3-D10 | Public options: `manifestUrl`, `worker` (`false` or a factory), `preload` (`'none'` default, `'eager'`, `'idle'`), `maxIndexRawBytes`, `docStoreCacheBytes`. The section 3.6 sketch's `integrity`, `maxIndexTransferBytes`, `fetch`, `'intent'`, and `worker: true` are removed. `preload()` never rejects. | Smallest useful API. "Intent" is a UI pattern (call `preload()` on focus), not something the runtime can detect. |
+| M3-D11 | Bundle budgets, gzip bytes, **amended 2026-12-11** after the S7 measurement (first approved as 20,000 / 20,000 / 6,000 provisional): standalone Worker <= **22,000**; main-thread fallback chunk(s) including the engine <= **21,500** (T4); client initial load, meaning the entry plus every chunk it imports statically, <= **6,750**. These are M3 budgets, reviewed again at M5. One script with identical minification and gzip-9 settings locally and in CI; raw and gzip sizes reported separately. The CI run (Linux, Node 24) is authoritative (T5). An overrun stops work and needs a separate review and approval; budgets are never raised silently. | The plan assumed about 15,970 bytes gzip for core plus MiniSearch. S7 measured 16,583 for the part the host uses, plus about 5,000 of runtime code in the Worker. A focused optimization pass could not reach 20,000 without losing diagnostics. |
 | M3-D12 | New dev dependencies `esbuild` and `@playwright/test` (exact pins, at least 7 days old), added when their steps start. An in-house fault-injecting static server. A Linux Playwright job (Chromium, Firefox, WebKit) and a bundle-size step in the partial CI tier. | TD-03 and TD-13 as designed. Real HTTP covers Worker-originated requests in every engine. |
-| M3-D13 | Parity tests require full `SearchResponse` equality across Node, the main thread, and the Worker. | Stronger than the ARCHITECTURE §9.1 minimum, which remains the contract. |
+| M3-D13 | Parity tests require full `SearchResponse` equality across Node, the main thread, and the Worker. | Stronger than the ARCHITECTURE section 9.1 minimum, which remains the contract. |
 | M3-D14 | Load-phase User Timing marks only; no per-query marks and no public debug hook until M5. | Bounded timeline entries on long-lived pages. |
 | M3-D15 | `examples/basic`: vanilla TypeScript compiled with `tsc`, standalone runtime files from the same origin, an index built by the workspace CLI, served by any static server, `preload()` on focus, text-node rendering only. | Proves I1 and I5 without a bundler. |
 | M3-D16 | The manifest is always fetched with `cache: 'no-cache'`. On retry, artifacts that failed size or hash checks are refetched with `cache: 'reload'`. Browser manifest cap 1 MiB. | Mid-deploy recovery; a corrupt response cached under an immutable name must not fail forever. |
@@ -440,7 +440,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | T5 | The CI bundle measurement is authoritative; local runs use the identical script and record any difference. |
 | T6 | On generation invalidation, other outstanding requests reject with the same error as the failing request. |
 
-**Tests and sequence:** the planning review's testing matrix (§9) and steps S0–S12 (§13) are the M3 plan. S0 is this record plus the documentation status corrections.
+**Tests and sequence:** the planning review's testing matrix (section 9) and steps S0-S12 (section 13) are the M3 plan. S0 is this record plus the documentation status corrections.
 
 **Clarifications and amendments approved during implementation** (the planning review lists the same ones under "Clarifications and Amendments Approved During Implementation"; the other deviations reported per step are recorded with the M3 completion in S12). An amendment changes an approved decision and is marked as such:
 
@@ -463,7 +463,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | 4 | A chunk redirected to another origin fails that request (`INDEX_FETCH_FAILED`, not retryable) without invalidating the generation | Not in M3-D5's list of generation-loss signals |
 | 5 | Reload paths accumulate for the client's lifetime | A chunk that failed in one generation may be fetched lazily in a later one |
 | 6 | Loading progress is throttled (every min(256 KiB, 5 %), on a total change, at completion) and never decreases across a fallback restart | Bounded notifications; no visible regression when the main thread restarts the load |
-| 7 | Protocol checks stricter than §6.5, all fail-closed: a `reloadPath` on a non-ending request error, `totalBytes` changing mid-load, `hello` after `ready` | T2 |
+| 7 | Protocol checks stricter than section 6.5, all fail-closed: a `reloadPath` on a non-ending request error, `totalBytes` changing mid-load, `hello` after `ready` | T2 |
 | 8 | Worker `error` events are not suppressed, so browsers still log Worker errors | Diagnostics for developers |
 | 9 | No separate WebWorker tsconfig; `RUNTIME` is generated from `package.json` at build time | The Worker entry uses only members the DOM global has; one source for the version |
 | 10 | The client's bundler-consumer initial load (`dist/index.js` bundled in memory with the fixed settings) is measured and held to the client budget | The S11 gate's option "measure", taken; 6,359 at acceptance |
@@ -471,16 +471,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 ## TD-29 M4 Search UI Decisions (Approved in Planning, 2026-12-12)
 
-- **Context:** M4 builds `@yoursearch/ui` (framework-free controller, React bindings, components, CSS) and `examples/documentation` on the public `SearchClient` of M3. The maintainer reviewed the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 1) on 2026-12-12. Decisions M4-D1 … M4-D22 were **approved in principle with qualifications**, and seven planning revisions were required. Revision 2 of the review applies them.
-- **Status:** **approved, not implemented.** Work happens on branch `milestone/m4-ui`, created from `origin/main` at `c6be87f`. The review's §11 test plan and §13 steps S0–S11 are the plan, and every step stops for approval. This record is step S0.
+- **Context:** M4 builds `@yoursearch/ui` (framework-free controller, React bindings, components, CSS) and `examples/documentation` on the public `SearchClient` of M3. The maintainer reviewed the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 1) on 2026-12-12. Decisions M4-D1 to M4-D22 were **approved in principle with qualifications**, and seven planning revisions were required. Revision 2 of the review applies them.
+- **Status:** **approved, not implemented.** Work happens on branch `milestone/m4-ui`, created from `origin/main` at `c6be87f`. The review's section 11 test plan and section 13 steps S0-S11 are the plan, and every step stops for approval. This record is step S0.
 - **Scope boundaries (M4-D2):**
   - No change to `@yoursearch/core`, `@yoursearch/runtime-browser`, the manifest format, the CLI, the M3 bundle budgets, or the CI workflow files.
   - The UI consumes only the public `SearchClient` interface. It does not index, rank, process queries, hydrate documents, schedule requests, or manage Workers.
 
 | # | Decision | Reason |
 | --- | --- | --- |
-| M4-D1 | One package `@yoursearch/ui` with the subpaths `./controller`, `./react`, `./styles.css`, `./base.css`; no root export | ARCHITECTURE §2.3: split only when a second binding exists. Subpaths keep React out of controller-only imports |
-| M4-D2 | Scope boundary above | Every M3 API finding has an answer on the UI side (review §2.10) |
+| M4-D1 | One package `@yoursearch/ui` with the subpaths `./controller`, `./react`, `./styles.css`, `./base.css`; no root export | ARCHITECTURE section 2.3: split only when a second binding exists. Subpaths keep React out of controller-only imports |
+| M4-D2 | Scope boundary above | Every M3 API finding has an answer on the UI side (review section 2.10) |
 | M4-D3 | `@yoursearch/core` as a dependency (types only); `@yoursearch/runtime-browser` as a peer; `react` as an optional peer; no `react-dom` peer. **Condition:** the generated declaration imports and pnpm's behaviour are verified before the manifest entries are final | The application already owns the runtime version; one copy; no runtime import of either package from `ui` |
 | M4-D4 | React peer range `^18.3 \|\| ^19` (TD-12 unchanged), written against the 18.3 API subset; **a reduced React 18.3 Playwright lane is required** | No untested support claim |
 | M4-D5 | One controller per client per active search session; the components of one provider share it. A concurrent independent session needs its own client | The runtime's latest-wins lanes belong to the client, not to the caller |
@@ -491,11 +491,11 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | M4-D10 | Suggestions (`client.suggest`) are not used by the M4 UI | Not among the planned components; avoids competing for the engine slot |
 | M4-D11 | Load-more pagination (append) within core's limits (`maxOffset` option, default 500) | The existing `limit` and `offset` API |
 | M4-D12 | Facets are opt-in (`facets` option, default false); the filter UI is built from response facets and appears after a query | Counting costs time linear in the matches; an empty query matches nothing |
-| M4-D13 | Trailing debounce of **120 ms, provisional** (tuned with M5 data); none for filters, submit, retry, load more, or connect; dedupe by an NFC-trimmed key | SECURITY_AND_PERFORMANCE §3.4; TD-25 |
+| M4-D13 | Trailing debounce of **120 ms, provisional** (tuned with M5 data); none for filters, submit, retry, load more, or connect; dedupe by an NFC-trimmed key | SECURITY_AND_PERFORMANCE section 3.4; TD-25 |
 | M4-D14 | Plain CSS in `@layer yoursearch.base` and `yoursearch.theme`; `base.css` and `styles.css`; `--ys-*` custom properties; dark mode through `prefers-color-scheme` and `data-ys-theme`; no inline styles; no Tailwind | TD-12; strict CSP and server rendering |
 | M4-D15 | Native `<dialog>` with `showModal()`, explicit focus restoration, the Ctrl/⌘+K shortcut; no single-character shortcut | Native modality without a focus-trap library or portal; WCAG 2.1.4 does not apply |
 | M4-D16 | New development dependencies: React and `react-dom`, `@types/react`, `@types/react-dom`, `@axe-core/playwright` (axe-core is MPL-2.0; development only, license confirmed at admission), optionally `eslint-plugin-react-hooks`; Vite 8.4.0 (already locked) for the example, `@vitejs/plugin-react` only if needed. No jsdom and no Testing Library (TD-13). Exact versions are chosen at their steps under TD-02 | Real-browser component tests; dependency admission policy |
-| M4-D17 | React is permitted as a dependency of private examples. Among published packages, only `ui` may depend on React, and only as a peer (ARCHITECTURE §3.1 rule 5; `scripts/check-deps.ts` rule 2 changes when the example is created, step S8) | `examples/documentation` is a React application |
+| M4-D17 | React is permitted as a dependency of private examples. Among published packages, only `ui` may depend on React, and only as a peer (ARCHITECTURE section 3.1 rule 5; `scripts/check-deps.ts` rule 2 changes when the example is created, step S8) | `examples/documentation` is a React application |
 | M4-D18 | The documentation example copies `docs/*.md` (not `docs/reviews/`) and the package READMEs into a gitignored folder at build time; it adds self-authored MDX guides and a JSON error-code reference | Configured paths are confined to the config's directory |
 | M4-D19 | A constrained, in-example mdast-to-React renderer using the already pinned unified packages and `github-slugger`. Every node type is supported or has a defined fallback, with a build warning; negative fixtures for unsupported Markdown and MDX constructs | No new dependency, no HTML strings, anchors that match the index |
 | M4-D20 | UI bundle sizes are **measured only** (step S7, the M3 settings). **No UI budget is approved**; a proposal follows the measurement and needs its own approval. Calibration of all budgets stays at M5 | The M3 precedent: measure before budgeting |
@@ -549,7 +549,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).
-- The **500 ms announcement delay**: results are announced once they are stable for that long (review §5.11). It stays provisional until the manual NVDA and VoiceOver validation, and the confirmed value is recorded here before M4 acceptance.
+- The **500 ms announcement delay**: results are announced once they are stable for that long (review section 5.11). It stays provisional until the manual NVDA and VoiceOver validation, and the confirmed value is recorded here before M4 acceptance.
 
 **Required planning revisions** (applied in revision 2 of the review):
 
@@ -582,4 +582,4 @@ A new runtime dependency must:
 
 ## Open Questions Referenced Above
 
-Still open: Q7 (CJK analysis), Q9 (Tailwind in examples), Q11 (npm naming). Resolved at M0/M1 approval: Q6 (no phrase search), Q10 (ESLint + typescript-eslint + Prettier), Q13 (declarative analyzer only), Q16 (macOS in CI). Resolved in revision 2: Q1 (one record per document, with heading retention), Q2 (`excerpt` default), Q3 (Node `>=22.18`), Q5 (robots.txt respected by default), Q12 (structured filters, no query language). The complete list is in [IMPLEMENTATION_ROADMAP.md §6](./IMPLEMENTATION_ROADMAP.md#6-open-technical-questions).
+Still open: Q7 (CJK analysis), Q9 (Tailwind in examples), Q11 (npm naming). Resolved at M0/M1 approval: Q6 (no phrase search), Q10 (ESLint + typescript-eslint + Prettier), Q13 (declarative analyzer only), Q16 (macOS in CI). Resolved in revision 2: Q1 (one record per document, with heading retention), Q2 (`excerpt` default), Q3 (Node `>=22.18`), Q5 (robots.txt respected by default), Q12 (structured filters, no query language). The complete list is in [IMPLEMENTATION_ROADMAP.md section 6](./IMPLEMENTATION_ROADMAP.md#6-open-technical-questions).

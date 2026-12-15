@@ -1,5 +1,5 @@
 /**
- * Tests against the built package, not the sources (M4 planning review section 11.6, B-1 …
+ * Tests against the built package, not the sources (M4 planning review section 11.6, B-1 to
  * B-5): the exports and published files, the import graph and content of dist/ and of its
  * bundles, the stylesheets, a consumer project type-checked against the built declarations,
  * and the size report.

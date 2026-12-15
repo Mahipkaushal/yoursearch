@@ -2,7 +2,7 @@
  * Client state and preload strategies in real browsers, in both execution modes:
  *
  * - T-C1: the exact sequence of states `subscribe` receives across a load, a generation
- *   loss (`ready → error`), a retry, and `destroy()`: no initial notification, loading
+ *   loss (`ready -> error`), a retry, and `destroy()`: no initial notification, loading
  *   progress that only grows up to the declared index size, and nothing after `destroy()`.
  *   (The Worker-failure path to `error` is T-WL2 in lifecycle.spec.ts.)
  * - T-C3: `preload: 'none'` makes no request until the first call; `'eager'` and `'idle'`
@@ -60,7 +60,7 @@ const artifactRequests = (site: FaultServer): number =>
 
 for (const mode of MODES) {
   test.describe(`client state (${mode.name})`, () => {
-    test('T-C1: subscribe sees every transition, including ready → error, exactly', async ({
+    test('T-C1: subscribe sees every transition, including ready -> error, exactly', async ({
       harness,
       site,
     }) => {

@@ -27,7 +27,7 @@ export const DEFAULT_LIMITS: ResolvedLimits = {
 };
 
 /**
- * Hard ceilings for the limits marked † in SECURITY_AND_PERFORMANCE section 3.1. Raising a
+ * Hard ceilings for the limits marked "(capped)" in SECURITY_AND_PERFORMANCE section 3.1. Raising a
  * limit above its ceiling requires the `--allow-unsafe-limits` CLI flag (`allowUnsafeLimits`).
  */
 export const HARD_CEILINGS: Readonly<Partial<Record<keyof ResolvedLimits, number>>> = {

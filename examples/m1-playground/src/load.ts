@@ -31,8 +31,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8
 /**
  * Build an index in memory and open it again from text, through the public API only:
  *
- *   buildIndex → assembleManifest → serializeManifest      (what a build step publishes)
- *   parseManifest → parseSerializedPartition → openIndex   (what a runtime loads)
+ *   buildIndex -> assembleManifest -> serializeManifest      (what a build step publishes)
+ *   parseManifest -> parseSerializedPartition -> openIndex   (what a runtime loads)
  *
  * The "files" stay in a Map instead of on disk. Writing them out and serving them is
  * the M2 build pipeline's job; this example does not do that.
@@ -68,7 +68,7 @@ export function loadPlayground(
     { name: 'yoursearch', version: '0.0.0-playground', adapters: [] },
     refs,
   );
-  // buildId = sha256 of the canonical manifest without buildId (ARCHITECTURE §3.2.1).
+  // buildId = sha256 of the canonical manifest without buildId (ARCHITECTURE section 3.2.1).
   const manifestText = serializeManifest({
     ...unidentified,
     buildId: sha256(serializeManifest(unidentified)),

@@ -27,7 +27,7 @@ Query categories: common and rare single terms, multi-term, type-ahead prefixes,
 
 `--prefix-min-length N` overrides `query.prefixMinLength` for same-session A/B comparisons (the result file name gets a `-prefixminN` suffix).
 
-The synthetic corpus (`src/synthetic.ts`) uses a Zipf(1) vocabulary with about 8% code identifiers and a long-tailed length distribution (mean ≈ 330 words). It uses only integer arithmetic and division, so it is identical on every platform. Its syllable-built vocabulary shares prefixes heavily, which makes short type-ahead prefixes a worst case.
+The synthetic corpus (`src/synthetic.ts`) uses a Zipf(1) vocabulary with about 8% code identifiers and a long-tailed length distribution (mean about 330 words). It uses only integer arithmetic and division, so it is identical on every platform. Its syllable-built vocabulary shares prefixes heavily, which makes short type-ahead prefixes a worst case.
 
 **Noise.** Laptops throttle. Compare runs only from the same machine and session, and interleave A/B variants when evaluating a change.
 

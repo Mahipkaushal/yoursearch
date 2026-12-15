@@ -4,7 +4,7 @@
  * main thread and drives an executor through the `Launch` contract, so it behaves the same
  * whether the host runs on the main thread or in a Worker.
  *
- * **States.** `idle` → `loading` → `ready`, or → `error`. `ready` → `error` when the
+ * **States.** `idle` -> `loading` -> `ready`, or -> `error`. `ready` -> `error` when the
  * generation is lost (M3-D5) or its Worker fails (`WORKER_FAILED`, M3-D6). A retry (`preload()` in a retryable `error`) goes back to
  * `loading` with a new generation. `destroy()` freezes the state.
  *

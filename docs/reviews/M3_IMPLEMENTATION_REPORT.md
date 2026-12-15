@@ -11,7 +11,7 @@ This report separates six things: what was **planned**, what was **implemented**
 | --- | --- | --- |
 | `@yoursearch/runtime-browser` | Loader with size and SHA-256 checks, Worker execution with main-thread fallback, protocol v1, preload strategies, `ClientState`, document-store LRU, standalone Worker bundle (TD-28) | All of it, in `packages/runtime-browser` |
 | `examples/basic` | Vanilla TypeScript, `tsc`, standalone runtime files, CLI-built index, any static server, `preload()` on focus, text-node rendering (M3-D15) | All of it, in `examples/basic`, plus a dependency-free static server for convenience |
-| Tests | Planning review §9: Vitest (V) and Playwright (P) in Chromium, Firefox, and WebKit | 116 test IDs, all covered. T-K10 was open at acceptance and was covered afterwards by a runtime-level test in `16cfcd6` (section 7) |
+| Tests | Planning review section 9: Vitest (V) and Playwright (P) in Chromium, Firefox, and WebKit | 116 test IDs, all covered. T-K10 was open at acceptance and was covered afterwards by a runtime-level test in `16cfcd6` (section 7) |
 | Bundle budgets | Worker 22,000; fallback 21,500; client initial load 6,750 gzip bytes (M3-D11 as amended) | Worker 21,592; fallback 20,734; client initial 6,356; bundler-consumer initial 6,359 (Linux CI = local) |
 | CI | Linux Playwright job and bundle-size gate in the partial tier (M3-D12) | `validate / browsers` and the size gate in both tiers (S11) |
 | Core | No source change; one test (M3-D1b) | No core source change. One test, plus the approved `./errors` subpath export (a `package.json` change, 2026-12-11) |
@@ -44,7 +44,7 @@ All steps were committed on `milestone/m3-browser-runtime`. The branch was first
 
 | Step | Commits | Content |
 | --- | --- | --- |
-| S0 | `db42eda` | TD-28, the planning review, status lines, SECURITY §3.4 table fix |
+| S0 | `db42eda` | TD-28, the planning review, status lines, SECURITY section 3.4 table fix |
 | S1 | `6d5f3c3` | Package scaffold, `SearchClientError`, check-deps and ESLint rules, core M3-D1b test |
 | S2 | `8cae853` | Manifest stage and URL rules |
 | S3 | `4c72f98` | Exact-size artifact download, SHA-256 through `crypto.subtle` |
@@ -89,7 +89,7 @@ All deviations below were reported at their step and **approved by the maintaine
 | S4 | Chunk ceiling checked when the manifest is read (`INDEX_TOO_LARGE` before any download) | Approved |
 | S4 | `@yoursearch/indexing` as a workspace devDependency for T-P1 | Approved |
 | S4 | Pinning follows request order | Approved |
-| S4 | A chunk redirected to another origin fails that request (`INDEX_FETCH_FAILED`, not retryable) without invalidating the generation | Approved. §7.2 does not list the case; the S9 browser test asserts only the rejection |
+| S4 | A chunk redirected to another origin fails that request (`INDEX_FETCH_FAILED`, not retryable) without invalidating the generation | Approved. Section 7.2 does not list the case; the S9 browser test asserts only the rejection |
 | S5 | `createSearchClient` exported in S6, not S5 | Approved |
 | S5 | T-G1 tested as clarified (above) | Approved; recorded in TD-28 |
 | S5 | T-L1: 19 callers settle `ABORTED` (18 never run plus the superseded in-flight request) | Approved |
@@ -112,7 +112,7 @@ All deviations below were reported at their step and **approved by the maintaine
 | S8/S9 | T-WL8 "before ready" fixed as a test-only change: the test holds the index response until the malformed message has been handled (`3768c34`) | Approved separately |
 | S9 | T-G1 in the browser covers the search-lane case; the suggestion cases stay in Vitest (a suggestion has no I/O to hold) | Approved |
 | S9 | T-D2 simulates a stale cache in front of the site (the client always revalidates the manifest) | Approved |
-| S9 | T-O4 also has a variant without CORS: the browser blocks the redirect, a retryable network failure (§7.1) | Approved |
+| S9 | T-O4 also has a variant without CORS: the browser blocks the redirect, a retryable network failure (section 7.1) | Approved |
 | S9 | T-K8 runs in all three browsers (plan: Chromium); T-D3 and T-G5 share a test | Approved |
 | S10 | Dependency-free static server in the example; Vitest tests for the example's code | Approved |
 | S10 | T-E2 uses a stricter CSP than T-W5 (adds `default-src 'none'`, `style-src`, `img-src`, `base-uri`, `form-action`) | Approved |
@@ -128,12 +128,12 @@ All deviations below were reported at their step and **approved by the maintaine
 **Counts at acceptance** (`800de7a`):
 
 - Vitest (`pnpm test`): 45 files; 1,046 passed, 3 expected fail, 2 skipped. The expected failures and skips belong to earlier milestones (core's documented expected failures, and platform-conditional tests).
-- Playwright, runtime suites (`packages/runtime-browser/e2e`, per browser): Chromium 112 passed; Firefox 106 passed and 6 skipped; WebKit 106 passed and 6 skipped. The skipped tests are the six T-I3 tests, which run in **Chromium only** by design (planning review §9.4).
+- Playwright, runtime suites (`packages/runtime-browser/e2e`, per browser): Chromium 112 passed; Firefox 106 passed and 6 skipped; WebKit 106 passed and 6 skipped. The skipped tests are the six T-I3 tests, which run in **Chromium only** by design (planning review section 9.4).
 - Playwright, example suite (`examples/basic/e2e`): T-E1 and T-E2 pass in Chromium, Firefox, and WebKit.
 
 Where a row's tool includes P, the Playwright test runs in all three browsers unless noted. Exceptions: T-I3 runs in Chromium only. T-I4 and T-R4 run everywhere, but WebKit on Windows cannot show the cache behaviour they check (section 8).
 
-**Test IDs** (planning review §9), with the files that cite each ID:
+**Test IDs** (planning review section 9), with the files that cite each ID:
 
 | ID | Planned tool | Where |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ Where a row's tool includes P, the Playwright test runs in all three browsers un
 | T-K9 | V | `docstore.test.ts` |
 | T-K10 | V | `client-local.test.ts` (added in `16cfcd6`, after acceptance): main-thread client with integrity `'unavailable'` (no SHA-256 check); a chunk missing an indexed document, served at its declared length, gives core `DOCSTORE_INVALID`; the client stays `ready`; other chunks are still served (section 7) |
 | T-P1 | V | `parity.test.ts` |
-| T-P2 | P × 3 × 2 modes | `parity.spec.ts`, `parity.test.ts`, `worker-integration.test.ts` |
+| T-P2 | P x 3 x 2 modes | `parity.spec.ts`, `parity.test.ts`, `worker-integration.test.ts` |
 | T-P3 | V, P | `errors.spec.ts`, `parity.spec.ts` |
 | T-P4 | P | `unicode.spec.ts` |
 | T-E1 | P | `example.spec.ts` |
@@ -272,7 +272,7 @@ These are properties of the engines (or of Playwright's builds), recorded in the
 - **CSP `worker-src 'none'`:** all three engines report the blocked Worker through its `error` event (fallback `'failed'`); none throws from `new Worker()` (T-W4).
 - **`requestIdleCallback`** is missing in WebKit, so `preload: 'idle'` uses the `setTimeout` fallback there (T-C3).
 - **Insecure contexts** are tested in Chromium only (T-I3), through a host name mapped to 127.0.0.1.
-- **Coverage limits** (planning review §9): Playwright's WebKit is not Safari; iOS is not covered (a manual M5 check). The Unicode record (T-P4) found no boundary: every engine, Node included, treats the Unicode 15.0 to 17.0 letters tested as letters.
+- **Coverage limits** (planning review section 9): Playwright's WebKit is not Safari; iOS is not covered (a manual M5 check). The Unicode record (T-P4) found no boundary: every engine, Node included, treats the Unicode 15.0 to 17.0 letters tested as letters.
 
 ## 9. Measurements
 
@@ -347,7 +347,7 @@ Corpora: **synthetic-1k** (1000 documents, index 3,382,020 bytes, 17 chunks, 360
 
 - **Full CI run** [48860352666](https://github.com/Mahipkaushal/yoursearch/actions/runs/48860352666) on `800de7a` (TD-27):
   - attempt 1 (2026-12-11): GitHub cancelled both macOS jobs before they started ("not acquired by Runner of type hosted"); every other job passed;
-  - attempts 2 and 3 (2026-12-12): every job passed, namely the six test jobs (Linux, macOS, and Windows × Node 22 and Node 24), `browsers (ubuntu-latest, Node 24)`, and the cross-platform determinism comparison over six reports from the same attempt.
+  - attempts 2 and 3 (2026-12-12): every job passed, namely the six test jobs (Linux, macOS, and Windows x Node 22 and Node 24), `browsers (ubuntu-latest, Node 24)`, and the cross-platform determinism comparison over six reports from the same attempt.
 - **Partial run** [48857906091](https://github.com/Mahipkaushal/yoursearch/actions/runs/48857906091) on `800de7a` (push): passed.
 - **Earlier partial run** [48856332494](https://github.com/Mahipkaushal/yoursearch/actions/runs/48856332494) on `4f38c9e`: failed on T-S5 in Linux WebKit (section 8), fixed by `800de7a`.
 - **Full CI run** [48947483809](https://github.com/Mahipkaushal/yoursearch/actions/runs/48947483809) on `52862d6` (the S12 head, including the T-K10 test and its documentation; 2026-12-12, attempt 1): every job passed, namely the six test jobs, `browsers (ubuntu-latest, Node 24)` (runtime suites 324 passed and 12 skipped, the Chromium-only T-I3 tests; example suite 6 passed), and the cross-platform determinism comparison over six reports from this run. Bundle sizes unchanged.
@@ -363,7 +363,7 @@ Corpora: **synthetic-1k** (1000 documents, index 3,382,020 bytes, 17 chunks, 360
 | GitHub actions at `@v4` (`checkout`, `setup-node`, `upload-artifact`, `cache`, `pnpm/action-setup`) warn that Node 20 is deprecated and are forced onto Node 24 | CI maintenance, separate change |
 | The S9 CSP test's control request uses port 9, which browsers block before CSP applies; it passes in all three engines but is less robust than the example's port 59999 | Test maintenance, separate change |
 | Budgets are M3 budgets | Reviewed again at M5 (M3-D11) |
-| Reference browser performance profiles, calibration, Worker peak memory | M5 (planning review §10.2) |
+| Reference browser performance profiles, calibration, Worker peak memory | M5 (planning review section 10.2) |
 | Real Safari and iOS check | M5 manual check |
 | No-progress load timeout (T3) | Revisit with M5 data |
-| Automatic one-time reload after a chunk 404 reveals a new `buildId` | Open, not planned for v0.1 (planning review §12) |
+| Automatic one-time reload after a chunk 404 reveals a new `buildId` | Open, not planned for v0.1 (planning review section 12) |

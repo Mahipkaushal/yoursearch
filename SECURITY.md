@@ -6,7 +6,7 @@ YourSearch is in early development and has no published releases yet. Security f
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue** for a suspected vulnerability. Report it privately through GitHub's private vulnerability reporting for this repository (Security tab → "Report a vulnerability").
+Please **do not open a public issue** for a suspected vulnerability. Report it privately through GitHub's private vulnerability reporting for this repository (Security tab -> "Report a vulnerability").
 
 Include what you can of: the affected component, a description of the issue and its impact, steps or a proof of concept to reproduce it, and any suggested fix. You can expect an acknowledgement within a few days. The fix and its disclosure are coordinated with you.
 

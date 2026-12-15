@@ -6,7 +6,7 @@
  *   identical errors for the golden corpus (M3-D13).
  * - Generation loss and reload-path propagation end to end.
  * - Clone failures behave identically in both executors.
- * - T-WL8 for real: a malformed main-to-Worker message makes the Worker throw → WORKER_FAILED.
+ * - T-WL8 for real: a malformed main-to-Worker message makes the Worker throw -> WORKER_FAILED.
  * - `createSearchClient` executor selection.
  */
 import { YourSearchError, type SearchRequest, type SuggestRequest } from '@yoursearch/core';
@@ -149,7 +149,7 @@ describe('T-P2: Worker and main-thread parity (M3-D13)', () => {
     }
   });
 
-  it('T-W13 / T-ER2: a core error through the Worker is instanceof the caller’s YourSearchError', async () => {
+  it("T-W13 / T-ER2: a core error through the Worker is instanceof the caller's YourSearchError", async () => {
     const { client } = workerClient(golden);
     const error = await client.search({ q: 'x', offset: -1 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(YourSearchError);
