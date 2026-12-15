@@ -1,6 +1,6 @@
 # YourSearch: Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29), not implemented yet. Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29); M4 is implemented on branch `milestone/m4-ui`, acceptance pending. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
@@ -472,7 +472,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 ## TD-29 M4 Search UI Decisions (Approved in Planning, 2026-12-12)
 
 - **Context:** M4 builds `@yoursearch/ui` (framework-free controller, React bindings, components, CSS) and `examples/documentation` on the public `SearchClient` of M3. The maintainer reviewed the [M4 planning review](./reviews/M4_PLANNING_REVIEW.md) (revision 1) on 2026-12-12. Decisions M4-D1 to M4-D22 were **approved in principle with qualifications**, and seven planning revisions were required. Revision 2 of the review applies them.
-- **Status:** **approved, not implemented.** Work happens on branch `milestone/m4-ui`, created from `origin/main` at `c6be87f`. The review's section 11 test plan and section 13 steps S0-S11 are the plan, and every step stops for approval. This record is step S0.
+- **Status:** **implemented, acceptance pending.** Work happens on branch `milestone/m4-ui`, created from `origin/main` at `c6be87f`. The review's section 11 test plan and section 13 steps S0-S11 are the plan, and every step stops for approval. Steps S0-S9 are committed (`4c1dde0` to `8af0f15`, plus the typography cleanup `ad96514`); S11 is prepared ([M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md), [manual checklist](./reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md)). Open before acceptance: the manual screen-reader validation and the announcement delay (criterion 4), and the CI runs after the single push (S10, criterion 12).
 - **Scope boundaries (M4-D2):**
   - No change to `@yoursearch/core`, `@yoursearch/runtime-browser`, the manifest format, the CLI, the M3 bundle budgets, or the CI workflow files.
   - The UI consumes only the public `SearchClient` interface. It does not index, rank, process queries, hydrate documents, schedule requests, or manage Workers.
@@ -592,6 +592,13 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **`ui` change, `base.css`:** the dialog sets `margin-inline: auto` itself. It relied on the browser's default `margin: auto` for `<dialog>`, which CSS resets (Tailwind's included) remove, and the dialog then sat at the left edge. Gzip: `base.css` 1,202 to 1,258 bytes, `styles.css` 3,743 to 3,797 bytes (measurement only).
 - **`ui` change, focus:** on close, `SearchDialog` returns focus to the opener only when focus is lost (on the body) or still in the dialog. Before, the dialog's `close` event, which comes after the commit that closes it, took focus back from an application that had already moved it (review section 8.3: after a selection, focus is the application's job). A new R-2 test covers it. `ui/react` gzip: 9,387 to 9,409 bytes (measurement only).
 - **Site change:** each sidebar group is a heading and a list instead of a named `section`. A region landmark per group was noise inside the navigation landmark, and the home page, which renders the list twice, duplicated its ids. The named sections also triggered a crash of Firefox's page process (Playwright 1.65.2's Firefox) under axe and Playwright's role queries; a static copy of the same markup does not crash, and the cause was not reduced further.
+
+**As implemented (M4, step S11): diagnostics and acceptance preparation:**
+
+- **550-option diagnostic** (`packages/ui/e2e/diagnostics.spec.ts`, Chromium, non-gating; review sections 12.4 and 12.5): a 560-document index at `/search-large/`, page size 50, loaded up to 550 options with highlights. Each "load more" re-renders exactly the 50 new option rows (memoized rows stay), and takes 19 to 77 ms from click to painted rows, Worker search included, with no growth across the list (three runs, development machine). ArrowDown at 550 options re-renders 1 or 2 rows. **No virtualization is needed in M4.**
+- **Sizes at the end of M4** (measurement only): `ui/controller` 5,235, `ui/react` 9,409, first load 15,374, `styles.css` 3,797, `base.css` 1,258 gzip bytes. The M3 runtime bundles are byte-for-byte unchanged (Worker 21,592, client initial 6,356, fallback 20,734, consumer initial 6,359).
+- **Protected packages (M4-D2):** the only changes to core, the runtime, the CLI, config, indexing, and the adapters are comments and test names, from the maintainer-requested typography cleanup (`ad96514`). No source behaviour, API, manifest, bundle, or CI workflow changed.
+- **Manual checklist:** `docs/reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md` (M-1 to M-9, plus M-10 to M-12 for the documentation site's diagrams and theme choice), to be run by the maintainer and recorded in the pull request.
 
 **Provisional values:**
 

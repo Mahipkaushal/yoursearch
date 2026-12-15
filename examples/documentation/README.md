@@ -86,7 +86,7 @@ The site is served at `/`. A base path, and deployment to a host, are M5.
   | Unknown node types                                                                 | Their text                              |
 
 - **Mermaid diagrams** become images (next section).
-- **Today's warnings:** the 12 build warnings are links to `docs/reviews/`, which the site does not include.
+- **Today's warnings:** all build warnings are links to `docs/reviews/`, which the site does not include.
 
 ## Diagrams
 

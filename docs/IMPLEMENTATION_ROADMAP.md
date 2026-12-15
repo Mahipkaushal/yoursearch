@@ -1,6 +1,6 @@
 # YourSearch: Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29), implementation not started.
+> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); M4 implemented on branch `milestone/m4-ui`, acceptance pending (manual screen-reader validation, CI).
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -235,6 +235,8 @@ Test and measurement assets:
 - **Documentation example:** it runs from a plain static server under the strict CSP.
 
 Deployment of the example, its base path, and budget calibration stay in M5.
+
+**Implemented (M4; acceptance pending):** steps S0-S9 on `milestone/m4-ui`; the [M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md) records the evidence. The documentation example also renders the documents' Mermaid diagrams at build time and is styled with Tailwind CSS (maintainer requests, TD-29). Open before acceptance: the [manual screen-reader checklist](./reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) with the announcement-delay decision, and the CI runs after the single push.
 
 #### M5: Static Release Gate (v0.1)
 

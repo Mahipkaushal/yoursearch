@@ -99,6 +99,9 @@ export interface MountSpec {
   readonly select?: 'log' | 'focus';
   /** inline: count option renders through renderResult. */
   readonly countRows?: boolean;
+  /** inline: another index (the 550-option diagnostic) and its page size (default 10). */
+  readonly manifest?: string;
+  readonly pageSize?: number;
   /** multi: both providers use one client. */
   readonly shared?: boolean;
 }
@@ -120,12 +123,15 @@ const describeError = (error: unknown): string =>
     : String(error);
 
 /** A real client over the test site, with every call recorded. */
-function createTrackedClient(throws: boolean): TrackedClient {
+function createTrackedClient(
+  throws: boolean,
+  manifestUrl = '/search/manifest.json',
+): TrackedClient {
   if (throws) throw new Error('factory failed');
   const id = ++nextClient;
   log.push({ type: 'factory', client: id });
   // preload defaults to 'none': nothing loads until the first search.
-  const real = runtime.createSearchClient({ manifestUrl: '/search/manifest.json' });
+  const real = runtime.createSearchClient({ manifestUrl });
   live.add(id);
   return {
     id,
@@ -250,12 +256,12 @@ const onProfile = (id: string): void => {
 };
 
 function Inline({ current }: { readonly current: MountSpec }): ReactNode {
-  const client = useSearchClient(() => createTrackedClient(false));
+  const client = useSearchClient(() => createTrackedClient(false, current.manifest));
   return (
     <SearchProvider
       client={client}
       facets
-      pageSize={10}
+      pageSize={current.pageSize ?? 10}
       initialQuery={current.query ?? ''}
       {...selectProps(current)}
     >

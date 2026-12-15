@@ -2,13 +2,13 @@
 
 The search UI of YourSearch: a framework-free controller over the browser runtime's `SearchClient`, with React bindings and an optional CSS theme on top of it. The UI never indexes, ranks, or schedules anything itself; search execution stays in `@yoursearch/runtime-browser`.
 
-> **Milestone M4, in progress.** Not published yet. Decisions: TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md). Only the parts listed below exist so far.
+> **Milestone M4: implemented, acceptance pending** (the manual screen-reader validation and the CI run). Not published yet. Decisions: TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md); report: [docs/reviews/M4_IMPLEMENTATION_REPORT.md](../../docs/reviews/M4_IMPLEMENTATION_REPORT.md).
 
 ## `@yoursearch/ui/controller`
 
 Framework-free and DOM-free: it runs in browsers, Workers, and on a server, and imports `@yoursearch/core` and `@yoursearch/runtime-browser` for their types only.
 
-### The controller (core, M4 step S2)
+### The controller
 
 ```ts
 import { createSearchClient } from '@yoursearch/runtime-browser';
@@ -33,7 +33,7 @@ client.destroy();
 - **Errors:** `retry()` reloads the index (index scope) and then searches the current query again, or repeats the failed search (query scope). Nothing is retried automatically. A cancellation the controller did not cause (another caller of the same client, or a destroyed client) is logged once with `console.warn`: use one controller per client for each search session.
 - **IME:** `setQuery(text, { composing: true })` stores the text without searching; the next `setQuery(text)` searches.
 
-### Interaction (M4 step S3)
+### Interaction
 
 - **Combobox and keyboard.** `handleKeyDown(event)` applies the WAI-ARIA combobox keys and returns `true` when the caller should `preventDefault()`. A DOM `KeyboardEvent` fits as it is.
 
@@ -62,9 +62,9 @@ Every binding needs these:
 - `safeHref(url)`: the URL itself if it is an `http:` or `https:` URL or a relative URL without credentials, otherwise `undefined`. It uses the WHATWG URL parser, so it sees a URL exactly as a browser would (for example `java\nscript:` is a `javascript:` URL).
 - `resultHref(result)`: `safeHref` of the result's best-heading URL, or else its document URL.
 
-The components use no inline styles. They work without CSS: the semantics are complete, but the label and the status region show, and the inline results stay in the page flow. The stylesheets are described [below](#styles-m4-step-s6).
+The components use no inline styles. They work without CSS: the semantics are complete, but the label and the status region show, and the inline results stay in the page flow. The stylesheets are described [below](#styles).
 
-## `@yoursearch/ui/react` (M4 steps S4 and S5)
+## `@yoursearch/ui/react`
 
 React bindings over the controller. They need React 18.3 or 19 (an optional peer dependency, so controller-only users do not install React) and never import `react-dom`. Every hook works during server rendering.
 
@@ -106,7 +106,7 @@ function ResultCount() {
 - **`useSearchController()`** returns the provider's controller, for imperative calls such as `setQuery` from a URL.
 - **`<Highlight text ranges className? />`** renders a `<span>` with each highlighted part in `<mark class="ys-highlight">`, as text nodes and elements, never HTML.
 
-### Components (M4 step S5)
+### Components
 
 Use one `SearchBox` and one `SearchResults` per provider (their element ids come from the provider). For a second, independent search box, use a second provider with its own client.
 
@@ -135,7 +135,7 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
   - **Persistence:** the query and the results are kept between openings. In the dialog the results are always shown.
 - **Selection without `onSelect`:** the result's link opens in this page, or in a new page (`noopener`) with Ctrl or ⌘ held.
 
-## Styles (M4 step S6)
+## Styles
 
 Two optional stylesheets, exported as `@yoursearch/ui/styles.css` and `@yoursearch/ui/base.css` (built from `src/styles/` by `scripts/build-ui.ts`):
 
@@ -197,7 +197,7 @@ import '@yoursearch/ui/styles.css';
 - `@yoursearch/runtime-browser`: a peer dependency, for types only. The application creates the search client itself (`createSearchClient`) and therefore owns the runtime's version.
 - `react` (`^18.3 || ^19`): an optional peer dependency, used by `./react` only.
 
-## Build and size (M4 step S7)
+## Build and size
 
 - **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css`, and `./package.json`. There is no root export, so every import says whether it brings React.
 - **Side effects:** the JavaScript has none (`sideEffects` lists only `**/*.css`, so bundlers keep stylesheet imports).
@@ -205,15 +205,15 @@ import '@yoursearch/ui/styles.css';
   - writes `dist/base.css` and `dist/styles.css` (base.css followed by theme.css);
   - scans `dist/` and its bundles for `eval`, `new Function`, `dangerouslySetInnerHTML`, HTML-string DOM APIs, and imports outside the allowed graph (the controller imports nothing; the bindings import only `react`, `react/jsx-runtime`, and the controller);
   - writes `dist/bundle-size-report.json`.
-- **Sizes** are measured with the M3 settings (esbuild bundle and minify, ESM, ES2022, browser; gzip level 9). No size budget is approved (TD-29 M4-D20): `pnpm bundle-size` reports the sizes and fails only on a scan finding. Measured at S7, in gzip bytes:
+- **Sizes** are measured with the M3 settings (esbuild bundle and minify, ESM, ES2022, browser; gzip level 9). No size budget is approved (TD-29 M4-D20): `pnpm bundle-size` reports the sizes and fails only on a scan finding. Measured at the end of M4, in gzip bytes:
 
   | Bundle                                                                         | gzip   |
   | ------------------------------------------------------------------------------ | ------ |
   | `ui/controller`                                                                | 5,235  |
-  | `ui/react` (with the controller; React external)                               | 9,387  |
-  | First load: `ui/react` plus the runtime client's initial load (React external) | 15,351 |
-  | `styles.css`                                                                   | 3,743  |
-  | `base.css`                                                                     | 1,202  |
+  | `ui/react` (with the controller; React external)                               | 9,409  |
+  | First load: `ui/react` plus the runtime client's initial load (React external) | 15,374 |
+  | `styles.css`                                                                   | 3,797  |
+  | `base.css`                                                                     | 1,258  |
 
 ## Tests
 
@@ -223,6 +223,7 @@ import '@yoursearch/ui/styles.css';
   - **Accessibility:** `e2e/styles.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.0, 2.1, and 2.2 A and AA) in every state in both schemes. It also takes ARIA snapshots and checks target sizes, reduced motion, forced colors, focus indicators, and the base.css layout.
   - **Not conformance:** zero axe violations are not WCAG conformance. The manual screen-reader checklist (NVDA, VoiceOver) remains required.
   - **React 18.3:** comes from the test-only workspace project `e2e/react-18`.
+  - **Diagnostics** (`e2e/diagnostics.spec.ts`, Chromium, non-gating): the largest list, 550 options with highlights; it records load-more timings and option renders, and asserts behaviour only.
   - **Run:** `pnpm test:e2e` runs this suite after the runtime and example suites. To run only this one, use `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`.
 
 See [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3.8.

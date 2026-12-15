@@ -74,8 +74,8 @@ test.describe('the router', () => {
     await page.goto(`${site.origin}/packages/ui`);
     await markDocument(page);
     await page.getByRole('link', { name: 'below' }).click();
-    await expect.poll(() => where(page)).toBe('/packages/ui#styles-m4-step-s6');
-    await expect(page.locator('[id="styles-m4-step-s6"]')).toBeFocused();
+    await expect.poll(() => where(page)).toBe('/packages/ui#styles');
+    await expect(page.locator('[id="styles"]')).toBeFocused();
     await page.evaluate(() => {
       history.back();
     });
