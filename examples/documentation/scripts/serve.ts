@@ -4,10 +4,15 @@
  * this one exists so `pnpm start` needs nothing else, and so the end-to-end tests serve the
  * site the way a reader would.
  *
- *   node scripts/serve.ts [--port 8080] [--csp]
+ *   node scripts/serve.ts [--port 8080] [--csp] [--faults]
  *
  * `--csp` sends `STRICT_CSP` with every response: scripts, workers, styles, and
  * connections limited to the site's own origin, and no inline code.
+ *
+ * `--faults` turns on the development fault switch, which makes the search's retry flow
+ * demonstrable: open any page with `?fault=index-404`, and the next request for a search
+ * index file answers 404, once. Search then shows its error with a retry button, and the
+ * retry succeeds. Never use it for a real site.
  *
  * It serves files below dist/ only (a directory serves its index.html), answers GET and
  * HEAD, and listens on 127.0.0.1.
@@ -47,7 +52,14 @@ export interface ServeOptions {
   readonly headers?: Readonly<Record<string, string>>;
   /** Called for every request (the end-to-end tests keep a request log). */
   readonly onRequest?: (method: string, path: string) => void;
+  /** The development fault switch (`?fault=index-404`, see above). Default false. */
+  readonly faults?: boolean;
 }
+
+/** The fault the switch knows: a 404 for the next request of a partition's index file. */
+export const INDEX_404 = 'index-404';
+/** A partition's index file, as `yoursearch build` names it below the site's search folder. */
+const INDEX_FILE = /^\/search\/[^/]+\.index\.[0-9a-f]+\.json$/;
 
 export interface RunningServer {
   readonly origin: string;
@@ -80,8 +92,11 @@ async function fileFor(path: string): Promise<string> {
 }
 
 export async function serve(options: ServeOptions): Promise<RunningServer> {
+  /** The switch is armed by a request with `?fault=index-404` and fires once. */
+  let indexFault = false;
   const server: Server = createServer((request, response) => {
-    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const url = new URL(request.url ?? '/', 'http://localhost');
+    const path = url.pathname;
     options.onRequest?.(request.method ?? 'GET', path);
     const answer = (status: number, body: string): void => {
       response.writeHead(status, {
@@ -93,6 +108,14 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       answer(405, 'method not allowed');
       return;
+    }
+    if (options.faults === true) {
+      if (url.searchParams.get('fault') === INDEX_404) indexFault = true;
+      else if (indexFault && INDEX_FILE.test(path)) {
+        indexFault = false;
+        answer(404, 'not found (fault switch)');
+        return;
+      }
     }
     const target = resolvePath(options.dir, path);
     if (target === undefined) {
@@ -135,10 +158,17 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const portAt = args.indexOf('--port');
   const port = portAt === -1 ? 8080 : Number(args[portAt + 1]);
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+  const faults = args.includes('--faults');
   const running = await serve({
     dir,
     port,
+    faults,
     ...(args.includes('--csp') ? { headers: { 'content-security-policy': STRICT_CSP } } : {}),
   });
   console.log(`Serving ${dir} at ${running.origin}/ (Ctrl+C to stop)`);
+  if (faults) {
+    console.log(
+      `Fault switch on: open ${running.origin}/?fault=${INDEX_404} to try the retry flow`,
+    );
+  }
 }

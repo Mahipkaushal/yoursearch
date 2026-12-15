@@ -80,7 +80,7 @@ flowchart LR
   E --> C
   D --> F["Integrate UI or<br/>runtime-browser client"]
   F --> G["Deploy static site"]
-  G -. after v0.1 .-> H["yoursearch serve<br/>or embed server runtime"]
+  G -.->|"after v0.1"| H["yoursearch serve<br/>or embed server runtime"]
 ```
 
 The goal for a Markdown documentation site is: install, run `init`, run `build`, add one component, and deploy. No server, no account, no API key. This path is the **v0.1 product**:

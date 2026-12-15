@@ -91,7 +91,9 @@
     inline-size: min(var(--ys-dialog-width, 40rem), 100% - 2rem);
     max-inline-size: none;
     max-block-size: none;
+    /* Centered without relying on the browser's default margin, which CSS resets remove. */
     margin-block: min(4rem, 8vh) auto;
+    margin-inline: auto;
     padding: 0;
     overflow: hidden;
   }

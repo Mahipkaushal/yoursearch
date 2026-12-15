@@ -14,7 +14,10 @@ import {
   Component,
   Profiler,
   StrictMode,
+  useEffect,
   useLayoutEffect,
+  useRef,
+  useState,
   version,
   type ErrorInfo,
   type ReactNode,
@@ -88,8 +91,12 @@ export interface MountSpec {
   /** `highlight`: the text and ranges. */
   readonly text?: string;
   readonly ranges?: readonly HighlightRange[];
-  /** `log`: an onSelect that records the selection. Default: the binding's navigation. */
-  readonly select?: 'log';
+  /**
+   * `log`: an onSelect that records the selection. `focus` (dialog): records it, and then,
+   * like a single-page app after navigating, moves focus to a heading from an effect.
+   * Default: the binding's navigation.
+   */
+  readonly select?: 'log' | 'focus';
   /** inline: count option renders through renderResult. */
   readonly countRows?: boolean;
   /** multi: both providers use one client. */
@@ -263,10 +270,26 @@ function Inline({ current }: { readonly current: MountSpec }): ReactNode {
 
 function Dialog({ current }: { readonly current: MountSpec }): ReactNode {
   const client = useSearchClient(() => createTrackedClient(false));
+  const [selections, setSelections] = useState(0);
+  const target = useRef<HTMLHeadingElement>(null);
+  // After the commit that closes the dialog (its effect runs first: it is earlier in the
+  // tree), as a router's page does after a navigation.
+  useEffect(() => {
+    if (selections > 0) target.current?.focus();
+  }, [selections]);
+  const select =
+    current.select === 'focus'
+      ? {
+          onSelect: (selection: SearchSelection) => {
+            logSelection(selection);
+            setSelections((n) => n + 1);
+          },
+        }
+      : selectProps(current);
   return (
     <>
       <input data-testid="unrelated" aria-label="Unrelated input" />
-      <SearchProvider client={client} facets pageSize={10} {...selectProps(current)}>
+      <SearchProvider client={client} facets pageSize={10} {...select}>
         <SearchDialog
           filters={FILTER_FIELDS}
           onOpenChange={(open) => {
@@ -274,6 +297,11 @@ function Dialog({ current }: { readonly current: MountSpec }): ReactNode {
           }}
         />
       </SearchProvider>
+      {current.select === 'focus' ? (
+        <h2 ref={target} tabIndex={-1} data-testid="target">
+          Target
+        </h2>
+      ) : null}
     </>
   );
 }

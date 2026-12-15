@@ -1,0 +1,112 @@
+/*
+ * Custom styling of the search components (M4 planning review section 9.6), on top of
+ * @yoursearch/ui/styles.css. It shows the three ways to style them:
+ *
+ * 1. Tokens: the site's brand color and a larger radius and dialog, for light and dark. The
+ *    rules are unlayered, so they win over the package's layers without !important. They
+ *    follow the same data-ys-theme choice as site.css.
+ * 2. A class hook: .ys-result-heading. Unlayered rules beat the package's theme even in
+ *    its selected-option rules, so this one sets size and weight only, never a color.
+ * 3. renderResult (src/search.tsx): the result type badge and the package of an error code.
+ *
+ * Every color pair meets WCAG 1.4.3: brand text on the dialog surface, and the selected
+ * option's text on the brand color.
+ */
+:root {
+  --ys-color-accent: #6639ba;
+  --ys-color-accent-contrast: #ffffff;
+  --ys-color-focus: #6639ba;
+  --ys-radius: 0.625rem;
+  --ys-dialog-width: 44rem;
+  --ys-results-max-height: 28rem;
+  --ys-shadow: 0 1.5rem 3rem -0.75rem rgb(31 35 40 / 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-ys-theme='light']) {
+    --ys-color-accent: #b392f0;
+    --ys-color-accent-contrast: #0d1117;
+    --ys-color-focus: #b392f0;
+    --ys-shadow: 0 1.5rem 3rem -0.75rem rgb(1 4 9 / 0.8);
+  }
+}
+
+:root[data-ys-theme='dark'] {
+  --ys-color-accent: #b392f0;
+  --ys-color-accent-contrast: #0d1117;
+  --ys-color-focus: #b392f0;
+  --ys-shadow: 0 1.5rem 3rem -0.75rem rgb(1 4 9 / 0.8);
+}
+
+.ys-result-heading {
+  font-size: 0.8125em;
+  font-weight: 600;
+}
+
+/* renderResult's first line: the title, the type badge, and an error code's package. */
+.result-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: baseline;
+}
+
+/* Badges take the option's text color, so they stay readable when it is selected. */
+.result-type,
+.result-package {
+  padding: 0 0.375rem;
+  font-size: 0.75em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.result-package {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border-style: dashed;
+}
+
+/*
+ * The header's search button: wide, with a search icon (an image of this site, so the
+ * strict CSP's img-src 'self' allows it). Size and shape only: the package's own rules keep
+ * its colors, hover, and focus.
+ */
+.ys-dialog-trigger {
+  min-inline-size: 16rem;
+  min-block-size: 2.375rem;
+  padding-inline: 0.75rem 0.5rem;
+  border-radius: 0.625rem;
+}
+
+.ys-dialog-trigger-label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.ys-dialog-trigger-label::before {
+  inline-size: 1rem;
+  block-size: 1rem;
+  content: '';
+  background: currentColor;
+  mask: url('/search-icon.svg') center / contain no-repeat;
+}
+
+.ys-shortcut {
+  white-space: nowrap;
+}
+
+/* Narrow screens: a compact button; phones rarely have the keyboard for the shortcut. */
+@media (max-width: 40rem) {
+  .ys-dialog-trigger {
+    min-inline-size: 0;
+  }
+
+  .ys-dialog-trigger .ys-shortcut {
+    display: none;
+  }
+}
+
+.ys-dialog::backdrop {
+  background: rgb(1 4 9 / 0.45);
+  backdrop-filter: blur(4px);
+}

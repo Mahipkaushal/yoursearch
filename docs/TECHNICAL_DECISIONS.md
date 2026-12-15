@@ -567,6 +567,32 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **Anchor parity:** the parity with the index is tested on the real content (197 anchors) and on the negative fixtures (DOC-2N).
 - **Routing (M4-D21):** routing uses the History API with route shells, and the site is served at `/`. The Playwright suite joins `pnpm test:e2e` in this step, because DOC-9 runs here.
 
+**As implemented (M4, step S9): search on `examples/documentation`** (review section 9.6, M4-D22):
+
+- **Dependencies:**
+  - `@yoursearch/runtime-browser` (workspace) joins the example's dependencies. It is the `ui` peer that the example creates its client with.
+  - **Styling (maintainer request):** `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5 (Vite peer `^5.2 || ^6 || ^7 || ^8`), and `@tailwindcss/typography` 0.5.20, as example development dependencies. All are MIT and exact pins, at least 7 days old (released 2026-11-06 and 2026-06-08). This is the "Tailwind only in examples" that TD-12 allows; the `ui` package stays plain CSS.
+  - **Transitive packages:** `@tailwindcss/node` and `@tailwindcss/oxide` (its native compiler comes as per-platform optional packages), `jiti`, `enhanced-resolve`, `graceful-fs` (ISC), `tapable`, `@jridgewell/remapping`, `postcss-selector-parser`, `cssesc`, and `util-deprecate`. All are MIT unless noted. None has an install script. `jiti` is an optional peer of Vite and ESLint, so their lockfile entries gain a `(jiti@2.7.0)` suffix, with unchanged versions.
+  - **Not chosen:** a component library such as shadcn/ui (Radix). The example exists to show the `ui` components, which a library would duplicate (dialog, buttons, inputs), and it would add runtime packages.
+- **Layer order:** the site declares `@layer theme, base, yoursearch, components, utilities`, so Tailwind's reset comes before the `ui` layers.
+- **Diagrams (maintainer request; changes review section 9.5, which kept Mermaid as code):** the 12 Mermaid diagrams of the documents are drawn at build time into static SVG images, one per color scheme, and shown with `<img>`, with zoom and a full-screen dialog.
+  - **Why at build time:** Mermaid in the page inserts SVG as an HTML string and needs inline styles, which the example's no-HTML-strings rule and the strict CSP forbid. An image is its own document: its styles apply, its scripts never run, and the page needs only `img-src 'self'` (checked in Chromium, Firefox, and WebKit).
+  - **Dependencies:** `mermaid` 12.4.1 (MIT, released 2026-12-01), an example development dependency, loaded only into Playwright's headless Chromium at build time; nothing of it reaches `dist/` but the images. `@playwright/test` 1.65.2 (already the root's) is declared for the build script. Mermaid adds 115 packages: MIT (66), ISC (33), BSD-3-Clause (6), Apache-2.0 (6, `chevrotain`), `dompurify` (MPL-2.0 OR Apache-2.0), `robust-predicates` (Unlicense), `khroma` (MIT, stated in its license file only), and `elkjs` (EPL-2.0 OR GPL-3.0-or-later). The last is outside the permissive list, which applies to runtime dependencies; this is a build-time tool of a private example. None has an install script.
+  - **Build requirement:** the site build needs Chromium (`pnpm exec playwright install chromium`). Without it, the build warns and uncached diagrams stay code. Images are cached in `public/diagrams/` (gitignored) by a hash of the source and the settings.
+  - **Accessibility:** the Mermaid source, in a disclosure below each image, is the text alternative. The controls are labelled buttons, the zoom level is announced politely, a wide diagram scrolls in a focusable region, and the full-screen dialog returns focus to its button.
+  - **Content fix:** `docs/PRODUCT_VISION.md` had a Mermaid syntax error (`G -. after v0.1 .-> H`: the `.` in "v0.1" ends the dotted-edge label), so the diagram failed to render anywhere, GitHub included. It now uses the equivalent `G -.->|"after v0.1"| H`.
+- **Integration:**
+  - a `SearchDialog` in the header, with filters for `type` and `metadata.package`;
+  - `useSearchClient` with the default `preload: 'none'`; the trigger starts loading on focus or hover;
+  - `onSelect` through the site's router, then focus on the result's heading;
+  - a custom theme (`src/theme.css`): brand tokens, a `.ys-result-heading` class-hook rule, and a type badge through `renderResult`;
+  - a System, Light, or Dark choice that sets `data-ys-theme` on the root element.
+- **Worker under Vite (R4):** the production build emits the runtime's Worker as its own same-origin asset. DOC-6 shows `execution: 'worker'` under the strict CSP. The Vite dev server's Worker path is not checked.
+- **Fault switch (M4-D22):** `serve.ts --faults`. A request with `?fault=index-404` makes the next request for a partition's index file answer 404, once. It is off by default, and only the tests and the manual checklist use it.
+- **`ui` change, `base.css`:** the dialog sets `margin-inline: auto` itself. It relied on the browser's default `margin: auto` for `<dialog>`, which CSS resets (Tailwind's included) remove, and the dialog then sat at the left edge. Gzip: `base.css` 1,202 to 1,258 bytes, `styles.css` 3,743 to 3,797 bytes (measurement only).
+- **`ui` change, focus:** on close, `SearchDialog` returns focus to the opener only when focus is lost (on the body) or still in the dialog. Before, the dialog's `close` event, which comes after the commit that closes it, took focus back from an application that had already moved it (review section 8.3: after a selection, focus is the application's job). A new R-2 test covers it. `ui/react` gzip: 9,387 to 9,409 bytes (measurement only).
+- **Site change:** each sidebar group is a heading and a list instead of a named `section`. A region landmark per group was noise inside the navigation landmark, and the home page, which renders the list twice, duplicated its ids. The named sections also triggered a crash of Firefox's page process (Playwright 1.65.2's Firefox) under axe and Playwright's role queries; a static copy of the same markup does not crash, and the cause was not reduced further.
+
 **Provisional values:**
 
 - The 120 ms debounce (M4-D13).

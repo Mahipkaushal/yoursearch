@@ -131,7 +131,7 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
 - **`<SearchDialog filters? shortcut? open? defaultOpen? onOpenChange? />`**: a trigger button and a native modal `<dialog>` (`showModal()`).
   - **Opening:** the trigger, or Ctrl+K or ⌘+K from anywhere in the page (`shortcut={false}` turns this off). The shortcut's label appears after mount.
   - **Closing:** Escape (one press, even with results shown), the close button, a backdrop click, or a selection without Ctrl or ⌘.
-  - **Focus:** returns to the element that had it before opening.
+  - **Focus:** returns to the element that had it before opening, unless the application has already moved it. A single-page app that navigates on selection can focus the page it shows (examples/documentation focuses the result's heading).
   - **Persistence:** the query and the results are kept between openings. In the dialog the results are always shown.
 - **Selection without `onSelect`:** the result's link opens in this page, or in a new page (`noopener`) with Ctrl or ⌘ held.
 

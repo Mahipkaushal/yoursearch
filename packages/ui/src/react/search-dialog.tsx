@@ -7,7 +7,9 @@
  * - Closes with Escape, the close button, a click on the backdrop, or a selection (without
  *   Ctrl or ⌘). The open state always follows the dialog's `close` event, because engines
  *   with close watchers may close it even when `cancel` is prevented.
- * - On close, focus returns to the element that had it before opening, if it still exists.
+ * - On close, focus returns to the element that had it before opening, if it still exists,
+ *   unless the application has already moved focus elsewhere (after a selection, a
+ *   single-page app focuses the page it shows).
  * - The query and the results stay while the dialog is closed.
  */
 import {
@@ -132,7 +134,12 @@ export function SearchDialog({
       setOpenRef.current(false);
       const target = restore.current;
       restore.current = null;
-      if (target instanceof HTMLElement && target.isConnected) target.focus();
+      // Only when focus is lost (on the body) or still in the closed dialog. The close event
+      // comes after the commit that closed the dialog, so an application may already have
+      // moved focus on purpose: a single-page app focuses the heading it navigated to.
+      const active = document.activeElement;
+      const lost = active === null || active === document.body || element.contains(active);
+      if (lost && target instanceof HTMLElement && target.isConnected) target.focus();
     };
     element.addEventListener('close', onClose);
     return () => {

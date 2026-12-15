@@ -5,8 +5,10 @@
  *   1. prepare-content.ts   copy the repository docs into content/generated/
  *   2. yoursearch build     the index, into public/search/
  *   3. build-pages.ts       the page data, into public/pages/
- *   4. vite build           the site, into dist/ (public/ is copied in)
- *   5. route shells         dist/<route>/index.html for every page, so deep links work
+ *   4. render-diagrams.ts   the Mermaid diagrams as SVG images, into public/diagrams/
+ *                           (headless Chromium; without it, diagrams stay code)
+ *   5. vite build           the site, into dist/ (public/ is copied in)
+ *   6. route shells         dist/<route>/index.html for every page, so deep links work
  *                           without rewrite rules
  *
  * Needs the workspace packages built first (`pnpm build` at the repository root).
@@ -21,6 +23,7 @@ import { build as viteBuild } from 'vite';
 
 import { buildSite, writeSite, type BuiltSite } from './build-pages.ts';
 import { prepareContent } from './prepare-content.ts';
+import { attachDiagrams, mermaidSources, renderDiagrams } from './render-diagrams.ts';
 
 const exampleDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DIST_DIR = join(exampleDir, 'dist');
@@ -52,13 +55,16 @@ export async function buildExample(): Promise<BuiltSite> {
   });
   if (index.status !== 0)
     throw new Error(`yoursearch build failed:\n${index.stdout}\n${index.stderr}`);
-  const site = buildSite();
+  const built = buildSite();
+  const rendered = await renderDiagrams(mermaidSources(built));
+  const site = attachDiagrams(built, rendered.diagrams);
   writeSite(site);
   for (const w of site.warnings) {
     console.warn(
       `warning: ${w.file}${w.line === undefined ? '' : `:${String(w.line)}`}: ${w.message}`,
     );
   }
+  for (const message of rendered.warnings) console.warn(`warning: ${message}`);
   await viteBuild({
     root: exampleDir,
     configFile: join(exampleDir, 'vite.config.ts'),

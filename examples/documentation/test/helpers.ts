@@ -23,6 +23,7 @@ const BLOCK = new Set([
   'code',
   'thematicBreak',
   'callout',
+  'diagram',
 ]);
 
 /** Paths of nodes whose type is outside the closed set (empty when the data is closed). */

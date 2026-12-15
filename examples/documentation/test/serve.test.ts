@@ -1,7 +1,7 @@
 /**
  * examples/documentation: the static file server (scripts/serve.ts) and the route shells
  * (scripts/build.ts) it serves: a directory serves its index.html, so `/docs/x` works
- * without rewrite rules.
+ * without rewrite rules; and the development fault switch (`--faults`, `?fault=index-404`).
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { writeRouteShells } from '../scripts/build.ts';
-import { resolvePath, serve, STRICT_CSP, type RunningServer } from '../scripts/serve.ts';
+import { INDEX_404, resolvePath, serve, STRICT_CSP, type RunningServer } from '../scripts/serve.ts';
 
 describe('resolvePath', () => {
   const dir = resolve('/srv/site');
@@ -84,6 +84,41 @@ describe('serve with route shells', () => {
     expect((await fetch(`${server.origin}/empty`)).status).toBe(404);
     expect((await fetch(`${server.origin}/`, { method: 'POST' })).status).toBe(405);
     expect(log.at(-1)).toBe('POST /');
+  });
+
+  it('fault switch: off by default; when on, ?fault=index-404 fails the next index request once', async () => {
+    mkdirSync(join(dir, 'search'), { recursive: true });
+    writeFileSync(join(dir, 'search', 'manifest.json'), '{}');
+    writeFileSync(join(dir, 'search', 'default.index.0123abcd.json'), '{}');
+    writeFileSync(join(dir, 'search', 'default.docs.0000.0123abcd.json'), '[]');
+    const statuses = async (origin: string, paths: readonly string[]): Promise<number[]> => {
+      const out: number[] = [];
+      for (const path of paths) out.push((await fetch(`${origin}${path}`)).status);
+      return out;
+    };
+    const index = '/search/default.index.0123abcd.json';
+    const others = ['/search/manifest.json', '/search/default.docs.0000.0123abcd.json'];
+
+    const plain = await serve({ dir });
+    try {
+      expect(await statuses(plain.origin, [`/?fault=${INDEX_404}`, index])).toEqual([200, 200]);
+    } finally {
+      await plain.close();
+    }
+
+    const faulty = await serve({ dir, faults: true });
+    try {
+      expect(
+        await statuses(faulty.origin, [index, '/docs/architecture?fault=other', index]),
+      ).toEqual([200, 200, 200]);
+      // Armed by any page; other files are untouched; the index fails once, then recovers.
+      expect(
+        await statuses(faulty.origin, [`/docs/architecture?fault=${INDEX_404}`, ...others, index]),
+      ).toEqual([200, 200, 200, 404]);
+      expect(await statuses(faulty.origin, [index, index])).toEqual([200, 200]);
+    } finally {
+      await faulty.close();
+    }
   });
 
   it('keeps the strict policy free of unsafe sources', () => {

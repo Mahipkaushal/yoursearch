@@ -1,5 +1,6 @@
 /**
- * examples/documentation in real browsers, before search is added (M4 step S8):
+ * examples/documentation in real browsers: the static site (M4 step S8). Search is in
+ * search.spec.ts.
  *
  * - Every page renders: each route of public/pages/site.json, opened directly through its
  *   route shell, shows its title as the first heading, with no console errors.
@@ -9,60 +10,8 @@
  *   page's first heading (or the linked heading), and Back works.
  * - Under the strict CSP of examples/basic: zero violations.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { test as base, expect, type Page } from '@playwright/test';
-
-import type { PageIndexEntry } from '../src/page-data.ts';
-import { serve, STRICT_CSP } from '../scripts/serve.ts';
-
-const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const pages = JSON.parse(
-  readFileSync(join(dist, 'pages', 'site.json'), 'utf8'),
-) as PageIndexEntry[];
-
-declare global {
-  interface Window {
-    cspViolations?: string[];
-    loadMarker?: string;
-  }
-}
-
-interface Site {
-  readonly origin: string;
-  readonly problems: string[];
-}
-
-/** The page's own location (pushState and Back are same-document navigations). */
-const where = (page: Page): Promise<string> =>
-  page.evaluate(() => `${location.pathname}${location.hash}`);
-
-const test = base.extend<{ csp: boolean; site: Site }>({
-  csp: [false, { option: true }],
-  site: async ({ csp, page }, use) => {
-    const server = await serve({
-      dir: dist,
-      ...(csp ? { headers: { 'content-security-policy': STRICT_CSP } } : {}),
-    });
-    const problems: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error' || message.type() === 'warning') {
-        problems.push(`${message.type()}: ${message.text()}`);
-      }
-    });
-    page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
-    await page.addInitScript(() => {
-      window.cspViolations = [];
-      document.addEventListener('securitypolicyviolation', (event) => {
-        window.cspViolations?.push(`${event.effectiveDirective} ${event.blockedURI}`);
-      });
-    });
-    await use({ origin: server.origin, problems });
-    await server.close();
-  },
-});
+import { STRICT_CSP } from '../scripts/serve.ts';
+import { expect, markDocument, pages, sameDocument, test, where } from './fixtures.ts';
 
 test.describe('every page, opened directly, shows its title as the first heading', () => {
   test('the site lists 33 pages', () => {
@@ -97,9 +46,7 @@ test.describe('the router', () => {
   }) => {
     await page.goto(`${site.origin}/`);
     await expect(page.locator('main h1').first()).toHaveText('YourSearch documentation');
-    await page.evaluate(() => {
-      window.loadMarker = 'same document';
-    });
+    await markDocument(page);
     const nav = page.getByRole('navigation', { name: 'Pages' });
     await nav.getByRole('link', { name: 'Configuration' }).click();
     await expect.poll(() => where(page)).toBe('/guides/configuration');
@@ -110,7 +57,7 @@ test.describe('the router', () => {
       'aria-current',
       'page',
     );
-    expect(await page.evaluate(() => window.loadMarker)).toBe('same document');
+    expect(await sameDocument(page)).toBe(true);
     expect(site.problems).toEqual([]);
   });
 
@@ -125,9 +72,7 @@ test.describe('the router', () => {
   test('an anchor on the same page focuses its heading; Back returns', async ({ page, site }) => {
     // The ui README links to its own styles section.
     await page.goto(`${site.origin}/packages/ui`);
-    await page.evaluate(() => {
-      window.loadMarker = 'same document';
-    });
+    await markDocument(page);
     await page.getByRole('link', { name: 'below' }).click();
     await expect.poll(() => where(page)).toBe('/packages/ui#styles-m4-step-s6');
     await expect(page.locator('[id="styles-m4-step-s6"]')).toBeFocused();
@@ -135,7 +80,7 @@ test.describe('the router', () => {
       history.back();
     });
     await expect.poll(() => where(page)).toBe('/packages/ui');
-    expect(await page.evaluate(() => window.loadMarker)).toBe('same document');
+    expect(await sameDocument(page)).toBe(true);
     expect(site.problems).toEqual([]);
   });
 });
@@ -146,7 +91,7 @@ test('a path without a page is a 404 from the server', async ({ site }) => {
 });
 
 test.describe('under the strict CSP', () => {
-  test.use({ csp: true });
+  test.use({ csp: STRICT_CSP });
 
   test('pages render and navigate with zero violations', async ({ page, site }) => {
     await page.goto(`${site.origin}/`);

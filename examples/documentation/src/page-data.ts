@@ -49,6 +49,19 @@ export type BlockNode =
       readonly rows: ReadonlyArray<ReadonlyArray<readonly InlineNode[]>>;
     }
   | { readonly type: 'code'; readonly lang?: string; readonly value: string }
+  /**
+   * A Mermaid diagram, drawn at build time (scripts/render-diagrams.ts) into two static SVG
+   * images on this site, for the light and the dark scheme. `code` is its source, which the
+   * page also offers as the diagram's text alternative.
+   */
+  | {
+      readonly type: 'diagram';
+      readonly code: string;
+      readonly light: string;
+      readonly dark: string;
+      readonly width: number;
+      readonly height: number;
+    }
   | { readonly type: 'thematicBreak' }
   /** The allowlisted MDX component `<Callout title="...">`. */
   | { readonly type: 'callout'; readonly title?: string; readonly children: readonly BlockNode[] };

@@ -88,6 +88,26 @@ test.describe('R-2 dialog', { tag: '@react-18' }, () => {
     expect(await app.entries('select')).toHaveLength(1);
     await expect(triggerOf(app)).toBeFocused();
   });
+
+  test('an application that moves focus after a selection keeps it', async ({ app }) => {
+    // A single-page app navigates on selection and focuses the new heading (M4 planning
+    // review section 8.3): the dialog's close must not take focus back to the trigger.
+    await app.mount({ scenario: 'dialog', strict: false, select: 'focus' });
+    await openAndSearch(app, 'worker');
+    await expect(app.page.getByRole('status')).toHaveText(
+      `${String(WORKER_TOTAL)} results for "worker"`,
+    );
+    await app.input().press('ArrowDown');
+    await app.input().press('Enter');
+    await expect(dialogOf(app)).toBeHidden();
+    const target = app.page.getByTestId('target');
+    await expect(target).toBeFocused();
+    // The dialog's close event is a task queued by close(): let it run, then check again.
+    await app.page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    await expect(target).toBeFocused();
+    expect(await app.entries('select')).toHaveLength(1);
+    expect(app.problems).toEqual([]);
+  });
 });
 
 test('R-4: filters search at once, update counts, and keep focus', async ({ app }) => {

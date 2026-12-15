@@ -10,7 +10,14 @@
  */
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { pageDataPath, type BlockNode, type InlineNode, type PageData } from './page-data.ts';
+import { Diagram } from './Diagram.tsx';
+import {
+  pageDataPath,
+  SECTION_TITLES,
+  type BlockNode,
+  type InlineNode,
+  type PageData,
+} from './page-data.ts';
 import type { SiteLocation } from './router.ts';
 
 function inline(nodes: readonly InlineNode[]): ReactNode[] {
@@ -120,6 +127,8 @@ function block(node: BlockNode, key: number): ReactNode {
           <code>{node.value}</code>
         </pre>
       );
+    case 'diagram':
+      return <Diagram key={key} node={node} />;
     case 'thematicBreak':
       return <hr key={key} />;
     case 'callout':
@@ -130,6 +139,53 @@ function block(node: BlockNode, key: number): ReactNode {
         </div>
       );
   }
+}
+
+/** The text of inline nodes, without markup (for the contents list). */
+function plainText(nodes: readonly InlineNode[]): string {
+  return nodes
+    .map((node) =>
+      node.type === 'text' || node.type === 'inlineCode'
+        ? node.value
+        : 'children' in node
+          ? plainText(node.children)
+          : ' ',
+    )
+    .join('');
+}
+
+/**
+ * "On this page": the page's second- and third-level headings, on wide screens. Links are
+ * same-page anchors, so the router focuses the heading like any other anchor.
+ */
+function Contents({ page }: { readonly page: PageData }): ReactNode {
+  const headings = page.body.flatMap((node) =>
+    node.type === 'heading' && node.id !== undefined && (node.depth === 2 || node.depth === 3)
+      ? [{ id: node.id, depth: node.depth, text: plainText(node.children) }]
+      : [],
+  );
+  if (headings.length < 2) return null;
+  return (
+    <nav aria-label="On this page" className="hidden xl:block">
+      <div className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto border-l border-line pl-4">
+        <p className="mb-3 text-xs font-semibold tracking-wider text-muted uppercase">
+          On this page
+        </p>
+        <ul className="space-y-2 text-sm">
+          {headings.map((heading) => (
+            <li key={heading.id} className={heading.depth === 3 ? 'pl-3' : undefined}>
+              <a
+                href={`#${heading.id}`}
+                className="block text-muted transition-colors hover:text-fg"
+              >
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </nav>
+  );
 }
 
 /** The page body, for tests and the page component. */
@@ -193,7 +249,7 @@ export function DocPage({
 
   if (loaded.state === 'error') {
     return (
-      <article className="page">
+      <article className="page doc-prose prose max-w-3xl">
         <h1>Page not available</h1>
         <p>This page could not be loaded. Check the connection and reload the page.</p>
       </article>
@@ -202,16 +258,25 @@ export function DocPage({
   if (ready === undefined) {
     return (
       <article className="page" aria-busy="true">
-        <p className="loading">Loading...</p>
+        <p className="loading text-muted">Loading...</p>
       </article>
     );
   }
   return (
-    <article className="page" ref={article}>
-      <PageBody page={ready} />
-      <p className="page-source">
-        Source: <code>{ready.source}</code>
-      </p>
-    </article>
+    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:gap-12">
+      <article
+        className="page doc-prose prose max-w-3xl min-w-0 prose-headings:tracking-tight"
+        ref={article}
+      >
+        <p className="not-prose mb-3 text-sm font-semibold text-accent">
+          {SECTION_TITLES[ready.section]}
+        </p>
+        <PageBody page={ready} />
+        <p className="page-source not-prose mt-12 border-t border-line pt-5 text-sm text-muted">
+          Source: <code className="font-mono text-xs">{ready.source}</code>
+        </p>
+      </article>
+      <Contents page={ready} />
+    </div>
   );
 }
