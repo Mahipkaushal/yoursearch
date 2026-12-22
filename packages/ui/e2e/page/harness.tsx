@@ -39,6 +39,7 @@ import {
   SearchFilters,
   SearchProvider,
   SearchResults,
+  type ResultContent,
   useSearchClient,
   useSearchController,
   useSearchState,
@@ -247,9 +248,9 @@ const selectProps = (current: MountSpec): { onSelect?: (s: SearchSelection) => v
 const countingResult = (
   result: SearchResult,
   { index, active }: { readonly index: number; readonly active: boolean },
-): ReactNode => {
+): ResultContent => {
   log.push({ type: 'row', index, active });
-  return <span className="ys-result-title">{result.document.title}</span>;
+  return { title: <span className="ys-result-title">{result.document.title}</span> };
 };
 
 const onProfile = (id: string): void => {

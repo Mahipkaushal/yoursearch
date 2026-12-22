@@ -7,17 +7,15 @@
  * After a page is shown, focus moves to the heading the URL's #anchor names (headings with
  * an anchor take focus through tabIndex -1), or, after a navigation, to the page's first
  * heading; a deep link scrolls to its heading (WCAG 2.4.3, M4 planning review section 8.3).
+ * After a navigation to a page that failed to load, focus moves to its error heading.
+ *
+ * A page prepared by a search selection (src/page-loading.ts) shows on the first render.
  */
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Diagram } from './Diagram.tsx';
-import {
-  pageDataPath,
-  SECTION_TITLES,
-  type BlockNode,
-  type InlineNode,
-  type PageData,
-} from './page-data.ts';
+import { SECTION_TITLES, type BlockNode, type InlineNode, type PageData } from './page-data.ts';
+import { fetchPageData, peekPrepared, takePrepared, type Loaded } from './page-loading.ts';
 import type { SiteLocation } from './router.ts';
 
 function inline(nodes: readonly InlineNode[]): ReactNode[] {
@@ -193,10 +191,8 @@ export function PageBody({ page }: { readonly page: PageData }): ReactNode {
   return <>{blocks(page.body)}</>;
 }
 
-type Loaded =
-  | { readonly state: 'loading' }
-  | { readonly state: 'ready'; readonly page: PageData }
-  | { readonly state: 'error' };
+const LOADING: Loaded = { state: 'loading' };
+const FAILED: Loaded = { state: 'error' };
 
 /** One page of the site: loads its data, shows it, and moves focus as described above. */
 export function DocPage({
@@ -206,22 +202,27 @@ export function DocPage({
   readonly route: string;
   readonly location: SiteLocation;
 }): ReactNode {
-  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+  // The state belongs to a route; for a new route, a prepared result shows at once.
+  const [shown, setShown] = useState(() => ({ route, loaded: peekPrepared(route) ?? LOADING }));
+  const loaded = shown.route === route ? shown.loaded : (peekPrepared(route) ?? LOADING);
   const article = useRef<HTMLElement>(null);
+  const errorHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    const prepared = peekPrepared(route);
+    if (prepared !== undefined) {
+      takePrepared(route);
+      setShown({ route, loaded: prepared });
+      return;
+    }
     const controller = new AbortController();
-    setLoaded({ state: 'loading' });
-    fetch(pageDataPath(route), { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-        return (await response.json()) as PageData;
-      })
+    setShown({ route, loaded: LOADING });
+    fetchPageData(route, controller.signal)
       .then((page) => {
-        setLoaded({ state: 'ready', page });
+        setShown({ route, loaded: { state: 'ready', page } });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLoaded({ state: 'error' });
+        if (!controller.signal.aborted) setShown({ route, loaded: FAILED });
       });
     return () => {
       controller.abort();
@@ -229,6 +230,7 @@ export function DocPage({
   }, [route]);
 
   const ready = loaded.state === 'ready' ? loaded.page : undefined;
+  const failed = loaded.state === 'error';
   useEffect(() => {
     if (ready === undefined) return;
     document.title = `${ready.title} | YourSearch`;
@@ -247,10 +249,16 @@ export function DocPage({
     target.scrollIntoView({ block: 'start' });
   }, [ready, location.key, location.hash]);
 
+  useEffect(() => {
+    if (failed && location.key > 0) errorHeading.current?.focus();
+  }, [failed, location.key]);
+
   if (loaded.state === 'error') {
     return (
       <article className="page doc-prose prose max-w-3xl">
-        <h1>Page not available</h1>
+        <h1 ref={errorHeading} tabIndex={-1}>
+          Page not available
+        </h1>
         <p>This page could not be loaded. Check the connection and reload the page.</p>
       </article>
     );

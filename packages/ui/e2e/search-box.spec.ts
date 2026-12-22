@@ -3,7 +3,8 @@
  * aria-activedescendant, Enter, the default navigation; also in the React 18.3 lane), R-3
  * (focus stays in the input; the active option is visible), R-7 (status region content),
  * R-13 (re-render budget), and R-17 (pointer selection, no middle click; no interactive
- * descendants, also by axe's nested-interactive rule).
+ * descendants, also by axe's nested-interactive rule). Option names and descriptions (manual
+ * check M-3, also in the React 18.3 lane): the title names an option, the rest describes it.
  *
  * The test index has 50 documents about "worker" and 10 about "endpoint"; the page size is 10.
  */
@@ -286,19 +287,87 @@ test('R-8: result text that looks like markup is rendered as text', async ({ app
   await app.input().click();
   await app.input().pressSequentially('markup');
   await expect(app.options()).toHaveCount(1);
-  const option = app.options().first();
-  await expect(option.locator('.ys-result-title')).toHaveText(
+  // The whole row: the option (the title) and its details (the snippet).
+  const row = page.locator('.ys-result').first();
+  await expect(app.options().first().locator('.ys-result-title')).toHaveText(
     '<img src=x onerror="window.pwned = 1"> markup',
   );
-  await expect(option.locator('.ys-result-snippet')).toContainText('<script>');
-  // Only <mark> elements were created, one per highlighted range, each the matched word.
-  const elements = await option.evaluate((element) =>
+  await expect(row.locator('.ys-result-snippet')).toContainText('<script>');
+  // Only the row's own parts and <mark> elements were created, one per highlighted range,
+  // each the matched word.
+  const elements = await row.evaluate((element) =>
     [...element.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()),
   );
-  expect(elements.filter((tag) => !['span', 'mark'].includes(tag))).toEqual([]);
-  const marks = await option.locator('mark.ys-highlight').allTextContents();
+  expect(elements.filter((tag) => !['div', 'span', 'mark'].includes(tag))).toEqual([]);
+  const marks = await row.locator('mark.ys-highlight').allTextContents();
   expect(marks.length).toBeGreaterThanOrEqual(2);
   for (const mark of marks) expect(mark.toLowerCase()).toBe('markup');
   expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
   expect(app.problems).toEqual([]);
+});
+
+test.describe('Option names and descriptions (manual check M-3)', { tag: '@react-18' }, () => {
+  // A screen reader says the name, then the position: a short name keeps "2 of 50" audible.
+  // The option holds the title only, so its name is its visible text (WCAG 2.5.3); the
+  // details beside it in the row describe it.
+  test('the title names each option; the details describe it; the position is kept', async ({
+    app,
+  }) => {
+    await app.mount({ scenario: 'inline', strict: false, select: 'log' });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await expect(app.options()).toHaveCount(10);
+    for (const index of [0, 1, 9]) {
+      const option = app.options().nth(index);
+      const row = app.page.locator('.ys-result').nth(index);
+      const details = row.locator('.ys-result-details');
+      const title = (await option.textContent()) ?? '';
+      const snippet = (await details.locator('.ys-result-snippet').textContent()) ?? '';
+      expect(title).toMatch(/^Worker topic [0-9]+$/);
+      expect(snippet).toContain('worker execution notes');
+      await expect(option).toHaveAccessibleName(title);
+      await expect(option).toHaveAccessibleDescription(snippet);
+      await expect(option).not.toHaveAttribute('aria-labelledby');
+      await expect(option).toHaveAttribute(
+        'aria-describedby',
+        (await details.getAttribute('id')) ?? '',
+      );
+      await expect(option).toHaveAttribute('aria-posinset', String(index + 1));
+      await expect(option).toHaveAttribute('aria-setsize', String(WORKER_TOTAL));
+      // The details are shown, in the row, and not a second copy in the accessibility tree.
+      await expect(details).toBeVisible();
+      await expect(details).toHaveAttribute('aria-hidden', 'true');
+      await expect(row).toHaveAttribute('role', 'presentation');
+    }
+    // The visual result keeps its highlights in the title and the snippet.
+    const first = app.page.locator('.ys-result').first();
+    await expect(first.locator('.ys-result-title mark').first()).toBeVisible();
+    await expect(first.locator('.ys-result-snippet mark').first()).toBeVisible();
+    // The active row is marked for styling, and the option keeps its short name.
+    await app.input().press('ArrowDown');
+    await expect(app.options().first()).toHaveAttribute('aria-selected', 'true');
+    await expect(first).toHaveAttribute('data-ys-active', 'true');
+    await expect(app.options().first()).toHaveAccessibleName('Worker topic 0');
+    // A click on a row's details selects that row's result, like a click on its title.
+    const third = app.page.locator('.ys-result').nth(2);
+    const thirdTitle = (await app.options().nth(2).textContent()) ?? '';
+    await third.locator('.ys-result-snippet').click();
+    await expect.poll(() => app.entries('select')).toHaveLength(1);
+    const [clicked] = await app.entries('select');
+    expect(clicked).toMatchObject({ index: 2 });
+    expect(thirdTitle).toMatch(/^Worker topic [0-9]+$/);
+    expect(clicked?.href).toBe(`/docs/w${thirdTitle.replace('Worker topic ', '')}`);
+  });
+
+  test('a renderResult with a title only: no details, no description', async ({ app }) => {
+    await app.mount({ scenario: 'inline', strict: false, countRows: true });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    const option = app.options().first();
+    await expect(option).toHaveAccessibleName('Worker topic 0');
+    await expect(option).not.toHaveAttribute('aria-describedby');
+    await expect(app.page.locator('.ys-result-details')).toHaveCount(0);
+  });
 });

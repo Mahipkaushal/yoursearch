@@ -3,6 +3,17 @@
  * "no results", and the error with its retry button. Options are not interactive elements
  * (M4-D9): they contain no links, buttons, or tab stops, and a primary-button click or Enter
  * in the input selects one. There is no middle-click handling.
+ *
+ * Each result is a row (`li.ys-result`, presentational) of two parts (manual check M-3):
+ *
+ * - the option (`.ys-result-option`, role option): the title alone. Its name is its visible
+ *   text (WCAG 2.5.3, label in name), and a screen reader says the title and the position
+ *   ("2 of 12") without reading the whole result first;
+ * - the details (`.ys-result-details`), such as the heading and the snippet: shown in the
+ *   row, hidden from the accessibility tree there, and read as the option's description
+ *   (aria-describedby).
+ *
+ * A click anywhere on the row selects the result. The active row has `data-ys-active`.
  */
 import { memo, useContext, useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 
@@ -14,40 +25,57 @@ import { DialogContext, SearchContext } from './context.ts';
 import { Highlight } from './highlight.tsx';
 import { useSearchController, useSearchMessages, useSearchState } from './hooks.ts';
 
+/** The content of one result, from `renderResult`. */
+export interface ResultContent {
+  /** In the option: its accessible name. Keep it to the title. */
+  readonly title: ReactNode;
+  /**
+   * Beside the option, in the same row: its description, read after the name and the
+   * position each time the option becomes active, so keep it short. Omit for none.
+   */
+  readonly details?: ReactNode;
+}
+
 export interface SearchResultsProps {
   readonly className?: string;
   /**
-   * Replaces the default option content (title, heading, snippet). The option element itself
-   * stays. Keep the function stable (module scope or useCallback): a new function re-renders
-   * every option. The content must not be interactive (no links or buttons).
+   * Replaces the default content of a result (the title; the heading and the snippet as
+   * details). The row and the option element stay. Keep the function stable (module scope
+   * or useCallback): a new function re-renders every option. Nothing in it may be
+   * interactive (no links or buttons).
    */
   readonly renderResult?: (
     result: SearchResult,
     context: { readonly index: number; readonly active: boolean },
-  ) => ReactNode;
+  ) => ResultContent;
 }
 
-/** The default option content: the highlighted title, the best heading, and the snippet. */
-function DefaultResult({ result }: { readonly result: SearchResult }): ReactNode {
-  return (
-    <>
+/** The default content: the highlighted title; the best heading and the snippet as details. */
+function defaultResult(result: SearchResult): ResultContent {
+  const heading = result.bestHeading?.text;
+  const snippet = result.snippet.text;
+  return {
+    title: (
       <Highlight
         className="ys-result-title"
         text={result.document.title}
         ranges={result.titleHighlights}
       />
-      {result.bestHeading === undefined ? null : (
-        <span className="ys-result-heading">{result.bestHeading.text}</span>
-      )}
-      {result.snippet.text === '' ? null : (
-        <Highlight
-          className="ys-result-snippet"
-          text={result.snippet.text}
-          ranges={result.snippet.highlights}
-        />
-      )}
-    </>
-  );
+    ),
+    details:
+      heading === undefined && snippet === '' ? undefined : (
+        <>
+          {heading === undefined ? null : <span className="ys-result-heading">{heading}</span>}
+          {snippet === '' ? null : (
+            <Highlight
+              className="ys-result-snippet"
+              text={snippet}
+              ranges={result.snippet.highlights}
+            />
+          )}
+        </>
+      ),
+  };
 }
 
 interface OptionProps {
@@ -60,7 +88,7 @@ interface OptionProps {
   readonly renderResult: SearchResultsProps['renderResult'];
 }
 
-/** One option. Memoized: moving the active option re-renders the old and the new one only. */
+/** One result row. Memoized: moving the active option re-renders the old and the new one. */
 const ResultOption = memo(function ResultOption({
   controller,
   result,
@@ -68,10 +96,10 @@ const ResultOption = memo(function ResultOption({
   active,
   renderResult,
 }: OptionProps): ReactNode {
-  const element = useRef<HTMLLIElement>(null);
+  const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    // Keep the active option visible without moving focus out of the input (WCAG 2.4.11).
-    if (active) element.current?.scrollIntoView({ block: 'nearest' });
+    // Keep the active row visible without moving focus out of the input (WCAG 2.4.11).
+    if (active) row.current?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
   const onClick = (event: MouseEvent<HTMLLIElement>): void => {
@@ -84,18 +112,33 @@ const ResultOption = memo(function ResultOption({
     });
   };
 
+  const content =
+    renderResult === undefined ? defaultResult(result) : renderResult(result, { index, active });
+  const option = controller.getOptionAttributes(index);
+  const detailsId = `${option.id ?? ''}-details`;
+  const hasDetails =
+    content.details !== undefined && content.details !== null && content.details !== false;
+
   return (
     <li
-      ref={element}
-      {...reactAttributes(controller.getOptionAttributes(index))}
+      ref={row}
+      role="presentation"
       className="ys-result"
+      {...(active ? { 'data-ys-active': 'true' } : {})}
       onClick={onClick}
     >
-      {renderResult === undefined ? (
-        <DefaultResult result={result} />
-      ) : (
-        renderResult(result, { index, active })
-      )}
+      <div
+        {...reactAttributes(option)}
+        className="ys-result-option"
+        {...(hasDetails ? { 'aria-describedby': detailsId } : {})}
+      >
+        {content.title}
+      </div>
+      {hasDetails ? (
+        <div id={detailsId} className="ys-result-details" aria-hidden="true">
+          {content.details}
+        </div>
+      ) : null}
     </li>
   );
 });
@@ -160,10 +203,14 @@ export function SearchResults({ className, renderResult }: SearchResultsProps): 
         if (!inside) controller.setExpanded(false);
       }}
     >
+      {/* Not a Tab stop (F-13): the listbox is the scroll container, and Chromium and Firefox
+          make a scrolling element keyboard-focusable. Its options are reached from the input
+          (aria-activedescendant); focus on the list itself would leave the combobox. */}
       <ul
         {...reactAttributes(controller.getListboxAttributes())}
         className="ys-results"
         aria-label={messages.resultsLabel}
+        tabIndex={-1}
       >
         {results.map((result, index) => (
           <ResultOption

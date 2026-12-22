@@ -4,7 +4,11 @@
  *
  * - DOC-3: the journey. Ctrl/Cmd+K, type, filter by type, ArrowDown, Enter: the result's
  *   page opens without a reload, at its heading anchor, with focus on that heading. Also
- *   for a result on the page already shown.
+ *   for a result on the page already shown. The focus sequence (manual check M-4): the
+ *   dialog stays open while the destination loads, then focus moves once, straight to the
+ *   heading, never to the Search button on the way; a page that fails to load is shown with
+ *   its error focused; Escape while it loads cancels the navigation. Option names (manual
+ *   check M-3): the title, with the type, heading, and snippet as the description.
  * - DOC-4 (Chromium; it checks content, not an engine): every heading anchor the index
  *   stores exists as an id on the rendered page.
  * - DOC-5: Markdown, MDX, and JSON documents are all found, and the type and package
@@ -20,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { INDEX_404, STRICT_CSP } from '../scripts/serve.ts';
 import {
@@ -43,13 +47,17 @@ async function searched(page: Page, query: string): Promise<void> {
 }
 
 /**
- * The texts of an element class in the shown results. A CSS locator on purpose: in Firefox
- * (Playwright 1.65.2), allTextContents() through the role locators of the open dialog
- * crashes the page process, while the same texts read this way do not.
+ * The texts of an element class in the shown result rows (the option and its details). A
+ * CSS locator on purpose: in Firefox (Playwright 1.65.2), allTextContents() through the role
+ * locators of the open dialog crashes the page process, while the same texts read this way
+ * do not.
  */
 function resultTexts(page: Page, className: string): Promise<string[]> {
-  return page.locator(`dialog[open] [role="option"] ${className}`).allTextContents();
+  return page.locator(`dialog[open] .ys-result ${className}`).allTextContents();
 }
+
+/** The result rows: each holds an option (the title) and its details. */
+const rowsOf = (page: Page): Locator => dialogOf(page).locator('.ys-result');
 
 /** The shortcut's label appears once its listener is registered (after the first render). */
 async function shortcutReady(page: Page): Promise<void> {
@@ -71,7 +79,7 @@ async function openAndSearch(page: Page, query: string): Promise<void> {
  * title, at the heading the option shows, which has focus. Returns that heading's id.
  */
 async function chooseActive(page: Page): Promise<string> {
-  const active = dialogOf(page).locator('[role="option"][aria-selected="true"]');
+  const active = dialogOf(page).locator('.ys-result[data-ys-active]');
   const heading = (await active.locator('.ys-result-heading').textContent()) ?? '';
   expect(heading, 'the chosen result names a heading').not.toBe('');
   await page.keyboard.press('Enter');
@@ -109,7 +117,7 @@ test.describe('DOC-3: the journey', () => {
     const count = Number(/\((\d+)\)/.exec(label)?.[1]);
     expect(count).toBeGreaterThan(1);
     await expect(optionsOf(page)).toHaveCount(Math.min(count, 10));
-    await expect(optionsOf(page).locator('.result-type')).toHaveText(
+    await expect(rowsOf(page).locator('.result-type')).toHaveText(
       Array.from({ length: Math.min(count, 10) }, () => 'Design document'),
     );
 
@@ -141,6 +149,172 @@ test.describe('DOC-3: the journey', () => {
     expect(await sameDocument(page)).toBe(true);
     expect(site.problems).toEqual([]);
   });
+});
+
+/** Record every element that receives focus from now on, as `tag#id` or `tag.class`. */
+async function recordFocus(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const log: string[] = [];
+    window.focusLog = log;
+    document.addEventListener(
+      'focusin',
+      (event) => {
+        const element = event.target as Element;
+        const tag = element.tagName.toLowerCase();
+        const which = element.id === '' ? `.${element.classList[0] ?? ''}` : `#${element.id}`;
+        log.push(`${tag}${which}`);
+      },
+      true,
+    );
+  });
+}
+
+/** The recorded focus moves, after the dialog's close event has had time to run. */
+async function focusMoves(page: Page): Promise<string[]> {
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  return page.evaluate(() => window.focusLog ?? []);
+}
+
+/** Hold the requests for a page's data until `release` is called. */
+async function holdPageData(page: Page, route: string): Promise<() => void> {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/pages${route}.json`, async (request) => {
+    await held;
+    // The page may have cancelled the request meanwhile (Escape).
+    await request.continue().catch(() => undefined);
+  });
+  return release;
+}
+
+const ARCHITECTURE_HEADING = '31-dependency-graph';
+
+/**
+ * From the home page: open the dialog from the Search button (the M-1 path, so the browser
+ * has an opener to return focus to on close), search, and make the Architecture result
+ * active (the M-4 path).
+ */
+async function architectureActive(page: Page, origin: string): Promise<void> {
+  await page.goto(`${origin}/`);
+  await expect(page.locator('main h1').first()).toHaveText('YourSearch documentation');
+  await markDocument(page);
+  await shortcutReady(page);
+  await page.getByRole('button', { name: /^Search/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(inputOf(page)).toBeFocused();
+  await inputOf(page).fill('dependency graph');
+  await searched(page, 'dependency graph');
+  await expect(optionsOf(page).first().locator('.ys-result-title')).toHaveText(
+    'YourSearch: Architecture',
+  );
+  await page.keyboard.press('ArrowDown');
+  await expect(optionsOf(page).first()).toHaveAttribute('aria-selected', 'true');
+}
+
+test.describe('DOC-3: focus after a selection (manual check M-4)', () => {
+  test('the dialog stays open while the page loads, then focus goes straight to the heading', async ({
+    page,
+    site,
+  }) => {
+    const release = await holdPageData(page, '/docs/architecture');
+    await architectureActive(page, site.origin);
+    await recordFocus(page);
+    const requested = page.waitForRequest('**/pages/docs/architecture.json');
+    await page.keyboard.press('Enter');
+    await requested;
+    // While the destination loads: the dialog, the input, and the address are unchanged.
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(inputOf(page)).toBeFocused();
+    expect(await where(page)).toBe('/');
+
+    release();
+    const heading = page.locator(`h3[id="${ARCHITECTURE_HEADING}"]`);
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveText('3.1 Dependency Graph');
+    await expect(dialogOf(page)).toBeHidden();
+    expect(await where(page)).toBe(`/docs/architecture#${ARCHITECTURE_HEADING}`);
+    // One focus move, to the heading: none to the Search button, before or after.
+    expect(await focusMoves(page)).toEqual([`h3#${ARCHITECTURE_HEADING}`]);
+    await expect(heading).toBeFocused();
+    const trigger = page.getByRole('button', { name: /^Search/ });
+    expect(await trigger.evaluate((button) => (button as HTMLElement).inert)).toBe(false);
+    expect(await sameDocument(page)).toBe(true);
+    expect(site.problems).toEqual([]);
+  });
+
+  test('a page that fails to load: the dialog closes, and the error heading has focus', async ({
+    page,
+    site,
+  }) => {
+    await page.route('**/pages/docs/architecture.json', (request) =>
+      request.fulfill({ status: 500, body: 'failure' }),
+    );
+    await architectureActive(page, site.origin);
+    await recordFocus(page);
+    await page.keyboard.press('Enter');
+    const error = page.locator('main h1');
+    await expect(error).toHaveText('Page not available');
+    await expect(error).toBeFocused();
+    await expect(dialogOf(page)).toBeHidden();
+    expect(await where(page)).toBe(`/docs/architecture#${ARCHITECTURE_HEADING}`);
+    expect(await focusMoves(page)).toEqual(['h1.']);
+    // Not trapped: search opens again.
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(inputOf(page)).toBeFocused();
+    // Only the failed request itself is reported (Chromium logs it).
+    expect(site.problems.filter((problem) => !problem.includes('status of 500'))).toEqual([]);
+  });
+
+  test('Escape while the page loads: the dialog closes, focus returns to Search, no navigation', async ({
+    page,
+    site,
+  }) => {
+    const release = await holdPageData(page, '/docs/architecture');
+    await architectureActive(page, site.origin);
+    const requested = page.waitForRequest('**/pages/docs/architecture.json');
+    await page.keyboard.press('Enter');
+    await requested;
+    await page.keyboard.press('Escape');
+    await expect(dialogOf(page)).toBeHidden();
+    const trigger = page.getByRole('button', { name: /^Search/ });
+    await expect(trigger).toBeFocused();
+    release();
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(await where(page)).toBe('/');
+    await expect(page.locator('main h1').first()).toHaveText('YourSearch documentation');
+    await expect(trigger).toBeFocused();
+    expect(await sameDocument(page)).toBe(true);
+  });
+});
+
+test('option names (manual check M-3): the title; the type, heading, and snippet describe it', async ({
+  page,
+  site,
+}) => {
+  await page.goto(`${site.origin}/`);
+  await openAndSearch(page, 'dependency graph');
+  const option = optionsOf(page).first();
+  const details = rowsOf(page).first().locator('.ys-result-details');
+  await expect(option).toHaveText('YourSearch: Architecture');
+  await expect(option).toHaveAccessibleName('YourSearch: Architecture');
+  const type = (await details.locator('.result-type').textContent()) ?? '';
+  const heading = (await details.locator('.ys-result-heading').textContent()) ?? '';
+  const snippet = (await details.locator('.ys-result-snippet').textContent()) ?? '';
+  expect(type).toBe('Design document');
+  expect(heading).toBe('3.1 Dependency Graph');
+  await expect(option).toHaveAccessibleDescription(/^Design document\s*3\.1 Dependency Graph/);
+  await expect(option).toHaveAccessibleDescription(/Arrows point from a dependent package/);
+  await expect(option).toHaveAttribute('aria-posinset', '1');
+  await expect(option).toHaveAttribute('aria-setsize', /^[0-9]+$/);
+  // Shown in the row, beside the option: the badge on the title's line.
+  await expect(details).toBeVisible();
+  const titleBox = await option.boundingBox();
+  const badgeBox = await details.locator('.result-type').boundingBox();
+  expect(Math.abs((badgeBox?.y ?? 0) - (titleBox?.y ?? 0))).toBeLessThan(12);
+  expect(snippet.length).toBeGreaterThan(0);
 });
 
 interface StoredDocument {
@@ -342,7 +516,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await dialogOf(page)
         .getByRole('checkbox', { name: /^Error code/ })
         .check();
-      await expect(optionsOf(page).first().locator('.result-package')).toBeVisible();
+      await expect(rowsOf(page).first().locator('.result-package')).toBeVisible();
       await expectNoViolations(page, 'filtered');
       // A filter that leaves more results than fit, all on one page: no "Load more" button,
       // so the list scrolls with nothing focusable in it (axe scrollable-region-focusable).

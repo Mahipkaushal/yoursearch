@@ -122,8 +122,11 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
   - **Focus:** focusing the input starts loading the index. Leaving it collapses the results, unless focus moves into the results panel (load more, retry).
 - **`<SearchResults renderResult? />`**:
   - **Contents:** the listbox, "no results", the error with "Try again", and "Load more results".
-  - **Options:** contain no links or buttons. A primary-button click or Enter selects; there is no middle-click handling. The active option is scrolled into view.
-  - **`renderResult`:** replaces an option's content. Keep it stable (module scope or `useCallback`) and non-interactive.
+  - **Rows:** each result is a row (`li.ys-result`, presentational) of two parts:
+    - **the option** (`role="option"`): the title alone, so its accessible name is its visible text (WCAG 2.5.3) and a screen reader says the title and the position ("2 of 12") without reading the whole result first;
+    - **the details** beside it (`.ys-result-details`), such as the heading and the snippet: shown in the row, hidden from the accessibility tree there, and read as the option's description (`aria-describedby`).
+  - **Selection:** rows contain no links or buttons. A primary-button click anywhere on the row, or Enter, selects; there is no middle-click handling. The active row is scrolled into view.
+  - **`renderResult(result, { index, active })`:** returns `{ title, details? }`: the title goes in the option and names it; the details describe it, so keep them short. Keep the function stable (module scope or `useCallback`) and non-interactive.
   - **Focus:** if the focused "load more" or "retry" button disappears, focus returns to the input.
 - **`<SearchFilters fields />`**: one `fieldset` of checkboxes per field that has facet values (the provider needs `facets`).
   - **Counts:** core's facet counts, shown unchanged. A selected value with no matches stays visible with a count of 0, so it can be cleared.
@@ -166,17 +169,17 @@ import '@yoursearch/ui/styles.css';
    - **SearchBox:** `ys-combobox` (root), `ys-label`, `ys-input`, `ys-clear`, `ys-status`.
    - **SearchResults:**
      - `ys-results-panel` (root), `ys-results` (the listbox);
-     - `ys-result`, `ys-result-title`, `ys-result-heading`, `ys-result-snippet`, `ys-highlight`;
+     - `ys-result` (a row), `ys-result-option`, `ys-result-title`, `ys-result-details`, `ys-result-heading`, `ys-result-snippet`, `ys-highlight`;
      - `ys-more`, `ys-empty`, `ys-error`, `ys-error-message`, `ys-retry`.
    - **SearchFilters:** `ys-filters` (root), `ys-filter-group`, `ys-filter-legend`, `ys-filter-option`, `ys-filter-checkbox`, `ys-filter-value`, `ys-filter-count`, `ys-filters-clear`.
    - **SearchDialog:** `ys-dialog-trigger`, `ys-dialog-trigger-label`, `ys-shortcut`, `ys-dialog` (root), `ys-dialog-content`, `ys-dialog-title`, `ys-dialog-close`.
    - **States are attributes:**
-     - `[aria-selected="true"]`: the active option;
+     - `[data-ys-active]` on a row: the row of the active option (which has `aria-selected="true"`);
      - `[aria-busy="true"]` on the listbox: a search is running;
      - `[aria-expanded]` on the input;
      - `[aria-disabled="true"]`: "Clear filters" with nothing selected.
 3. **`className`** on any component, added to its root.
-4. **`renderResult`** for an option's content.
+4. **`renderResult`** for a result's title and details.
 5. **Headless:** `base.css` only, or no CSS.
 
 **Theme behaviour:**

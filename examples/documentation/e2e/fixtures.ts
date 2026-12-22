@@ -28,6 +28,7 @@ declare global {
   interface Window {
     cspViolations?: string[];
     loadMarker?: string;
+    focusLog?: string[];
   }
 }
 

@@ -42,7 +42,7 @@ The site is styled with **Tailwind CSS 4** and its **typography** plugin (`prose
 
 1. **Tokens:** a brand color, a larger radius, a wider dialog, and a softer shadow, for light and dark. The rules are unlayered, so they win over the package's layers.
 2. **Class hooks:** `.ys-result-heading`, and the header's wide search button with an icon (`.ys-dialog-trigger`). Unlayered rules beat the package's theme even in its hover, focus, and selected-option rules, so these set size and shape only, never a color.
-3. **`renderResult`:** each result shows its type as a badge, and an error code its package.
+3. **`renderResult`:** each result shows its type as a badge, and an error code its package, as details beside the title (the option is named by its title; the details describe it).
 
 The **Theme** choice in the header (System, Light, Dark) sets `data-ys-theme` on the root element. The package's tokens and the site's own colors both follow it, and the choice is kept in `localStorage`.
 

@@ -1,6 +1,6 @@
 # M4 Automated Accessibility and Browser Acceptance Review
 
-> Status: **review complete. F-2 and F-3 are resolved as post-S11 fixes (2026-12-22, section 9). F-1 is an open acceptance blocker; F-4 to F-12 are open.** M-1 passed in NVDA + Firefox (maintainer); no other manual item has been run. Read-only review of commit `ab493ef` on `milestone/m4-ui` (2026-12-18): the review itself changed no application code, test, configuration, or dependency. The fixes of section 9 were made afterwards, at the maintainer's request, and committed with this report on `milestone/m4-ui`, not pushed.
+> Status: **review complete. F-2 and F-3 are resolved as post-S11 fixes (2026-12-22, section 9). F-1 is an open acceptance blocker; F-4 to F-12 are open.** Manual results (maintainer, NVDA + Firefox only): M-1, M-2, M-6 to M-12 passed; M-3, M-4, M-5 partial, under investigation ([checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) section 5). Read-only review of commit `ab493ef` on `milestone/m4-ui` (2026-12-18): the review itself changed no application code, test, configuration, or dependency. The fixes of section 9 were made afterwards, at the maintainer's request, and committed with this report on `milestone/m4-ui`, not pushed.
 >
 > This review is **automated evidence only**. No screen reader was operated, and nothing here shows that announcements work for a screen-reader user. The [manual checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) is still required (criterion 4 of the [implementation report](./M4_IMPLEMENTATION_REPORT.md#9-acceptance-evidence-review-section-14)).
 
@@ -233,7 +233,7 @@ No checklist item is "automated and failed". The automated failures of this revi
 
 | Environment | Remaining | Availability |
 | --- | --- | --- |
-| A: NVDA + Firefox on Windows | M-2 to M-12, the delay questions, M-9 with a Windows contrast theme (M-1 passed, 2026-12-22) | Runnable on this machine: NVDA 2026.3.2 and Firefox 162.0.1 are installed |
+| A: NVDA + Firefox on Windows | M-3, M-4, M-5 again after their investigation; the delay questions (M-1, M-2, M-6 to M-12 passed, 2026-12-22) | Runnable on this machine: NVDA 2026.3.2 and Firefox 162.0.1 are installed |
 | B: NVDA + Chrome on Windows | M-1 to M-12, the delay questions, M-9 with a Windows contrast theme | Runnable on this machine: NVDA 2026.3.2 and Chrome 158.0.8127.110 are installed |
 | C: VoiceOver + Safari on macOS | M-1 to M-8, M-10 to M-12, the delay questions (M-9 is n/a) | **Blocked here:** needs a Mac with Safari and VoiceOver |
 
@@ -262,12 +262,12 @@ Fixed on top of `ab493ef` at the maintainer's request, and committed on `milesto
 | F-2 | **Resolved** |
 | F-3 | **Resolved** |
 | F-4 to F-12 | Open |
-| Recommendation items (section 8) | 1 open (M-1 passed in A; the rest not run), 2 resolved, 3 open, 4 resolved |
+| Recommendation items (section 8) | 1 open (A: 9 of 12 passed, 3 partial; B and C not run), 2 resolved, 3 open, 4 resolved |
 
 **F-2 (axe `scrollable-region-focusable`):**
 
 - **Fix:** in `packages/ui/src/styles/base.css`, the listbox scrolls, not the panel around it. The panel is a flex column; the listbox shrinks and scrolls; the messages and buttons below it stay in view.
-- **Why this resolves it:** the scroll container is now the popup the combobox controls (`aria-controls`), which axe exempts because its options are reached with the arrow keys from the input. This is also the layout of the WAI-ARIA Authoring Practices combobox examples. No Tab stop was added.
+- **Why this resolves it:** the scroll container is now the popup the combobox controls (`aria-controls`), which axe exempts because its options are reached with the arrow keys from the input. This is also the layout of the WAI-ARIA Authoring Practices combobox examples. No Tab stop was added in the panel. **Correction (2026-12-22):** when the listbox scrolls, Chromium 159 and Firefox 159 make the listbox itself a Tab stop; this was product defect F-13 (implementation report section 7, TD-30), resolved on 2026-12-22 (`tabIndex={-1}` on the listbox, with Tab-order tests).
 - **Tests:**
   - A-1 "every result loaded: the listbox scrolls, the panel does not" (dialog and inline, 50 results on one page, axe in both schemes, three engines);
   - DOC-8 "filtered, the list scrolls" (the Design document filter);

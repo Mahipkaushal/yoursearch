@@ -18,4 +18,4 @@ export type { SearchDialogProps } from './search-dialog.tsx';
 export { SearchFilters } from './search-filters.tsx';
 export type { SearchFiltersProps } from './search-filters.tsx';
 export { SearchResults } from './search-results.tsx';
-export type { SearchResultsProps } from './search-results.tsx';
+export type { ResultContent, SearchResultsProps } from './search-results.tsx';

@@ -34,11 +34,14 @@ const messages: Partial<SearchMessages> = {
   results: (total, query) => `${String(total)} results for ${query}`,
 };
 
-const renderResult: NonNullable<SearchResultsProps['renderResult']> = (result, { active }) => (
-  <span data-active={active}>
-    <Highlight text={result.document.title} ranges={result.titleHighlights} />
-  </span>
-);
+const renderResult: NonNullable<SearchResultsProps['renderResult']> = (result, { active }) => ({
+  title: (
+    <span data-active={active}>
+      <Highlight text={result.document.title} ranges={result.titleHighlights} />
+    </span>
+  ),
+  details: result.snippet.text,
+});
 
 function onSelect(selection: SearchSelection): void {
   if (selection.href !== undefined && !selection.modifiers.ctrlKey) location.assign(selection.href);

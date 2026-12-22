@@ -1,6 +1,6 @@
 # YourSearch: Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); M4 implemented on branch `milestone/m4-ui`, acceptance pending (manual screen-reader validation, CI).
+> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); M4 implemented on branch `milestone/m4-ui`, acceptance pending (product defect F-14, CI; F-13 resolved and the M-3 and M-4 work committed locally). **Priorities changed 2026-12-22 (TD-30):** the product first; manual screen-reader testing and documentation-site presentation are not release prerequisites.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -236,7 +236,16 @@ Test and measurement assets:
 
 Deployment of the example, its base path, and budget calibration stay in M5.
 
-**Implemented (M4; acceptance pending):** steps S0-S9 on `milestone/m4-ui`; the [M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md) records the evidence. The documentation example also renders the documents' Mermaid diagrams at build time and is styled with Tailwind CSS (maintainer requests, TD-29). Open before acceptance: the [manual screen-reader checklist](./reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) with the announcement-delay decision, and the CI runs after the single push.
+**Implemented (M4; acceptance pending):** steps S0-S9 and S11 on `milestone/m4-ui`, with post-S11 fixes; the [M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md) records the evidence. The documentation example also renders the documents' Mermaid diagrams at build time and is styled with Tailwind CSS (maintainer requests, TD-29).
+
+**M4 completion criteria (TD-30, 2026-12-22).** Mandatory, product:
+
+1. The automated gates green: `pnpm verify`, `pnpm bundle-size` (M3 budgets), the runtime, basic, and `ui` browser suites (React 19 and 18.3), zero axe violations in every A-1 and DOC-8 state, and the keyboard, focus, and announcement regression tests (M-3, M-4, and M-5 included).
+2. Product defects fixed: **F-13** (the scrolling results listbox was a Tab stop in Chromium and Firefox) is resolved; **F-14** (inline `SearchBox` and `SearchResults`: "Load more" and "Try again" not reachable with Tab) is open.
+3. The post-S11 work (M-3 result rows, M-4 focus after a selection, F-13) approved and committed (locally, 2026-12-22).
+4. The single push, and the full CI tier green on the head commit (S10).
+
+Deferred, not M4 or release prerequisites: the [manual screen-reader checklist](./reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) (NVDA confirmation of M-3 to M-5, M-10 to M-12, NVDA + Chrome, VoiceOver + Safari; the 500 ms delay stays provisional), documentation-site presentation (F-4, F-5, F-12), F-1 while it stays isolated to the documentation site's diagram tests (tests unchanged), and `ui` polish F-6, F-8, F-9.
 
 #### M5: Static Release Gate (v0.1)
 
@@ -258,6 +267,18 @@ Deployment of the example, its base path, and budget calibration stay in M5.
   - **Full cross-platform validation** (TD-27): every release candidate needs a full CI run (Linux, macOS, and Windows, plus the determinism comparison) on its head commit.
 
 **Exit criteria:** the v0.1 success criteria in PRODUCT_VISION section 8 are met. Pathological Markdown parsing is bounded. **v0.1 is released.**
+
+**Proposed release path (2026-12-22, TD-30; pending approval).** The shortest path to a production-ready v0.1 that a site (the maintainer's portfolio) can install from npm. It changes the M5 scope above and, once approved, PRODUCT_VISION section 8.
+
+- **Mandatory for v0.1:**
+  1. **Pathological Markdown hardening** (carried from M2): a deterministic structural bound before parsing, with adversarial tests.
+  2. **Publishable packages:** verify and reserve the names (Q11); make the packages a consumer installs publishable (no `private`, `files`, licence, `engines`, no `.tsbuildinfo` in the tarball); keep `check-deps` and the export maps as they are.
+  3. **Release tooling, minimal:** versioning (Changesets), a CI publish job with npm provenance, `SECURITY.md`.
+  4. **Consumer journey test from packed tarballs:** install the packed packages into a fresh project, configure Markdown, MDX, and JSON sources, build the index with the CLI, serve the static output, and search it in a browser through `ui` (React 19 and 18.3). This is the six-step journey without a hosted deployment.
+  5. **Integration documentation, minimal:** getting started; the configuration reference; `ui` integration and theming (including focus after a selection in a single-page application, the M-4 pattern); static hosting essentials (cache headers: `manifest.json` revalidated, hashed artifacts immutable); the content-exposure and CSP notes.
+  6. **A performance sanity check:** keystroke-to-results on a corpus the size of the intended integration, desktop and throttled mobile, with the existing smoke harness. Recorded; budgets are not recalibrated.
+  7. **The full CI tier** (TD-27) on the release candidate, then **publish v0.1.0**.
+- **Deferred after v0.1:** deploying `examples/documentation` from CI and its base path; per-host guides (GitHub Pages, Netlify, Cloudflare Pages, Vercel); the full benchmark suite and budget calibration (including any UI budget); the manual screen-reader pass; documentation-site presentation work.
 
 ### After v0.1
 

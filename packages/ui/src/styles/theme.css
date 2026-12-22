@@ -7,8 +7,9 @@
  *   scheme. Override a token on :root or on a container, unlayered.
  * - Text and focus colors meet WCAG 1.4.3 and 1.4.11 in both schemes (checked by axe for the
  *   static states; hover and focus states need a manual check).
- * - States come from attributes: [aria-selected="true"] (the active option),
- *   [aria-busy="true"] (a search is running), [aria-disabled="true"].
+ * - States come from attributes: [data-ys-active] (the row of the active option, which
+ *   has aria-selected="true"), [aria-busy="true"] (a search is running),
+ *   [aria-disabled="true"].
  * - Targets are at least 24 by 24 CSS px (WCAG 2.5.8). Transitions use --ys-duration, which
  *   is 0s under prefers-reduced-motion: reduce. Forced colors use system colors.
  */
@@ -240,7 +241,7 @@
     background: var(--ys-color-surface);
   }
 
-  .ys-result[aria-selected='true'] {
+  .ys-result[data-ys-active] {
     color: var(--ys-color-accent-contrast);
     background: var(--ys-color-accent);
   }
@@ -255,7 +256,7 @@
     color: var(--ys-color-muted);
   }
 
-  .ys-result[aria-selected='true'] :is(.ys-result-heading, .ys-result-snippet) {
+  .ys-result[data-ys-active] :is(.ys-result-heading, .ys-result-snippet) {
     color: inherit;
   }
 
@@ -437,14 +438,14 @@
 
   /* Forced colors (Windows High Contrast): system colors for the states that carry meaning. */
   @media (forced-colors: active) {
-    .ys-result[aria-selected='true'] {
+    .ys-result[data-ys-active] {
       color: HighlightText;
       forced-color-adjust: none;
       background: Highlight;
       border-color: CanvasText;
     }
 
-    .ys-result[aria-selected='true'] :is(.ys-result-heading, .ys-result-snippet) {
+    .ys-result[data-ys-active] :is(.ys-result-heading, .ys-result-snippet) {
       color: HighlightText;
     }
 

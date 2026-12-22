@@ -43,12 +43,23 @@
   font-weight: 600;
 }
 
-/* renderResult's first line: the title, the type badge, and an error code's package. */
-.result-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  align-items: baseline;
+/*
+ * A result's first line: the title (in the option), then the type badge and an error code's
+ * package (in the details beside it). The row flows as text, so the badges follow the title
+ * on its line, and the heading and snippet (blocks) start lines of their own.
+ */
+.ys-result {
+  display: block;
+}
+
+.ys-result-option,
+.ys-result-option .ys-result-title,
+.ys-result-details {
+  display: inline;
+}
+
+.result-badges {
+  margin-inline-start: 0.5rem;
 }
 
 /* Badges take the option's text color, so they stay readable when it is selected. */

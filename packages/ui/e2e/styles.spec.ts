@@ -14,6 +14,9 @@
  * - A-6: a visible focus indicator on every interactive element.
  * - base.css: the inline popup overlays (expanding it moves nothing), visually hidden text,
  *   `hidden` honoured; the active option and the input are never obscured (WCAG 2.4.11).
+ * - F-13: the results list is never a Tab stop, short or scrolling, in the dialog and inline
+ *   (Chromium and Firefox make a scrolling element keyboard-focusable); Tab moves past it to
+ *   the next control, and the arrow keys still move the active option from the input.
  *
  * Zero axe violations is not WCAG conformance (revision 2): axe checks some criteria, in the
  * states tested. The manual checklist of section 8.6 remains mandatory.
@@ -205,8 +208,8 @@ test.describe('A-2 ARIA snapshots', () => {
           - checkbox "alpha (17)" [checked=false]
         - button "Clear filters" [disabled]
         - listbox "Search results":
-          - option /^Worker topic 0 / [selected]
-          - option /^Worker topic 1 / [selected=false]
+          - option "Worker topic 0" [selected]
+          - option "Worker topic 1" [selected=false]
         - button "Load more results"
         - button "Close"
     `);
@@ -238,7 +241,7 @@ test.describe('A-2 ARIA snapshots', () => {
       - button "Clear search"
       - status
       - listbox "Search results":
-        - option /^Worker topic 0 / [selected=false]
+        - option "Worker topic 0" [selected=false]
       - button "Load more results"
     `);
     await app.input().press('Escape');
@@ -339,10 +342,12 @@ test('A-5: forced colors use system colors for the active option, highlights, an
     }, color);
   const style = (locator: Locator, property: 'backgroundColor' | 'color') =>
     locator.evaluate((element, name) => getComputedStyle(element)[name], property);
-  const active = app.options().first();
+  // The row of the active option paints the state.
+  const rows = app.page.locator('.ys-result');
+  const active = rows.first();
   expect(await style(active, 'backgroundColor')).toBe(await system('Highlight'));
   expect(await style(active, 'color')).toBe(await system('HighlightText'));
-  expect(await style(app.options().nth(1), 'backgroundColor')).not.toBe(await system('Highlight'));
+  expect(await style(rows.nth(1), 'backgroundColor')).not.toBe(await system('Highlight'));
   const mark = app.options().nth(1).locator('mark').first();
   const markSupported = await app.page.evaluate(() => CSS.supports('color', 'Mark'));
   if (markSupported) {
@@ -465,5 +470,113 @@ test.describe('base.css', () => {
       });
       expect(uncovered).toBe(true);
     });
+  });
+});
+
+/**
+ * Press Tab until focus is back in the input (or `limit` presses), and name each stop: its
+ * role if it has one, else its first class, else its tag.
+ */
+async function tabStops(app: UiHarness, limit = 30): Promise<string[]> {
+  const stops: string[] = [];
+  for (let press = 0; press < limit; press++) {
+    await app.page.keyboard.press('Tab');
+    const stop = await app.page.evaluate(() => {
+      const element = document.activeElement;
+      if (element === null || element === document.body) return 'body';
+      return element.getAttribute('role') ?? element.classList[0] ?? element.tagName.toLowerCase();
+    });
+    if (stop === 'combobox') break;
+    stops.push(stop);
+  }
+  return stops;
+}
+
+/** The arrow keys move the active option while focus stays in the input. */
+async function arrowsStillWork(app: UiHarness): Promise<void> {
+  await app.input().focus();
+  const id = async (index: number): Promise<string> =>
+    (await app.options().nth(index).getAttribute('id')) ?? '';
+  await app.input().press('ArrowDown');
+  await expect(app.input()).toHaveAttribute('aria-activedescendant', await id(0));
+  if ((await app.options().count()) > 1) {
+    await app.input().press('ArrowDown');
+    await expect(app.input()).toHaveAttribute('aria-activedescendant', await id(1));
+    await app.input().press('ArrowUp');
+    await expect(app.input()).toHaveAttribute('aria-activedescendant', await id(0));
+  }
+  await expect(app.input()).toBeFocused();
+}
+
+const listScrolls = (app: UiHarness): Promise<boolean> =>
+  app.page
+    .locator('[role="listbox"]')
+    .evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+
+test.describe('F-13: the results list is not a Tab stop', () => {
+  const cases = [
+    {
+      name: 'short (one result)',
+      query: 'markup',
+      pageSize: 10,
+      count: 1,
+      scrolls: false,
+      more: false,
+    },
+    {
+      name: 'long, every result loaded',
+      query: 'worker',
+      pageSize: 50,
+      count: 50,
+      scrolls: true,
+      more: false,
+    },
+    {
+      name: 'long, with Load more',
+      query: 'worker',
+      pageSize: 10,
+      count: 10,
+      scrolls: true,
+      more: true,
+    },
+  ] as const;
+
+  for (const item of cases) {
+    test(`dialog, ${item.name}: Tab moves past the list; the arrows still work`, async ({
+      app,
+    }) => {
+      await app.mount({ scenario: 'dialog', strict: false, pageSize: item.pageSize });
+      await triggerOf(app).click();
+      await app.input().pressSequentially(item.query);
+      await app.searched(item.query);
+      await expect(app.options()).toHaveCount(item.count);
+      await expect(busy(app)).toHaveCount(0);
+      await expect(app.page.locator('.ys-more')).toHaveCount(item.more ? 1 : 0);
+      expect(await listScrolls(app), 'the list scrolls').toBe(item.scrolls);
+      await expect(app.page.locator('[role="listbox"]')).toHaveAttribute('tabindex', '-1');
+
+      const stops = await tabStops(app);
+      expect(stops, 'no stop on the list').not.toContain('listbox');
+      // After the filters, the next control: Load more if shown, else Close.
+      const afterFilters = stops[stops.indexOf('ys-filters-clear') + 1];
+      expect(afterFilters).toBe(item.more ? 'ys-more' : 'ys-dialog-close');
+      await arrowsStillWork(app);
+    });
+  }
+
+  test('inline, long: Tab from the input never lands on the list; the arrows still work', async ({
+    app,
+  }) => {
+    await app.mount({ scenario: 'inline', strict: false });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await expect(app.options()).toHaveCount(10);
+    expect(await listScrolls(app), 'the list scrolls').toBe(true);
+    await expect(app.page.locator('[role="listbox"]')).toHaveAttribute('tabindex', '-1');
+    const stops = await tabStops(app, 4);
+    expect(stops, 'no stop on the list').not.toContain('listbox');
+    expect(stops[0]).toBe('ys-clear');
+    await arrowsStillWork(app);
   });
 });
