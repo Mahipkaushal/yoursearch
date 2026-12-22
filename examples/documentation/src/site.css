@@ -284,6 +284,11 @@
   --tw-prose-pre-bg: var(--site-code-background);
   --tw-prose-th-borders: var(--site-border);
   --tw-prose-td-borders: var(--site-border);
+
+  /* A word longer than the line wraps: package names in headings, paths in inline code and
+     links (WCAG 1.4.10 reflow at 320 CSS px). break-word keeps table columns as wide as
+     before (a table scrolls in its own region), and code blocks keep white-space: pre. */
+  overflow-wrap: break-word;
 }
 
 .doc-prose :where(code):not(:where(pre *)) {

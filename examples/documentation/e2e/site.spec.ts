@@ -8,8 +8,12 @@
  *   the heading, and focuses it.
  * - The router: links to pages of the site navigate without reloading, focus moves to the
  *   page's first heading (or the linked heading), and Back works.
+ * - WCAG 1.4.10 reflow: at 320 CSS px no page scrolls sideways (the header, a long heading,
+ *   and long inline code in every engine; every page in Chromium).
  * - Under the strict CSP of examples/basic: zero violations.
  */
+import type { Page } from '@playwright/test';
+
 import { STRICT_CSP } from '../scripts/serve.ts';
 import { expect, markDocument, pages, sameDocument, test, where } from './fixtures.ts';
 
@@ -88,6 +92,74 @@ test.describe('the router', () => {
 test('a path without a page is a 404 from the server', async ({ site }) => {
   const response = await fetch(`${site.origin}/docs/unknown`);
   expect(response.status).toBe(404);
+});
+
+/**
+ * How far the page scrolls sideways, and the text and elements that stick out past its right
+ * edge outside any scroll region of their own (a long word overflows its block without
+ * widening the block, so text is checked apart from elements).
+ */
+async function horizontalOverflow(page: Page): Promise<{ px: number; offenders: string[] }> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const inScrollRegion = (element: Element | null): boolean => {
+      for (let at = element; at !== null && at !== document.body; at = at.parentElement) {
+        if (getComputedStyle(at).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+    const offenders: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width === 0 || box.right <= width + 0.5) continue;
+      if (inScrollRegion(node.parentElement)) continue;
+      const parent = node.parentElement?.tagName.toLowerCase() ?? '';
+      offenders.push(`${parent}: ${(node.textContent ?? '').trim().slice(0, 50)}`);
+    }
+    for (const element of document.querySelectorAll('body *')) {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.right <= width + 0.5) continue;
+      if (inScrollRegion(element.parentElement)) continue;
+      offenders.push(
+        `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}">`,
+      );
+    }
+    return { px: document.documentElement.scrollWidth - width, offenders: offenders.slice(0, 5) };
+  });
+}
+
+test.describe('WCAG 1.4.10: no horizontal scrolling at 320 CSS px', () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  // Tables, code blocks, and diagrams scroll in their own regions; the page itself must not.
+  test('the header, a long heading, and long inline code fit, in every engine', async ({
+    page,
+    site,
+  }) => {
+    for (const route of ['/', '/docs/technical-decisions', '/packages/runtime-browser']) {
+      await page.goto(`${site.origin}${route}`);
+      await expect(page.locator('main h1').first()).toBeVisible();
+      // The wordmark is visually hidden at this width; the link keeps its name.
+      await expect(page.locator('a.site-title')).toHaveAccessibleName('YourSearch');
+      const overflow = await horizontalOverflow(page);
+      expect(overflow.px, `${route}: ${overflow.offenders.join(' | ')}`).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test.describe('every page', () => {
+    test.skip(({ browserName }) => browserName !== 'chromium', 'a content check: one engine');
+    for (const entry of pages) {
+      test(entry.route, async ({ page, site }) => {
+        await page.goto(`${site.origin}${entry.route}`);
+        await expect(page.locator('main h1').first()).toHaveText(entry.title);
+        const overflow = await horizontalOverflow(page);
+        expect(overflow.px, overflow.offenders.join(' | ')).toBeLessThanOrEqual(0);
+      });
+    }
+  });
 });
 
 test.describe('under the strict CSP', () => {

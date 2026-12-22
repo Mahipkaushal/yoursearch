@@ -1,6 +1,6 @@
 # M4 Implementation Report: Search UI and `examples/documentation`
 
-> Status: **implemented, acceptance pending.** Steps S0-S9 are committed on branch `milestone/m4-ui` (`4c1dde0` to `8af0f15`); S11 (this report, the manual checklist, diagnostics, and documentation) is prepared. Before acceptance: the manual screen-reader validation with the announcement-delay decision (criterion 4) and the CI runs after the single push of the branch (S10, criterion 12).
+> Status: **implemented, acceptance pending.** Steps S0-S9 and S11 are committed on branch `milestone/m4-ui` (`4c1dde0` to `ab493ef`), with the post-S11 fixes F-2 and F-3 from the [automated acceptance review](./M4_AUTOMATED_ACCEPTANCE_REVIEW.md) (step history in section 3, deviations in section 5). Before acceptance: **F-1** (Firefox browser tests time out under parallel load; an open blocker), the rest of the manual screen-reader validation with the announcement-delay decision (criterion 4; M-1 passed in NVDA + Firefox), and the CI runs after the single push of the branch (S10, criterion 12).
 > Plan: [M4 planning review](./M4_PLANNING_REVIEW.md) (revision 2); decisions: [TECHNICAL_DECISIONS TD-29](../TECHNICAL_DECISIONS.md#td-29-m4-search-ui-decisions-approved-in-planning-2026-12-12); manual checklist: [M4 manual accessibility checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md).
 
 This report separates what was **planned**, what was **implemented**, the **deviations** and their approval, the **browser findings**, the **acceptance evidence**, and what is **open** or **deferred**.
@@ -13,13 +13,13 @@ This report separates what was **planned**, what was **implemented**, the **devi
 | `@yoursearch/ui/react` | Provider, hooks, `SearchBox`, `SearchResults`, `SearchFilters`, `SearchDialog`, `Highlight`; React `^18.3 \|\| ^19` (review section 6) | All of it, with a React 18.3 lane |
 | Styles | `base.css` and `styles.css` in `@layer yoursearch.base` and `yoursearch.theme`, `--ys-*` tokens (review section 7) | All of it |
 | `examples/documentation` | React and Vite site built from the repository's documents, CLI index, mdast renderer, router, static output, search dialog, custom theme, fault switch (review section 9) | All of it, plus Tailwind CSS styling and Mermaid diagrams rendered at build time (maintainer requests, section 4) |
-| Tests | 83 automated test IDs (C, R, A, B, S, DOC) and the manual checklist M-1 to M-9 (review section 11) | All 83 automated IDs covered; the manual checklist is prepared and not run yet |
+| Tests | 83 automated test IDs (C, R, A, B, S, DOC) and the manual checklist M-1 to M-9 (review section 11) | All 83 automated IDs covered, plus the post-S11 regression tests; manual checklist: M-1 passed in NVDA + Firefox, everything else not run yet |
 | Sizes | Measured, no UI budget (M4-D20) | Measured; the M3 runtime bundles are unchanged |
 | Protected packages | No change to core, the runtime, the manifest, the CLI, the M3 budgets, or CI (M4-D2) | Comments and test names only (maintainer-requested typography cleanup) |
 
 **Roadmap exit criteria:**
 
-- *Zero axe violations at WCAG 2.2 AA:* met in every automated state (A-1, DOC-8), in three browsers and both schemes. Necessary, not sufficient.
+- *Zero axe violations at WCAG 2.2 AA:* met in every automated state (A-1, DOC-8), in three browsers and both schemes. Necessary, not sufficient. The automated acceptance review found one state that A-1 and DOC-8 did not cover (F-2); it is fixed, and both suites now include it.
 - *Keyboard flows pass:* met (R-1 to R-6, DOC-3) in Chromium, Firefox, and WebKit.
 - *No `dangerouslySetInnerHTML`:* met (lint in `packages/ui/src` and `examples/documentation/src`; built-output scan B-2).
 
@@ -58,7 +58,8 @@ All steps are local commits on `milestone/m4-ui`, created from `origin/main` at 
 | (cleanup) | `ad96514` | Typographic characters replaced with plain ASCII across the repository (maintainer request) |
 | S8 | `0a930ab` | `examples/documentation` without search: content, index, pages, router, static output |
 | S9 | `8af0f15` | Search on the site, custom theme, fault switch, DOC-3 to DOC-8; Tailwind CSS; Mermaid diagrams; two `ui` fixes |
-| S11 | (this step) | Diagnostics, manual checklist, documentation, this report |
+| S11 | `ab493ef` | Diagnostics, manual checklist, documentation, this report |
+| (post-S11) | (the fix commit) | F-2 and F-3 fixed from the automated acceptance review; the review report; M-1 recorded |
 | S10 | after the push | CI confirmation (moved after S11, see section 4) |
 
 ## 4. Decisions and clarifications during implementation
@@ -70,6 +71,7 @@ All steps are local commits on `milestone/m4-ui`, created from `origin/main` at 
 | 2026-12-15 | No typographic characters (em and en dashes, arrows, ellipsis characters, section signs, middle dots, curly quotes) in project text; plain ASCII. Applied repository-wide in `ad96514`, keeping behaviour-relevant characters (the snippet ellipsis, the analyzer's apostrophe joiner, test data, byte-exact fixtures) | Maintainer |
 | 2026-12-15 | Style the documentation example with a CSS framework: Tailwind CSS 4 and its typography plugin were chosen; a component library (shadcn/ui, Radix) was not, because it would duplicate the `ui` components the example exists to show | Maintainer request; choice reported |
 | 2026-12-15 | Render the documents' Mermaid diagrams instead of showing their code: real Mermaid at build time (chosen over an in-house layout renderer), shown as images, with zoom and a full-screen view. This changes review section 9.5, which kept diagrams as code | Maintainer |
+| 2026-12-22 | Fix F-2 and F-3 of the automated acceptance review as post-S11 fixes; keep F-1 open as an acceptance blocker, with the failing Firefox tests unchanged | Maintainer |
 
 ## 5. Deviations by step
 
@@ -96,6 +98,8 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | S9 | `docs/PRODUCT_VISION.md`: a Mermaid syntax error fixed (`-. after v0.1 .->` became `-.->\|"after v0.1"\|`); the diagram failed to render anywhere, GitHub included | Approved |
 | S11 | `ui` harness: optional `manifest` and `pageSize` for the inline scenario, used by the diagnostic only | For approval |
 | S11 | Manual checklist adds M-10 to M-12 (diagram controls, diagram source, theme choice) beyond the plan's M-1 to M-9 | For approval |
+| post-S11 | **`ui` change (F-2):** `base.css` makes the listbox the scroll container instead of the results panel (axe `scrollable-region-focusable`, WCAG 2.1.1). The `ui` harness's dialog scenario takes `pageSize`. Rationale in TD-29 "After S11" | Approved 2026-12-22 |
+| post-S11 | **Site change (F-3):** below 26rem the header shows the logo alone, and the article wraps long words (WCAG 1.4.10 at 320 CSS px). Rationale in TD-29 "After S11" | Approved 2026-12-22 |
 
 ## 6. Test coverage
 
@@ -103,13 +107,15 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | --- | --- | --- |
 | Controller and rendering utilities (Vitest) | `packages/ui/test/` | 163 tests in 9 files, including SSR (S-1, S-2) and built artifacts (B-1 to B-5) |
 | Example build (Vitest) | `examples/documentation/test/` | 27 tests in 5 files: DOC-1, DOC-2, DOC-2N, the server and fault switch, the diagram step |
-| `ui` in browsers (Playwright) | `packages/ui/e2e/` | 218 runs (216 run, 2 skipped by design: the diagnostic runs in Chromium only): Chromium, Firefox, WebKit, and the React 18.3 lane; includes A-1 to A-6 |
-| Example in browsers (Playwright) | `examples/documentation/e2e/` | 270 runs (204 run, 66 skipped by design: DOC-4's per-document checks run in Chromium only) |
+| `ui` in browsers (Playwright) | `packages/ui/e2e/` | 224 runs (222 run, 2 skipped by design: the diagnostic runs in Chromium only): Chromium, Firefox, WebKit, and the React 18.3 lane; includes A-1 to A-6 |
+| Example in browsers (Playwright) | `examples/documentation/e2e/` | 372 runs (240 run, 132 skipped by design: DOC-4's per-document checks and the per-page reflow checks run in Chromium only) |
 
 - **Test IDs:** all 83 automated IDs of review section 11 are covered: C (42), R (17), A (6), B (5), S (3), DOC (10). The manual IDs M-1 to M-9 are in the checklist.
-- **Beyond the plan:** the R-2 focus test (S9), `e2e/diagrams.spec.ts` (diagram images per scheme, zoom, full screen, strict CSP), the theme-choice test, the fault-switch unit test, and the 550-option diagnostic.
+- **Beyond the plan:** the R-2 focus test (S9), `e2e/diagrams.spec.ts` (diagram images per scheme, zoom, full screen, strict CSP), the theme-choice test, the fault-switch unit test, the 550-option diagnostic, and the post-S11 regression tests: A-1 "every result loaded" and a scrolling DOC-8 state (F-2), and the reflow checks at 320 CSS px (F-3).
 - **Mutation checks:** every step was checked by breaking its behaviour on purpose; each mutation was caught (for example S6 9 of 9, S7 9 of 9, S8 11 of 11, S9 9 of 9 plus the focus fix). One S4 mutation was not caught: removing `setClient(null)` from the `useSearchClient` cleanup changes nothing observable.
 - **Repository totals at S11:** `pnpm verify` 1,237 passed, 3 expected failures, 2 skipped; `pnpm test:e2e` green (runtime 324, basic 6, ui 216, documentation 204). At S9 it was green twice in a row.
+- **Not reproduced by the automated acceptance review (F-1):** on `ab493ef`, `pnpm test:e2e` failed with 5 Firefox timeouts (2 runtime, 3 diagram tests), all passing alone or with one worker.
+- **After the post-S11 fixes (2026-12-22):** `pnpm verify` 1,237 passed, 3 expected failures, 2 skipped. `pnpm test:e2e` **fails**: runtime 324 passed, basic 6, ui 222 passed, documentation 237 passed and **3 failed** (the F-1 Firefox diagram timeouts). Every new test passed in every engine.
 
 ## 7. Browser findings and known limitations
 
@@ -120,6 +126,8 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | WebKit does not focus a checkbox or a button on a mouse click (like Safari) | Tests use the keyboard for those |
 | Firefox (Playwright 1.65.2's build) crashed its page process under axe and Playwright role queries on React-rendered `section[aria-labelledby]`; a static copy of the same markup does not crash. Not reduced further | The markup changed (section 5); one `allTextContents()` call through role locators of the open dialog still crashed it, so DOC-5 reads those texts through CSS locators |
 | Firefox under three engines and four workers stalls on long multi-navigation tests | Tests split per page and per router step |
+| **F-1 (open blocker):** with four workers, three Firefox `diagrams.spec.ts` tests time out (heading not found within 10 s, images not loaded, element not stable); the M3 runtime's Firefox cancellation tests timed out once. All pass alone or with one worker | Not resolved. The tests are not skipped, weakened, or retried; resolve or approve as a known limitation before acceptance, and check on CI at S10 |
+| Firefox makes a scrolling element a Tab stop of its own (review F-10) | Since the F-2 fix the scrolling element is the listbox, not the panel; Firefox's Tab order was not checked again. What is spoken is for the manual run to judge |
 | The Vite dev server's Worker path is not checked (risk R4) | The production build is checked (DOC-6); the dev server is not part of M4's evidence |
 
 ## 8. Measurements
@@ -131,8 +139,10 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | `ui/controller` | 5,235 |
 | `ui/react` (with the controller; React external) | 9,409 |
 | First load: `ui/react` plus the runtime client's initial load | 15,374 |
-| `styles.css` | 3,797 |
-| `base.css` | 1,258 |
+| `styles.css` | 3,995 (3,797 at S11) |
+| `base.css` | 1,466 (1,258 at S11) |
+
+The CSS grew with the post-S11 F-2 fix: four rules and their comment (the built CSS keeps its comments). The JavaScript sizes are unchanged since S11.
 
 The M3 runtime bundles are byte-for-byte unchanged and within their budgets: Worker 21,592 (budget 22,000), client initial 6,356 (6,750), main-thread fallback 20,734 (21,500), consumer initial 6,359 (6,750).
 
@@ -150,10 +160,10 @@ The M3 runtime bundles are byte-for-byte unchanged and within their budgets: Wor
 
 | # | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Zero axe violations at WCAG 2.2 AA in every A-1 and DOC-8 state, three browsers | **Met** (necessary, not sufficient) | A-1 (both schemes), DOC-8 (light, dark, forced dark), all three engines |
+| 1 | Zero axe violations at WCAG 2.2 AA in every A-1 and DOC-8 state, three browsers | **Met** (necessary, not sufficient) | A-1 (both schemes), DOC-8 (light, dark, forced dark), all three engines. The review's F-2 state (a scrolling list with no button) is fixed and now in A-1 and DOC-8 |
 | 2 | Keyboard flows in three browsers | **Met** | R-1 to R-6, DOC-3 |
 | 3 | No `dangerouslySetInnerHTML` or HTML parsing | **Met** | ESLint rules for `packages/ui/src` and `examples/documentation/src`; B-2 scan of the built output |
-| 4 | Manual validation (NVDA + Firefox, NVDA + Chrome, VoiceOver + Safari) and the announcement delay | **Open** | [Checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) prepared; to be run by the maintainer |
+| 4 | Manual validation (NVDA + Firefox, NVDA + Chrome, VoiceOver + Safari) and the announcement delay | **Open** | [Checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md): M-1 passed in A (NVDA + Firefox on Windows; maintainer, 2026-12-22). M-2 to M-12 in A, all of B and C, and the delay questions not run |
 | 5 | Controller framework-free and DOM-free; bindings never call `client.search()` | **Met** | Lint and B-2; code review (no `search(` or `suggest(` call in `src/react`). The optional lint rule for this was not added |
 | 6 | Public APIs only in the example; strict CSP with zero violations; Worker path | **Met** | `check-deps` rule 5; DOC-6 (also the diagrams under the strict CSP) |
 | 7 | Server rendering and hydration | **Met** | S-1, S-2 (Vitest); S-3 in three browsers |
@@ -166,9 +176,11 @@ The M3 runtime bundles are byte-for-byte unchanged and within their budgets: Wor
 
 ## 10. Open items before acceptance
 
-1. **Manual screen-reader validation** (criterion 4): run the checklist in the three environments; fix each finding or approve it as a known limitation.
-2. **Announcement delay:** keep 500 ms or change it, from the checklist; record the value in TD-29 and here.
-3. **Push and CI** (S10, criterion 12): push `milestone/m4-ui`, run the partial and full CI tiers, and record the browsers job's duration. The site build now needs Chromium in CI; the browsers job installs it for the tests, which S10 confirms.
+1. **F-1, Firefox browser tests under parallel load** (automated acceptance review): `pnpm test:e2e` is not green on the development machine (three Firefox diagram tests time out with four workers). Resolve it, or approve it as a known limitation, before acceptance; the failing tests stay as they are.
+2. **Manual screen-reader validation** (criterion 4): M-1 passed in A. Run the rest of the checklist in A, and all of it in B and C (C needs a Mac); fix each finding or approve it as a known limitation.
+3. **Announcement delay:** keep 500 ms or change it, from the checklist; record the value in TD-29 and here.
+4. **Review findings F-4 to F-12:** fix each, accept it as a known limitation, or confirm it in the manual run (none blocks acceptance on its own).
+5. **Push and CI** (S10, criterion 12): push `milestone/m4-ui`, run the partial and full CI tiers, and record the browsers job's duration. The site build now needs Chromium in CI; the browsers job installs it for the tests, which S10 confirms.
 
 ## 11. Deferred to M5 or later
 

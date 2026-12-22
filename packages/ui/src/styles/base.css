@@ -9,8 +9,12 @@
  * - Inline, the results panel overlays the content under the search box: its containing block
  *   is the nearest common parent of SearchBox and SearchResults (needs :has(); without it,
  *   the nearest positioned ancestor).
- * - In SearchDialog, the panel is in the flow and scrolls; the dialog is sized, and fills the
- *   viewport below 40rem (WCAG 1.4.10 reflow).
+ * - The listbox scrolls, not the panel: the scroll container is then the popup the combobox
+ *   controls, whose options are reached by the arrow keys from the input (WCAG 2.1.1). A
+ *   scrolling panel around it would be a region without keyboard access once it holds no
+ *   button. The messages and buttons below the list stay in view.
+ * - In SearchDialog, the panel is in the flow; the dialog is sized, and fills the viewport
+ *   below 40rem (WCAG 1.4.10 reflow).
  * - Long words wrap (WCAG 1.4.10, 1.4.12); nothing has a fixed height.
  */
 @layer yoursearch.base, yoursearch.theme;
@@ -56,13 +60,26 @@
     inset-inline: 0;
     z-index: 1000;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     max-block-size: var(--ys-results-max-height, 24rem);
+    /* Only if the messages and buttons alone are taller than the panel. */
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
 
   .ys-results-panel[hidden] {
     display: none;
+  }
+
+  .ys-results-panel > * {
+    flex: none;
+  }
+
+  .ys-results-panel > .ys-results {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .ys-results {

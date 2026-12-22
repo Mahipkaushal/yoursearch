@@ -1,6 +1,6 @@
 # M4 Manual Accessibility Checklist (M-1 to M-9)
 
-> Status: **prepared, not run yet.** To be run by the maintainer before M4 acceptance, and recorded here and in the M4 pull request. Plan: [M4 planning review](./M4_PLANNING_REVIEW.md) section 8.6 and section 14, criterion 4; decisions: [TECHNICAL_DECISIONS TD-29](../TECHNICAL_DECISIONS.md#td-29-m4-search-ui-decisions-approved-in-planning-2026-12-12).
+> Status: **in progress.** M-1 passed in environment A (NVDA + Firefox on Windows), reported by the maintainer on 2026-12-22. No other item has been run, in any environment. To be run by the maintainer before M4 acceptance, and recorded here and in the M4 pull request. Plan: [M4 planning review](./M4_PLANNING_REVIEW.md) section 8.6 and section 14, criterion 4; decisions: [TECHNICAL_DECISIONS TD-29](../TECHNICAL_DECISIONS.md#td-29-m4-search-ui-decisions-approved-in-planning-2026-12-12).
 
 The automated checks (axe at WCAG 2.2 AA, ARIA snapshots, keyboard and focus tests) all pass, but **they do not show WCAG conformance** (review section 8.5). What only a person with a screen reader can judge is checked here:
 
@@ -20,9 +20,9 @@ Fill in one column per environment. iOS stays in M5.
 | Operating system and version | Windows | Windows | macOS |
 | Screen reader version | NVDA | NVDA | VoiceOver (built in) |
 | Browser version | Firefox | Chrome | Safari |
-| Date | | | |
-| Tested by | | | |
-| Commit | | | |
+| Date | 2026-12-22 (M-1, reported) | | |
+| Tested by | Maintainer | | |
+| Commit | Not recorded | | |
 
 ## 2. Setup
 
@@ -59,7 +59,7 @@ Each step says what to do and what should happen. Record **Pass**, **Fail**, or 
 
 | ID | Do | Expected | A | B | C |
 | --- | --- | --- | --- | --- | --- |
-| M-1 | On the home page, Tab to the **Search** button and press Enter. Close it (Escape), then press **Ctrl+K** (Cmd+K on macOS) | Both times the dialog name "Search" and the input's label are announced, and focus is in the input | | | |
+| M-1 | On the home page, Tab to the **Search** button and press Enter. Close it (Escape), then press **Ctrl+K** (Cmd+K on macOS) | Both times the dialog name "Search" and the input's label are announced, and focus is in the input | Pass | | |
 | M-2 | Type `worker` and stop typing. Then type `zzzz` | The result count is announced **once**, after typing stops ("N results for "worker""), not after every key and not cut off by the typing echo. For `zzzz`: "No results for "zzzz"" | | | |
 | M-3 | Press ArrowDown, ArrowDown, ArrowUp | Each active option's title is announced with its position ("2 of N"). Focus stays in the input; the active option is visible | | | |
 | M-4 | Search `dependency graph`, ArrowDown to the Architecture result, Enter | The Architecture page opens (no full reload), the dialog closes, and focus is on the heading "3.1 Dependency Graph", which is announced | | | |

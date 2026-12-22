@@ -147,7 +147,8 @@ import '@yoursearch/ui/styles.css';
   - **Visually hidden:** the input label and the status region (screen readers still read them).
   - **`hidden`:** the results panel's `hidden` attribute is honoured.
   - **Inline overlay:** the results panel overlays the content under the search box, so opening and closing it moves nothing. It takes the width of the nearest common parent of `SearchBox` and `SearchResults`. That parent becomes the panel's containing block through `:has()`; without `:has()` support, the nearest positioned ancestor is used.
-  - **Dialog:** sized, and filling the viewport below 40rem (reflow at 320 CSS px). Inside it, the results scroll.
+  - **Scrolling:** the listbox scrolls, not the panel around it. The scroll container is then the combobox's own popup, whose options are reached with the arrow keys from the input; the messages and buttons below the list stay in view. A page that restyles the panel should keep it that way: a scrolling panel with no button in it is a region without keyboard access (axe `scrollable-region-focusable`, WCAG 2.1.1).
+  - **Dialog:** sized, and filling the viewport below 40rem (reflow at 320 CSS px). Inside it, the list of results scrolls.
   - **Long words:** they wrap, and nothing has a fixed height.
 - **`styles.css`:** `base.css` followed by the default theme (`theme.css`).
 

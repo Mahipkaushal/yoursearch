@@ -3,8 +3,9 @@
  * harness pages with the default styles (base.css and theme.css), or base.css alone:
  *
  * - A-1: axe with the WCAG 2.0, 2.1, and 2.2 A and AA tags in every state (closed, open and
- *   empty, results, active option, filters, no results, loading, error, inline), in the light
- *   and the dark scheme, and with `data-ys-theme` forcing a scheme.
+ *   empty, results, active option, filters, no results, loading, error, inline, and every
+ *   result loaded with the listbox scrolling), in the light and the dark scheme, and with
+ *   `data-ys-theme` forcing a scheme.
  * - A-2: ARIA snapshots of the combobox, listbox, dialog, and filters.
  * - A-3: targets of at least 24 by 24 CSS px (WCAG 2.5.8).
  * - A-4: reduced motion: no transition or animation.
@@ -96,6 +97,32 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await app.input().pressSequentially('worker');
       await expect(app.page.getByRole('button', { name: 'Try again' })).toBeVisible();
       await expectNoViolations(app, 'error');
+    });
+
+    // Every result on one page: no "Load more" button, so nothing in the panel takes focus.
+    // The list itself must be the scroll container (the combobox's popup), not the panel.
+    test('every result loaded: the listbox scrolls, the panel does not', async ({ app }) => {
+      const scrolls = (selector: string): Promise<boolean> =>
+        app.page
+          .locator(selector)
+          .evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+      for (const scenario of ['dialog', 'inline'] as const) {
+        await app.mount({ scenario, strict: false, pageSize: 50 });
+        if (scenario === 'dialog') await triggerOf(app).click();
+        else await app.input().click();
+        await app.input().pressSequentially('worker');
+        await app.searched('worker');
+        await expect(app.options()).toHaveCount(50);
+        await expect(busy(app)).toHaveCount(0);
+        await expect(app.page.locator('.ys-more')).toHaveCount(0);
+        expect(await scrolls('[role="listbox"]'), `${scenario}: the listbox scrolls`).toBe(true);
+        expect(await scrolls('.ys-results-panel'), `${scenario}: the panel scrolls`).toBe(false);
+        await app.input().press('ArrowUp');
+        await expect(app.options().last()).toHaveAttribute('aria-selected', 'true');
+        await expect(app.options().last()).toBeInViewport();
+        await expectNoViolations(app, `${scenario}: every result loaded`);
+        await app.unmount();
+      }
     });
 
     test('inline: expanded with an active option, then collapsed', async ({ app }) => {

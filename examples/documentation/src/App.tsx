@@ -239,7 +239,9 @@ export function App(): ReactNode {
         <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-3 px-4 sm:gap-4 sm:px-6">
           <a className="site-title flex items-center gap-2.5 text-fg" href="/">
             <Logo />
-            <span className="text-lg font-bold tracking-tight">YourSearch</span>
+            {/* Very narrow screens (WCAG 1.4.10 reflow at 320 CSS px): the logo alone; the
+                name stays the link's accessible name. */}
+            <span className="text-lg font-bold tracking-tight max-[26rem]:sr-only">YourSearch</span>
             <span className="hidden rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted sm:inline">
               docs
             </span>

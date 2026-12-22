@@ -99,8 +99,9 @@ export interface MountSpec {
   readonly select?: 'log' | 'focus';
   /** inline: count option renders through renderResult. */
   readonly countRows?: boolean;
-  /** inline: another index (the 550-option diagnostic) and its page size (default 10). */
+  /** inline: another index (the 550-option diagnostic). */
   readonly manifest?: string;
+  /** inline and dialog: the page size (default 10). */
   readonly pageSize?: number;
   /** multi: both providers use one client. */
   readonly shared?: boolean;
@@ -295,7 +296,7 @@ function Dialog({ current }: { readonly current: MountSpec }): ReactNode {
   return (
     <>
       <input data-testid="unrelated" aria-label="Unrelated input" />
-      <SearchProvider client={client} facets pageSize={10} {...select}>
+      <SearchProvider client={client} facets pageSize={current.pageSize ?? 10} {...select}>
         <SearchDialog
           filters={FILTER_FIELDS}
           onOpenChange={(open) => {

@@ -12,8 +12,9 @@
  * - DOC-6: under the strict CSP, zero violations; search runs in the Worker; every request
  *   stays on the site's origin.
  * - DOC-7: the retry flow, with the server's fault switch (`?fault=index-404`).
- * - DOC-8: axe on the home page, a document page, and the open dialog, in light and dark;
- *   and the theme choice.
+ * - DOC-8: axe on the home page, a document page, and the open dialog (results, active
+ *   option, filtered, and filtered with the list scrolling), in light and dark; and the theme
+ *   choice.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -343,6 +344,23 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .check();
       await expect(optionsOf(page).first().locator('.result-package')).toBeVisible();
       await expectNoViolations(page, 'filtered');
+      // A filter that leaves more results than fit, all on one page: no "Load more" button,
+      // so the list scrolls with nothing focusable in it (axe scrollable-region-focusable).
+      await dialogOf(page)
+        .getByRole('checkbox', { name: /^Error code/ })
+        .uncheck();
+      await dialogOf(page)
+        .getByRole('checkbox', { name: /^Design document/ })
+        .check();
+      await expect
+        .poll(async () => [...new Set(await resultTexts(page, '.result-type'))])
+        .toEqual(['Design document']);
+      await expect(dialogOf(page).locator('.ys-more')).toHaveCount(0);
+      const listScrolls = await dialogOf(page)
+        .locator('[role="listbox"]')
+        .evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+      expect(listScrolls, 'the filtered list scrolls').toBe(true);
+      await expectNoViolations(page, 'filtered, the list scrolls');
     });
   });
 }
