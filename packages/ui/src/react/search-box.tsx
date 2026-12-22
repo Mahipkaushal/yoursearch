@@ -2,6 +2,11 @@
  * `SearchBox` (M4 planning review section 6.3): the input (role combobox), a clear button,
  * and the live status region. The controller decides; this component forwards events and
  * renders the controller's attributes.
+ *
+ * Inline (outside SearchDialog), the results stay open while focus stays in the search: the
+ * input, Clear search, and the results panel's buttons (Load more, Try again). Tab from the
+ * input therefore goes through Clear search to those buttons (F-14). The results collapse
+ * when focus leaves all of them.
  */
 import {
   useContext,
@@ -49,6 +54,7 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
   const dialog = useContext(DialogContext);
   const messages = useSearchMessages();
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement | null>(null);
   const query = useSearchState((s) => s.query);
   // The attributes depend on these values only; selecting them re-renders this component
   // exactly when the attributes change.
@@ -82,8 +88,9 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
       // In the dialog the results stay visible: Tab moves on without collapsing.
       if (event.key === 'Tab') return;
     }
-    if (event.key === 'Tab' && !event.shiftKey && panelHasControls()) {
-      // Tab moves into the results panel (load more, retry): keep it open.
+    if (event.key === 'Tab' && !event.shiftKey && (query !== '' || panelHasControls())) {
+      // Tab moves on within the search (Clear search, then the panel's buttons): keep the
+      // results open. The blur that follows decides whether focus left the search.
       return;
     }
     if (controller.handleKeyDown(native)) event.preventDefault();
@@ -92,11 +99,20 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
   const panelHasControls = (): boolean =>
     context?.panel.current?.querySelector('button:not([disabled])') != null;
 
-  const onBlur = (event: FocusEvent<HTMLInputElement>): void => {
-    if (dialog !== null) return;
-    const next = event.relatedTarget;
-    if (next instanceof Node && context?.panel.current?.contains(next) === true) return;
+  /** Whether focus moving to `next` stays in the search: this box or the results panel. */
+  const staysInSearch = (next: EventTarget | null): boolean =>
+    next instanceof Node &&
+    (root.current?.contains(next) === true || context?.panel.current?.contains(next) === true);
+
+  // Inline only: in SearchDialog the results are always shown.
+  const onBlur = (event: FocusEvent<HTMLElement>): void => {
+    if (dialog !== null || staysInSearch(event.relatedTarget)) return;
     controller.setExpanded(false);
+  };
+
+  const setRoot = (element: HTMLDivElement | null): void => {
+    root.current = element;
+    if (context !== null) context.searchBox.current = element;
   };
 
   const clear = (): void => {
@@ -107,7 +123,7 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
   const text = announcementText(announcement, messages);
 
   return (
-    <div className={classNames('ys-combobox', className)}>
+    <div ref={setRoot} className={classNames('ys-combobox', className)}>
       <label className="ys-label" htmlFor={ids.combobox}>
         {messages.inputLabel}
       </label>
@@ -132,7 +148,13 @@ export function SearchBox({ className, autoFocus }: SearchBoxProps): ReactNode {
         onBlur={onBlur}
       />
       {query === '' ? null : (
-        <button type="button" className="ys-clear" aria-label={messages.clear} onClick={clear}>
+        <button
+          type="button"
+          className="ys-clear"
+          aria-label={messages.clear}
+          onClick={clear}
+          onBlur={onBlur}
+        >
           <span aria-hidden="true">×</span>
         </button>
       )}

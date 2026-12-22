@@ -5,6 +5,8 @@
  * R-13 (re-render budget), and R-17 (pointer selection, no middle click; no interactive
  * descendants, also by axe's nested-interactive rule). Option names and descriptions (manual
  * check M-3, also in the React 18.3 lane): the title names an option, the rest describes it.
+ * F-14 (keyboard access to the panel's buttons inline): Tab goes from the input through Clear
+ * search to Load more or Try again with the results open; leaving the search collapses them.
  *
  * The test index has 50 documents about "worker" and 10 about "endpoint"; the page size is 10.
  */
@@ -369,5 +371,106 @@ test.describe('Option names and descriptions (manual check M-3)', { tag: '@react
     await expect(option).toHaveAccessibleName('Worker topic 0');
     await expect(option).not.toHaveAttribute('aria-describedby');
     await expect(app.page.locator('.ys-result-details')).toHaveCount(0);
+  });
+});
+
+test.describe('F-14: inline, Tab reaches the panel buttons; leaving the search collapses it', () => {
+  test('Tab: input, Clear search, Load more, with the results open; Shift+Tab back', async ({
+    app,
+  }) => {
+    await app.mount({ scenario: 'inline', strict: false });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await expect(app.options()).toHaveCount(10);
+    const clear = app.page.getByRole('button', { name: 'Clear search' });
+    const more = app.page.getByRole('button', { name: 'Load more results' });
+
+    await app.page.keyboard.press('Tab');
+    await expect(clear).toBeFocused();
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'true');
+    await expect(app.page.getByRole('listbox')).toBeVisible();
+    await app.page.keyboard.press('Tab');
+    await expect(more).toBeFocused();
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'true');
+    // Load more works from the keyboard.
+    await app.page.keyboard.press('Enter');
+    await expect(app.options()).toHaveCount(20);
+
+    // Back the other way, still open.
+    await more.focus();
+    await app.page.keyboard.press('Shift+Tab');
+    await expect(clear).toBeFocused();
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'true');
+    await app.page.keyboard.press('Shift+Tab');
+    await expect(app.input()).toBeFocused();
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'true');
+
+    // The arrow keys still move the active option from the input.
+    const first = (await app.options().first().getAttribute('id')) ?? '';
+    const second = (await app.options().nth(1).getAttribute('id')) ?? '';
+    await app.input().press('ArrowDown');
+    await expect(app.input()).toHaveAttribute('aria-activedescendant', first);
+    await app.input().press('ArrowDown');
+    await expect(app.input()).toHaveAttribute('aria-activedescendant', second);
+    await expect(app.input()).toBeFocused();
+  });
+
+  test('leaving the search collapses it: Tab past Load more, Tab past Clear search, Shift+Tab from the input', async ({
+    app,
+  }) => {
+    // Past Load more, to the filters that follow the search.
+    await app.mount({ scenario: 'inline', strict: false });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await app.page.getByRole('button', { name: 'Load more results' }).focus();
+    await app.page.keyboard.press('Tab');
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'false');
+    await expect(app.page.getByRole('listbox')).toHaveCount(0);
+    await app.unmount();
+
+    // Every result loaded, so no button in the panel: Tab from Clear search leaves the search.
+    await app.mount({ scenario: 'inline', strict: false, pageSize: 50 });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await expect(app.page.locator('.ys-more')).toHaveCount(0);
+    await app.page.keyboard.press('Tab');
+    await expect(app.page.getByRole('button', { name: 'Clear search' })).toBeFocused();
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'true');
+    await app.page.keyboard.press('Tab');
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'false');
+    await app.unmount();
+
+    // Shift+Tab from the input leaves the search backwards.
+    await app.mount({ scenario: 'inline', strict: false });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    await app.searched('worker');
+    await app.page.keyboard.press('Shift+Tab');
+    await expect(app.input()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('error: Tab goes through Clear search to Try again, which retries', async ({
+    app,
+    site,
+  }) => {
+    // The index fails once; the retry succeeds.
+    site.fault(INDEX_PATH, { status: 404, times: 1 });
+    await app.mount({ scenario: 'inline', strict: false });
+    await app.input().click();
+    await app.input().pressSequentially('worker');
+    const retry = app.page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible();
+    await app.page.keyboard.press('Tab');
+    await expect(app.page.getByRole('button', { name: 'Clear search' })).toBeFocused();
+    await expect(retry).toBeVisible();
+    await app.page.keyboard.press('Tab');
+    await expect(retry).toBeFocused();
+    await app.page.keyboard.press('Enter');
+    // The button goes, and focus returns to the input.
+    await expect(app.options()).toHaveCount(10);
+    await expect(app.input()).toBeFocused();
   });
 });

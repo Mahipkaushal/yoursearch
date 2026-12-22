@@ -193,12 +193,14 @@ export function SearchResults({ className, renderResult }: SearchResultsProps): 
         if (event.button === 0) event.preventDefault();
       }}
       onBlur={(event) => {
-        // Focus left the panel's buttons for somewhere other than the input: collapse.
+        // Focus left the panel's buttons for somewhere outside the search (the search box
+        // holds the input and Clear search): collapse.
         if (dialog !== null) return;
         const next = event.relatedTarget;
         const inside =
           next instanceof Node &&
           (panel.current?.contains(next) === true ||
+            context?.searchBox.current?.contains(next) === true ||
             next === document.getElementById(ids.combobox));
         if (!inside) controller.setExpanded(false);
       }}

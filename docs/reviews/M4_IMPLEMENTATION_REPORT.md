@@ -1,6 +1,6 @@
 # M4 Implementation Report: Search UI and `examples/documentation`
 
-> Status: **implemented, acceptance pending.** Steps S0-S9 and S11 are committed on branch `milestone/m4-ui` (`4c1dde0` to `ab493ef`), with the post-S11 fixes F-2 and F-3 (`e120a7f`) from the [automated acceptance review](./M4_AUTOMATED_ACCEPTANCE_REVIEW.md), and M-3, M-4, and F-13 committed together after them (local, not pushed). **Release priorities changed on 2026-12-22** ([TD-30](../TECHNICAL_DECISIONS.md#td-30-release-priorities-the-product-before-documentation-quality-maintainer-2026-12-22)): the product first; manual screen-reader testing and documentation-site presentation are deferred, not release prerequisites. Mandatory before M4 is complete (section 10): product defect **F-14**, and the CI runs after the single push (S10).
+> Status: **implemented, acceptance pending.** Steps S0-S9 and S11 are committed on branch `milestone/m4-ui` (`4c1dde0` to `ab493ef`), with the post-S11 fixes F-2 and F-3 (`e120a7f`) from the [automated acceptance review](./M4_AUTOMATED_ACCEPTANCE_REVIEW.md), M-3, M-4, and F-13 committed together after them (`b80fb68`), and F-14 committed separately (local, not pushed). **Release priorities changed on 2026-12-22** ([TD-30](../TECHNICAL_DECISIONS.md#td-30-release-priorities-the-product-before-documentation-quality-maintainer-2026-12-22)): the product first; manual screen-reader testing and documentation-site presentation are deferred, not release prerequisites. Mandatory before M4 is complete (section 10): the single push and the CI runs (S10).
 > Plan: [M4 planning review](./M4_PLANNING_REVIEW.md) (revision 2); decisions: [TECHNICAL_DECISIONS TD-29](../TECHNICAL_DECISIONS.md#td-29-m4-search-ui-decisions-approved-in-planning-2026-12-12); manual checklist: [M4 manual accessibility checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md).
 
 This report separates what was **planned**, what was **implemented**, the **deviations** and their approval, the **browser findings**, the **acceptance evidence**, and what is **open** or **deferred**.
@@ -60,7 +60,8 @@ All steps are local commits on `milestone/m4-ui`, created from `origin/main` at 
 | S9 | `8af0f15` | Search on the site, custom theme, fault switch, DOC-3 to DOC-8; Tailwind CSS; Mermaid diagrams; two `ui` fixes |
 | S11 | `ab493ef` | Diagnostics, manual checklist, documentation, this report |
 | (post-S11) | `e120a7f` | F-2 and F-3 fixed from the automated acceptance review; the review report; M-1 recorded |
-| (post-S11) | (the M-3, M-4, and F-13 commit) | Manual findings: M-3 (result rows: the option holds the title, the details describe it) and M-4 (the selection waits for the page, then focus moves once to the heading); M-5's expectation corrected; F-13 (the scrolling listbox out of the Tab order); TD-30 and the release classification |
+| (post-S11) | `b80fb68` | Manual findings: M-3 (result rows: the option holds the title, the details describe it) and M-4 (the selection waits for the page, then focus moves once to the heading); M-5's expectation corrected; F-13 (the scrolling listbox out of the Tab order); TD-30 and the release classification |
+| (post-S11) | (the F-14 commit) | F-14: keyboard access to Load more and Try again in the inline variant |
 | S10 | after the push | CI confirmation (moved after S11, see section 4) |
 
 ## 4. Decisions and clarifications during implementation
@@ -107,6 +108,7 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | post-S11 | **`ui` change (M-3), API:** each result is a row (`li.ys-result`, presentational) holding the option (`.ys-result-option`, the title only) and its details (`.ys-result-details`, `aria-hidden`, the option's `aria-describedby`). `renderResult` returns `{ title, details? }` instead of the option's content; the active row has `data-ys-active` (the theme's selected-state hook, instead of `.ys-result[aria-selected]`). Rationale in TD-29 "After S11, manual findings" | Approved 2026-12-22 |
 | post-S11 | **Site change (M-4):** a selection loads the destination's data with the dialog open, then closes the dialog and shows the page in one step; the trigger is inert while the dialog closes; a failed page is shown with its error heading focused; Escape or Close while loading cancels. New `src/page-loading.ts` | Approved 2026-12-22 |
 | post-S11 | **`ui` change (F-13):** the results listbox has `tabIndex={-1}`, so a scrolling list is not a Tab stop in Chromium and Firefox. **Site change (M-4 sequencing):** the selection flag clears itself two microtasks after `onSelect`, so it no longer depends on the dialog's close request arriving | Approved 2026-12-22 |
+| post-S11 | **`ui` change (F-14):** inline, the results stay open while focus moves between the input, Clear search, and the panel's buttons, and collapse when focus leaves the search; the provider's internal context holds a `searchBox` ref. No public API change; `SearchDialog` unchanged | Approved 2026-12-22 |
 | post-S11 | **Site change (F-3):** below 26rem the header shows the logo alone, and the article wraps long words (WCAG 1.4.10 at 320 CSS px). Rationale in TD-29 "After S11" | Approved 2026-12-22 |
 
 ## 6. Test coverage
@@ -115,7 +117,7 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | --- | --- | --- |
 | Controller and rendering utilities (Vitest) | `packages/ui/test/` | 163 tests in 9 files, including SSR (S-1, S-2) and built artifacts (B-1 to B-5) |
 | Example build (Vitest) | `examples/documentation/test/` | 27 tests in 5 files: DOC-1, DOC-2, DOC-2N, the server and fault switch, the diagram step |
-| `ui` in browsers (Playwright) | `packages/ui/e2e/` | 232 runs (230 run, 2 skipped by design: the diagnostic runs in Chromium only): Chromium, Firefox, WebKit, and the React 18.3 lane; includes A-1 to A-6 |
+| `ui` in browsers (Playwright) | `packages/ui/e2e/` | 253 runs (251 run, 2 skipped by design: the diagnostic runs in Chromium only): Chromium, Firefox, WebKit, and the React 18.3 lane; includes A-1 to A-6 |
 | Example in browsers (Playwright) | `examples/documentation/e2e/` | 384 runs (252 run, 132 skipped by design: DOC-4's per-document checks and the per-page reflow checks run in Chromium only) |
 
 - **Test IDs:** all 83 automated IDs of review section 11 are covered: C (42), R (17), A (6), B (5), S (3), DOC (10). The manual IDs M-1 to M-9 are in the checklist.
@@ -139,7 +141,7 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | **F-1 (open; section 10.1):** with four workers, three Firefox `diagrams.spec.ts` tests time out (heading not found within 10 s, images not loaded, element not stable); the M3 runtime's Firefox cancellation tests timed out once. All pass alone or with one worker | Not resolved. The tests are not skipped, weakened, or retried; resolve or approve as a known limitation before acceptance, and check on CI at S10 |
 | Firefox makes a scrolling element a Tab stop of its own (review F-10) | Superseded by F-13 below |
 | **F-13 (product defect, resolved 2026-12-22):** since the F-2 fix the listbox is the scroll container. When it scrolled, Chromium 159 and Firefox 159 made it a Tab stop (Clear filters, the listbox, Close); WebKit 27.2 did not. Focus there left the combobox: the arrow keys scrolled the list, no option was active, and Enter selected nothing. axe does not report it (the combobox popup is exempt from `scrollable-region-focusable`) | Fixed: `tabIndex={-1}` on the listbox. Tests (Chromium, Firefox, WebKit): the dialog with a short list, a scrolling list with every result, and a scrolling list with Load more (Tab goes past the list to Load more or Close; the arrows still move the active option from the input), and inline. Without the fix, the two scrolling dialog cases fail in Chromium and Firefox |
-| **F-14 (open product defect, found 2026-12-22):** inline (`SearchBox` and `SearchResults` without `SearchDialog`), Tab from the input goes to "Clear search", and that blur collapses the results; "Load more" and "Try again" are then hidden before Tab reaches them. Results beyond the first page, and the retry, are not available by keyboard in the inline variant (WCAG 2.1.1). The dialog variant (the documentation site) is not affected. Present since S5; no test covered it | Open. Mandatory under TD-30 unless the maintainer decides otherwise. Likely fix: keep the results open while focus stays inside the search box (its Clear button), and a Tab test through Clear search to Load more and Try again |
+| **F-14 (product defect, found and resolved 2026-12-22):** inline (`SearchBox` and `SearchResults` without `SearchDialog`), Tab from the input goes to "Clear search", and that blur collapses the results; "Load more" and "Try again" are then hidden before Tab reaches them. Results beyond the first page, and the retry, are not available by keyboard in the inline variant (WCAG 2.1.1). The dialog variant (the documentation site) is not affected. Present since S5; no test covered it | Fixed: inline, the results stay open while focus stays in the search (the input, Clear search, and the panel's buttons), and collapse when it leaves. The input keeps them open on Tab when Clear search or a panel button follows; Clear search collapses them on a blur that leaves the search; the panel counts the search box as inside (an internal `searchBox` ref in the provider's context, next to `panel`; no public API change). `SearchDialog` is unchanged. Tests (Chromium, Firefox, WebKit): Tab from the input through Clear search to Load more (which then works with Enter) and Shift+Tab back, with the results open and the arrow keys working; Tab past Load more, Tab past Clear search with no panel button, and Shift+Tab from the input each collapse the results; in the error state, Tab reaches Try again, which retries. Each part of the fix, removed alone, fails its test |
 | The Vite dev server's Worker path is not checked (risk R4) | The production build is checked (DOC-6); the dev server is not part of M4's evidence |
 
 ## 8. Measurements
@@ -149,12 +151,12 @@ All deviations of S1-S9 were reported at their step, and the step was approved a
 | Bundle | gzip bytes |
 | --- | --- |
 | `ui/controller` | 5,235 |
-| `ui/react` (with the controller; React external) | 9,539 (9,409 at S11) |
-| First load: `ui/react` plus the runtime client's initial load | 15,505 (15,374 at S11) |
+| `ui/react` (with the controller; React external) | 9,573 (9,409 at S11) |
+| First load: `ui/react` plus the runtime client's initial load | 15,541 (15,374 at S11) |
 | `styles.css` | 4,015 (3,797 at S11) |
 | `base.css` | 1,466 (1,258 at S11) |
 
-The CSS grew with the post-S11 F-2 fix (four rules and their comment; the built CSS keeps its comments) and the M-3 selected-state hook. `ui/react` grew 130 bytes: 122 with the M-3 result rows, 8 with the F-13 fix. `ui/controller` is unchanged since S11. No dependency or lockfile change.
+The CSS grew with the post-S11 F-2 fix (four rules and their comment; the built CSS keeps its comments) and the M-3 selected-state hook. `ui/react` grew 164 bytes: 122 with the M-3 result rows, 8 with the F-13 fix, 34 with the F-14 fix. `ui/controller` is unchanged since S11. No dependency or lockfile change.
 
 The M3 runtime bundles are byte-for-byte unchanged and within their budgets: Worker 21,592 (budget 22,000), client initial 6,356 (6,750), main-thread fallback 20,734 (21,500), consumer initial 6,359 (6,750).
 
@@ -177,7 +179,7 @@ Automated evidence (tests, axe, measurements) and manual screen-reader results a
 | # | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
 | 1 | Zero axe violations at WCAG 2.2 AA in every A-1 and DOC-8 state, three browsers | **Met** (necessary, not sufficient) | A-1 (both schemes), DOC-8 (light, dark, forced dark), all three engines. The review's F-2 state (a scrolling list with no button) is fixed and now in A-1 and DOC-8 |
-| 2 | Keyboard flows in three browsers | **Met in the dialog; not inline (F-14)** | R-1 to R-6, DOC-3, the F-13 Tab-order tests. F-13 resolved. F-14: inline, "Load more" and "Try again" cannot be reached with Tab (section 7) |
+| 2 | Keyboard flows in three browsers | **Met** | R-1 to R-6, DOC-3, the F-13 and F-14 Tab tests (dialog and inline). F-13 and F-14 resolved (section 7) |
 | 3 | No `dangerouslySetInnerHTML` or HTML parsing | **Met** | ESLint rules for `packages/ui/src` and `examples/documentation/src`; B-2 scan of the built output |
 | 4 | Manual validation (NVDA + Firefox, NVDA + Chrome, VoiceOver + Safari) and the announcement delay | **Deferred** (TD-30); not a release prerequisite | Manual only, section 9.2. A (NVDA + Firefox): 9 of 12 passed, M-3, M-4, M-5 partial (fixed and covered by automated tests; NVDA confirmation deferred). B, C, and the delay questions not done; 500 ms stays provisional |
 | 5 | Controller framework-free and DOM-free; bindings never call `client.search()` | **Met** | Lint and B-2; code review (no `search(` or `suggest(` call in `src/react`). The optional lint rule for this was not added |
@@ -210,10 +212,9 @@ Run by the maintainer; recorded in the [checklist](./M4_MANUAL_ACCESSIBILITY_CHE
 
 ## 10. Open items before acceptance
 
-**Mandatory (product, TD-30):**
+**Mandatory (product, TD-30):** F-13 and F-14 are resolved, and the post-S11 work (M-3, M-4, F-13, F-14) is committed locally. Left:
 
-1. **F-14:** make "Load more" and "Try again" reachable with Tab in the inline variant, with a test (section 7). F-13 is resolved, and the post-S11 work (M-3, M-4, F-13) is committed locally.
-2. **Push and CI** (S10, criterion 12): push `milestone/m4-ui` once, run the partial and full CI tiers, and record the browsers job's duration. The site build needs Chromium in CI; the browsers job installs it for the tests, which S10 confirms. Watch the Firefox jobs for F-1.
+1. **Push and CI** (S10, criterion 12): push `milestone/m4-ui` once, run the partial and full CI tiers, and record the browsers job's duration. The site build needs Chromium in CI; the browsers job installs it for the tests, which S10 confirms. Watch the Firefox jobs for F-1.
 
 **Deferred (not M4 or release prerequisites, TD-30):**
 

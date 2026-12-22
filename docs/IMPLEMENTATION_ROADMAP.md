@@ -1,6 +1,6 @@
 # YourSearch: Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); M4 implemented on branch `milestone/m4-ui`, acceptance pending (product defect F-14, CI; F-13 resolved and the M-3 and M-4 work committed locally). **Priorities changed 2026-12-22 (TD-30):** the product first; manual screen-reader testing and documentation-site presentation are not release prerequisites.
+> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); M4 implemented on branch `milestone/m4-ui`, acceptance pending (the single push and CI; F-13 and F-14 resolved, and the M-3 and M-4 work committed locally). **Priorities changed 2026-12-22 (TD-30):** the product first; manual screen-reader testing and documentation-site presentation are not release prerequisites.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -241,8 +241,8 @@ Deployment of the example, its base path, and budget calibration stay in M5.
 **M4 completion criteria (TD-30, 2026-12-22).** Mandatory, product:
 
 1. The automated gates green: `pnpm verify`, `pnpm bundle-size` (M3 budgets), the runtime, basic, and `ui` browser suites (React 19 and 18.3), zero axe violations in every A-1 and DOC-8 state, and the keyboard, focus, and announcement regression tests (M-3, M-4, and M-5 included).
-2. Product defects fixed: **F-13** (the scrolling results listbox was a Tab stop in Chromium and Firefox) is resolved; **F-14** (inline `SearchBox` and `SearchResults`: "Load more" and "Try again" not reachable with Tab) is open.
-3. The post-S11 work (M-3 result rows, M-4 focus after a selection, F-13) approved and committed (locally, 2026-12-22).
+2. Product defects fixed: **F-13** (the scrolling results listbox was a Tab stop in Chromium and Firefox) and **F-14** (inline `SearchBox` and `SearchResults`: "Load more" and "Try again" were not reachable with Tab) are resolved.
+3. The post-S11 work (M-3 result rows, M-4 focus after a selection, F-13, F-14) approved and committed (locally, 2026-12-22).
 4. The single push, and the full CI tier green on the head commit (S10).
 
 Deferred, not M4 or release prerequisites: the [manual screen-reader checklist](./reviews/M4_MANUAL_ACCESSIBILITY_CHECKLIST.md) (NVDA confirmation of M-3 to M-5, M-10 to M-12, NVDA + Chrome, VoiceOver + Safari; the 500 ms delay stays provisional), documentation-site presentation (F-4, F-5, F-12), F-1 while it stays isolated to the documentation site's diagram tests (tests unchanged), and `ui` polish F-6, F-8, F-9.

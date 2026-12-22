@@ -97,6 +97,7 @@ export function SearchProvider(props: SearchProviderProps): ReactNode {
       initialState: controller.getState(),
       subscribe: (listener) => controller.subscribe(listener),
       panel: { current: null },
+      searchBox: { current: null },
       selectionListeners,
     };
   });

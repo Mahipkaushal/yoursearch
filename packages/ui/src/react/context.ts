@@ -22,6 +22,11 @@ export interface SearchContextValue {
    * panel (its buttons) from a blur that leaves the search.
    */
   readonly panel: { current: HTMLElement | null };
+  /**
+   * The root element of the provider's SearchBox (the input and Clear search), so the results
+   * panel can tell a blur back into the search box from a blur that leaves the search.
+   */
+  readonly searchBox: { current: HTMLElement | null };
   /** Called on every selection, before onSelect or the default navigation (SearchDialog closes). */
   readonly selectionListeners: Set<(selection: SearchSelection) => void>;
 }

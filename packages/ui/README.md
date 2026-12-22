@@ -119,7 +119,7 @@ Use one `SearchBox` and one `SearchResults` per provider (their element ids come
 - **`<SearchBox />`**:
   - **Input:** an `<input type="search">` with the combobox attributes, a `<label>` (visually hidden by `base.css`), a clear button, and the live status region.
   - **Keyboard:** the keys of the controller table above. Keys belonging to an IME composition are ignored.
-  - **Focus:** focusing the input starts loading the index. Leaving it collapses the results, unless focus moves into the results panel (load more, retry).
+  - **Focus:** focusing the input starts loading the index. The results stay open while focus stays in the search (the input, Clear search, and the results panel's buttons), so Tab reaches "Load more" and "Try again"; they collapse when focus leaves the search.
 - **`<SearchResults renderResult? />`**:
   - **Contents:** the listbox, "no results", the error with "Try again", and "Load more results".
   - **Rows:** each result is a row (`li.ys-result`, presentational) of two parts:
