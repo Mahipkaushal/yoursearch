@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@yoursearch/indexing';
 
-/** `1536` → `1.5 KiB`. Sizes use binary units, as in SECURITY_AND_PERFORMANCE section 3.4. */
+/** `1536` -> `1.5 KiB`. Sizes use binary units, as in SECURITY_AND_PERFORMANCE section 3.4. */
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;

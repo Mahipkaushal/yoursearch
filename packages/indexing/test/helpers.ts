@@ -68,7 +68,7 @@ export function writeFiles(root: string, files: Record<string, string | Uint8Arr
   }
 }
 
-/** Name → base64 bytes of every file in a directory (non-recursive), sorted by name. */
+/** Name -> base64 bytes of every file in a directory (non-recursive), sorted by name. */
 export function snapshotDir(dir: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of readdirSync(dir).sort()) {

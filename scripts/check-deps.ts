@@ -2,22 +2,28 @@
  * Dependency-boundary checks (docs/ARCHITECTURE.md section 3.1). Run: node scripts/check-deps.ts
  *
  * 1. @yoursearch/core depends only on minisearch.
- * 2. Only @yoursearch/ui may use React, and only as a peer dependency.
+ * 2. Among published packages, only @yoursearch/ui may use React, and only as a peer
+ *    dependency. Private examples (examples/*, `"private": true`) may depend on React as
+ *    applications (TECHNICAL_DECISIONS TD-29, M4-D17).
  * 3. @yoursearch/indexing never depends on @yoursearch/adapters.
  * 4. No dependency cycles between workspace packages.
  * 5. Source files import only declared dependencies, Node built-ins (where allowed),
  *    or relative files inside their own package; @yoursearch/* imports must use
  *    exported subpaths.
- * 6. core, runtime-browser, and the browser example (examples/basic/src) import no Node
- *    built-ins.
+ * 6. core, runtime-browser, ui, and the browser examples (examples/basic/src,
+ *    examples/documentation/src) import no Node built-ins.
  * 7. Workspace packages depend only on the workspace packages ARCHITECTURE section 3.1
  *    allows (the target graph; the CLI may also use core directly for its types).
  * 8. Build-time packages (config, indexing, adapters, cli) declare engines.node ">=22.18"
  *    (TECHNICAL_DECISIONS TD-01).
+ * 9. @yoursearch/ui imports other workspace packages with `import type` only: it uses core
+ *    and the browser runtime for their types, so its built JavaScript imports neither
+ *    (TECHNICAL_DECISIONS TD-29, M4-D3).
  *
  * Rule 5 also covers examples/*: examples may use only the exported (public) API of
  * workspace packages. Rule 7 also limits examples/basic to the browser runtime and core at
- * run time (the CLI that builds its index is a dev dependency).
+ * run time, and examples/documentation to the browser runtime and ui (the CLI that builds
+ * their indexes is a dev dependency).
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { builtinModules } from 'node:module';
@@ -26,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 
 interface Manifest {
   name: string;
+  private?: boolean;
   engines?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
@@ -70,11 +77,15 @@ const NODE_BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 const NO_NODE = new Set([
   '@yoursearch/core',
   '@yoursearch/runtime-browser',
+  '@yoursearch/ui',
   '@yoursearch/example-basic',
+  '@yoursearch/example-documentation',
 ]);
 
 // Rules 1-3: declared dependencies.
-for (const { manifest } of packages) {
+for (const { dir, manifest } of packages) {
+  const privateExample =
+    manifest.private === true && relative(root, dir).split(sep)[0] === 'examples';
   const runtime = { ...manifest.dependencies, ...manifest.peerDependencies };
   if (manifest.name === '@yoursearch/core') {
     const extra = Object.keys(runtime).filter((dep) => dep !== 'minisearch');
@@ -84,9 +95,12 @@ for (const { manifest } of packages) {
   for (const react of ['react', 'react-dom']) {
     if (
       manifest.name !== '@yoursearch/ui' &&
+      !privateExample &&
       (react in (manifest.dependencies ?? {}) || react in (manifest.peerDependencies ?? {}))
     ) {
-      report(`${manifest.name} must not depend on ${react}; only @yoursearch/ui may`);
+      report(
+        `${manifest.name} must not depend on ${react}; only @yoursearch/ui and private examples may`,
+      );
     }
     if (manifest.name === '@yoursearch/ui' && react in (manifest.dependencies ?? {})) {
       report(`@yoursearch/ui must declare ${react} as a peerDependency, not a dependency`);
@@ -101,7 +115,11 @@ for (const { manifest } of packages) {
 const ALLOWED_WORKSPACE_DEPS: Record<string, readonly string[]> = {
   '@yoursearch/core': [],
   '@yoursearch/runtime-browser': ['@yoursearch/core'],
+  // TD-29 M4-D3: core is a dependency and the runtime a peer, both for types only (rule 9).
+  '@yoursearch/ui': ['@yoursearch/core', '@yoursearch/runtime-browser'],
   '@yoursearch/example-basic': ['@yoursearch/core', '@yoursearch/runtime-browser'],
+  // M4 planning review section 10.6: the documentation site uses the runtime and ui.
+  '@yoursearch/example-documentation': ['@yoursearch/runtime-browser', '@yoursearch/ui'],
   '@yoursearch/config': ['@yoursearch/core'],
   '@yoursearch/adapters': ['@yoursearch/core'],
   '@yoursearch/indexing': ['@yoursearch/core', '@yoursearch/config'],
@@ -202,6 +220,15 @@ for (const { dir, manifest } of checkedForImports) {
         report(`${where}: imports its own package by name: ${specifier}`);
       else if (!declared.has(packageName))
         report(`${where}: imports undeclared dependency ${packageName}`);
+      // Rule 9: @yoursearch/ui imports workspace packages for their types only.
+      if (
+        manifest.name === '@yoursearch/ui' &&
+        packageName !== manifest.name &&
+        byName.has(packageName) &&
+        !/^[\s;]*(?:import|export)\s+type\s/.test(match[0])
+      ) {
+        report(`${where}: @yoursearch/ui must import ${packageName} with import type (TD-29)`);
+      }
       const target = byName.get(packageName);
       if (
         target !== undefined &&

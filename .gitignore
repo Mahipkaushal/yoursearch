@@ -8,3 +8,8 @@ coverage/
 determinism-*.json
 # Playwright output (packages/runtime-browser/playwright.config.ts).
 test-results/
+# examples/documentation: copies of the repository docs and generated site data (M4-D18).
+examples/documentation/content/generated/
+examples/documentation/public/search/
+examples/documentation/public/pages/
+examples/documentation/public/diagrams/

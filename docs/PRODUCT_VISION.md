@@ -1,7 +1,7 @@
-# YourSearch — Product Vision
+# YourSearch: Product Vision
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
-> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [CONTENT_MODEL.md](./CONTENT_MODEL.md) · [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Summary
 
@@ -45,7 +45,7 @@ There is room for a tool that handles the whole path from content files to a wor
 - An internet search engine or a general web crawler. URL ingestion only fetches URLs that are explicitly listed.
 - A semantic, vector, or LLM search product. These may become optional plugins later and will never be required.
 - A database-backed search server. The initial release has no database.
-- A way to keep content private. Anything in a static index can be downloaded by anyone who can reach the site. See [SECURITY_AND_PERFORMANCE.md §2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure).
+- A way to keep content private. Anything in a static index can be downloaded by anyone who can reach the site. See [SECURITY_AND_PERFORMANCE.md section 2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure).
 - A product tuned for millions of documents. Scaling work starts only after benchmarks show it is needed.
 
 ## 5. Core Capabilities
@@ -80,7 +80,7 @@ flowchart LR
   E --> C
   D --> F["Integrate UI or<br/>runtime-browser client"]
   F --> G["Deploy static site"]
-  G -. after v0.1 .-> H["yoursearch serve<br/>or embed server runtime"]
+  G -.->|"after v0.1"| H["yoursearch serve<br/>or embed server runtime"]
 ```
 
 The goal for a Markdown documentation site is: install, run `init`, run `build`, add one component, and deploy. No server, no account, no API key. This path is the **v0.1 product**:
@@ -94,11 +94,11 @@ The goal for a Markdown documentation site is: install, run `init`, run `build`,
 
 ## 8. Success Criteria for v0.1
 
-These are acceptance criteria, not capacity claims. Capacity figures will come from benchmarks (see [SECURITY_AND_PERFORMANCE.md §5](./SECURITY_AND_PERFORMANCE.md#5-benchmark-strategy)).
+These are acceptance criteria, not capacity claims. Capacity figures will come from benchmarks (see [SECURITY_AND_PERFORMANCE.md section 5](./SECURITY_AND_PERFORMANCE.md#5-benchmark-strategy)).
 
-- The six-step journey in §7 works end to end for `examples/documentation`, including deployment to a static host, with automated tests from build to browser search.
-- Under the reproducibility contract (ARCHITECTURE §6.3), the same project builds to byte-identical artifacts with the same `buildId` on Linux, macOS, and Windows.
-- A failed or interrupted build never damages the previous output, as shown by platform-specific tests (ARCHITECTURE §6.6).
+- The six-step journey in section 7 works end to end for `examples/documentation`, including deployment to a static host, with automated tests from build to browser search.
+- Under the reproducibility contract (ARCHITECTURE section 6.3), the same project builds to byte-identical artifacts with the same `buildId` on Linux, macOS, and Windows.
+- A failed or interrupted build never damages the previous output, as shown by platform-specific tests (ARCHITECTURE section 6.6).
 - A cross-runtime parity suite passes. The same fixture queries return identical ranked document IDs, totals, and facet counts through the core in Node, the browser main thread, and the browser Web Worker (Chromium, Firefox, WebKit).
 - Totals, pagination, and facets match a brute-force oracle on corpora where matches far exceed the page size. `bestHeading` passes its case suite.
 - The static example works with JavaScript served from the site's own origin only, and makes no requests to third parties. Loading, error, and retry states are tested.
@@ -112,10 +112,10 @@ These are acceptance criteria, not capacity claims. Capacity figures will come f
 | Area | v0.1: static product (first usable release) | Next releases (in order, none blocking v0.1) | Later |
 | --- | --- | --- | --- |
 | Sources | Markdown, MDX, JSON | Local PDF (M6), explicit public URLs (M7) | Sitemap-bounded URL lists, JSON Lines streaming, community adapters |
-| Search | Keyword, prefix, fuzzy, structured filters, facets, snippets, heading deep links, query suggestions | — | Phrase queries, CJK bigram analyzer, optional stemming |
+| Search | Keyword, prefix, fuzzy, structured filters, facets, snippets, heading deep links, query suggestions | - | Phrase queries, CJK bigram analyzer, optional stemming |
 | Runtime | Browser Worker with main-thread fallback, and loading, error, and retry states | Node server (M8), then hybrid execution (M9) | Web-standard `fetch` handler for edge or serverless, server worker pool |
-| Scale | Single partition loaded whole, within enforced size limits. Chunked, lazily hydrated document store. | — | Collection partitions (M10) if benchmarks justify them |
-| UI | React components, framework-free controller, default CSS theme | — | Web Component or other framework bindings if demand appears |
+| Scale | Single partition loaded whole, within enforced size limits. Chunked, lazily hydrated document store. | - | Collection partitions (M10) if benchmarks justify them |
+| UI | React components, framework-free controller, default CSS theme | - | Web Component or other framework bindings if demand appears |
 
 ## 10. Licensing and Governance
 

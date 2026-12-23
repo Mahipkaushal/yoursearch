@@ -87,7 +87,7 @@ describe('options (programming errors throw TypeError synchronously)', () => {
 });
 
 describe('state transitions (T-C1)', () => {
-  it('idle → loading → progress → ready, with exactly these states', async () => {
+  it('idle -> loading -> progress -> ready, with exactly these states', async () => {
     const { client, executor, states } = setup();
     expect(client.state).toEqual({ status: 'idle' });
     const done = client.preload();
@@ -106,7 +106,7 @@ describe('state transitions (T-C1)', () => {
     expect(Object.isFrozen(client.state)).toBe(true);
   });
 
-  it('loading → error keeps the retryable flag of a client error', async () => {
+  it('loading -> error keeps the retryable flag of a client error', async () => {
     const { client, executor, states } = setup();
     const done = client.preload();
     const error = fetchFailed();
@@ -135,7 +135,7 @@ describe('state transitions (T-C1)', () => {
     });
   });
 
-  it('T-R1: loading → error → loading → ready after preload()', async () => {
+  it('T-R1: loading -> error -> loading -> ready after preload()', async () => {
     const { client, executor, states } = setup();
     const first = client.preload();
     executor.last.fail(fetchFailed());
@@ -147,7 +147,7 @@ describe('state transitions (T-C1)', () => {
     expect(executor.launches).toHaveLength(2);
   });
 
-  it('ready → error (generation loss) → loading → ready', async () => {
+  it('ready -> error (generation loss) -> loading -> ready', async () => {
     const { client, executor, states } = setup();
     const first = client.preload();
     const session = executor.last.succeed({ release: 'sync' });
@@ -436,7 +436,7 @@ describe('preload strategies (T-C3)', () => {
   });
 });
 
-describe('preload() and requests per state (T-R2 … T-R6)', () => {
+describe('preload() and requests per state (T-R2 to T-R6)', () => {
   it('T-R5: concurrent preload() calls share one attempt; preload() in ready resolves at once', async () => {
     const { client, executor } = setup();
     const a = client.preload();

@@ -60,7 +60,7 @@ export function generateFacetCorpus(count = 320, seed = 0x5eed): FacetDocument[]
     if (random.chance(0.85)) words.add('config');
     if (random.chance(0.4)) words.add('deploy');
     if (random.chance(0.25)) words.add('cache');
-    // alpha and omega never co-occur, which forces AND → OR relaxation.
+    // alpha and omega never co-occur, which forces AND -> OR relaxation.
     if (i % 7 === 0) words.add('alpha');
     if (i % 7 === 3) words.add('omega');
     const filler = Array.from({ length: 6 + random.int(10) }, () => random.pick(FILLER));

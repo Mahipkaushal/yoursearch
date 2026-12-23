@@ -52,14 +52,14 @@ facets: type: doc 2 | tags: react 2, data-fetching 1, rendering 1
  1. Managing **server** **state** in **React** with TanStack Query  score 172.202462
     /guides/react-query
     heading: Caching and stale time -> /guides/react-query#caching-and-stale-time
-    **Server** **state** lives on a remote **server** and is shared with other users, …
+    **Server** **state** lives on a remote **server** and is shared with other users, ...
     doc | tags: react, data-fetching | matched: react, server, stale, state
 ```
 
 - **Header:** the total number of matches (exact, the whole match set, not just this page) and whether the query was **relaxed to OR**, which happens when no document contains every term. It also gives the time the call took.
 - **terms:** the normalized query terms.
 - **facets:** counts per filter value. They are disjunctive: a field's own filter does not narrow that field's counts, so you can see what selecting another value would give.
-- **Results:** for each one, the title, URL, score, best matching heading with its deep link, and snippet. Highlights are bold yellow, or `**…**` without colour. The last line lists the type, tags, and the index terms that matched, after prefix and fuzzy expansion.
+- **Results:** for each one, the title, URL, score, best matching heading with its deep link, and snippet. Highlights are bold yellow, or `**...**` without colour. The last line lists the type, tags, and the index terms that matched, after prefix and fuzzy expansion.
 
 Behaviour worth knowing while testing (see [packages/core/README.md](../../packages/core/README.md)):
 

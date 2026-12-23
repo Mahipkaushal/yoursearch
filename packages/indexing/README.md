@@ -23,4 +23,4 @@ if (!result.ok) console.error(result.report.diagnostics);
 - **Build report** (`.yoursearch/build-report.json`, never published): diagnostics, build identity, and the publication report of everything the artifacts expose.
 - `openIndexFromDirectory(dir)` opens published artifacts with SHA-256 verification; `inspectArtifacts(dir)` reports sizes and statistics.
 
-`indexing` never imports `@yoursearch/adapters`: adapters are injected, so built-in and custom adapters are treated the same. See [ARCHITECTURE.md §3.4 and §6](../../docs/ARCHITECTURE.md).
+`indexing` never imports `@yoursearch/adapters`: adapters are injected, so built-in and custom adapters are treated the same. See [ARCHITECTURE.md section 3.4 and section 6](../../docs/ARCHITECTURE.md).

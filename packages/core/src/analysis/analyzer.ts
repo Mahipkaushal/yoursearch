@@ -12,7 +12,7 @@ export const ANALYZER_VERSION = 1;
  * Stored in the manifest so every runtime reproduces index-time analysis exactly.
  */
 export interface AnalyzerOptions {
-  /** Strip diacritics from Latin, Greek, and Cyrillic letters (`crème` → `creme`). */
+  /** Strip diacritics from Latin, Greek, and Cyrillic letters (`crème` -> `creme`). */
   readonly foldDiacritics: boolean;
   /** Minimum term length in code points. Digit-only and preserved terms are exempt. */
   readonly minTokenLength: number;
@@ -20,7 +20,7 @@ export interface AnalyzerOptions {
   readonly maxTokenLength: number;
   /** Literal tokens kept whole even though they contain symbols, e.g. `c++`, `.net`. */
   readonly preserve: readonly string[];
-  /** Emit sub-terms of compounds at index time (`useEffect` → `use`, `effect`). */
+  /** Emit sub-terms of compounds at index time (`useEffect` -> `use`, `effect`). */
   readonly splitCompounds: boolean;
 }
 
@@ -250,8 +250,8 @@ function splitSegments(raw: string, offset: number): Piece[] {
 }
 
 /**
- * Split a segment at case boundaries: `useEffect` → use|Effect, `HTTPServer` →
- * HTTP|Server, `getHTTP2Client` → get|HTTP2|Client. Digits stay attached to the
+ * Split a segment at case boundaries: `useEffect` -> use|Effect, `HTTPServer` ->
+ * HTTP|Server, `getHTTP2Client` -> get|HTTP2|Client. Digits stay attached to the
  * letters before them.
  */
 function splitCase(piece: Piece): Piece[] {

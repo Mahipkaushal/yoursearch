@@ -1,0 +1,35 @@
+---
+description: Style the search components with tokens, class hooks, and your own markup.
+---
+
+# Theming
+
+The stylesheet `@yoursearch/ui/styles.css` is optional. Every rule is in a CSS layer, so any rule of your own wins.
+
+## Tokens
+
+Set `--ys-*` custom properties on `:root` or on a container:
+
+```css
+:root {
+  --ys-color-accent: #8250df;
+  --ys-radius: 0.5rem;
+}
+```
+
+## Dark mode
+
+The theme follows `prefers-color-scheme`. To force a scheme, set `data-ys-theme="light"` or `data-ys-theme="dark"` on any ancestor.
+
+<Callout title="Contrast">
+  The default colors meet the WCAG contrast minimums in both schemes. Check your own tokens the same
+  way.
+</Callout>
+
+## Class hooks
+
+Every element has a stable `ys-*` class, for example `ys-result-heading`. States are attributes: the active result has `aria-selected="true"`.
+
+## Headless
+
+Import `@yoursearch/ui/base.css` alone for structure without colors, or no stylesheet at all.

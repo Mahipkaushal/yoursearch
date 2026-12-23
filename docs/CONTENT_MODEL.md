@@ -1,7 +1,7 @@
-# YourSearch — Content Model
+# YourSearch: Content Model
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0–M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
-> Related: [ARCHITECTURE.md](./ARCHITECTURE.md) · [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md) · [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document defines the normalized document contract, the path every document takes from source to index, and the `ContentAdapter` plugin interface. It also specifies how each built-in adapter produces documents. The types live in `@yoursearch/core` as type-only exports. Zod validation schemas for them live in `@yoursearch/indexing`, so the browser bundle never ships Zod.
 
@@ -93,7 +93,7 @@ Weights are defaults and can be configured (see [TECHNICAL_DECISIONS.md TD-08](.
 | `id` | yes | no | yes | no | 256 chars |
 | `type` | yes (defaults to source `type` or `'page'`) | no | yes | yes | 64 chars |
 | `title` | yes | **4.0** | yes | no | 512 chars |
-| `headings[].text` | no | **2.5** (joined with `\n`, used for scoring only) | yes, complete ordered list with anchors, used for `bestHeading` ([ARCHITECTURE §7.3](./ARCHITECTURE.md#73-heading-matching-and-bestheading)) | no | 500 headings, 256 chars each, applied once before both |
+| `headings[].text` | no | **2.5** (joined with `\n`, used for scoring only) | yes, complete ordered list with anchors, used for `bestHeading` ([ARCHITECTURE section 7.3](./ARCHITECTURE.md#73-heading-matching-and-bestheading)) | no | 500 headings, 256 chars each, applied once before both |
 | `tags` | no | **2.0** | yes | yes | 50 tags, 64 chars each |
 | `description` | no | **1.5** | yes | no | 2,000 chars |
 | `authors[].name` | no | **1.0** | yes | yes (`authors`) | 20 authors |
@@ -103,10 +103,10 @@ Weights are defaults and can be configured (see [TECHNICAL_DECISIONS.md TD-08](.
 | `publishedAt`, `modifiedAt` | no | no | yes | no (recency signal only) | ISO 8601 |
 | `language` | no | no | yes | yes | BCP 47 |
 | `source.sourceId` | yes | no | yes (as `source`) | yes (`source`) | 64 chars |
-| `source.*` (rest) | yes | no | **no** (build report only) | no | — |
+| `source.*` (rest) | yes | no | **no** (build report only) | no | - |
 | `metadata` | no | no | allowlisted keys only | allowlisted keys only (`metadata.<key>`) | 32 keys, 1,000 chars per value |
 
-What happens when a limit is exceeded is defined in [SECURITY_AND_PERFORMANCE.md §3](./SECURITY_AND_PERFORMANCE.md#3-default-limits). Text fields are truncated at a word boundary with a warning. Count limits drop the excess with a warning. Required-field violations follow `onInvalid`.
+What happens when a limit is exceeded is defined in [SECURITY_AND_PERFORMANCE.md section 3](./SECURITY_AND_PERFORMANCE.md#3-default-limits). Text fields are truncated at a word boundary with a warning. Count limits drop the excess with a warning. Required-field violations follow `onInvalid`.
 
 ---
 
@@ -136,9 +136,9 @@ interface StoredDocument {
 
 `store.content` options: `'excerpt'` (default, first 20,000 characters), `'full'`, or `'none'`. With `'none'`, snippets fall back to `description`. This trades snippet quality against artifact size and how much content is exposed.
 
-`headings` are always stored, in full and in index order, whatever `store.content` is. Heading selection needs them (ARCHITECTURE §7.3).
+`headings` are always stored, in full and in index order, whatever `store.content` is. Heading selection needs them (ARCHITECTURE section 7.3).
 
-> **Public by construction.** Every stored field above can be downloaded by anyone who can reach the site. `store.content: 'none'` removes the readable text but **not** the indexed terms: the inverted index still holds every term of `title`, `headings`, `tags`, `description`, `authors`, `content` (up to the indexing limit), and `code` for each document, from which the content can be partly reconstructed. The **publication report** (ARCHITECTURE §3.4, `yoursearch inspect --publication`) lists exactly which documents and fields are published, their sizes, truncations, and excluded documents with reasons. See [SECURITY_AND_PERFORMANCE.md §2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure).
+> **Public by construction.** Every stored field above can be downloaded by anyone who can reach the site. `store.content: 'none'` removes the readable text but **not** the indexed terms: the inverted index still holds every term of `title`, `headings`, `tags`, `description`, `authors`, `content` (up to the indexing limit), and `code` for each document, from which the content can be partly reconstructed. The **publication report** (ARCHITECTURE section 3.4, `yoursearch inspect --publication`) lists exactly which documents and fields are published, their sizes, truncations, and excluded documents with reasons. See [SECURITY_AND_PERFORMANCE.md section 2.10](./SECURITY_AND_PERFORMANCE.md#210-content-exposure).
 
 ---
 
@@ -167,7 +167,7 @@ IDs must be **stable across builds** so that analytics, bookmarks, and golden te
 
 1. An explicit ID from the content wins (frontmatter `id`, the JSON field mapped to `id`).
 2. Otherwise the adapter's natural key is used, prefixed with the source ID:
-   - files: `"<sourceId>:<path relative to source root, POSIX, extension removed>"` → `docs:guide/install`
+   - files: `"<sourceId>:<path relative to source root, POSIX, extension removed>"` -> `docs:guide/install`
    - JSON records: `"<sourceId>:<mapped key or JSON pointer>"`
    - PDF page split: `"<sourceId>:<path>#page=<n>"`
    - URL: `"<sourceId>:<canonical URL>"`
@@ -189,7 +189,7 @@ The same normalization applies to every text field:
 
 1. Decode to a JavaScript string (UTF-8. A BOM is stripped. Invalid sequences become U+FFFD, plus a warning).
 2. CRLF and CR become LF. Unicode NFC.
-3. Remove C0/C1 control characters except `\n` and `\t`. Remove zero-width characters and bidi overrides (U+202A–U+202E, U+2066–U+2069).
+3. Remove C0/C1 control characters except `\n` and `\t`. Remove zero-width characters and bidi overrides (U+202A-U+202E, U+2066-U+2069).
 4. Collapse runs of whitespace (paragraph breaks are kept as a single `\n` in `content` to help snippet windowing).
 5. Trim.
 
@@ -212,7 +212,7 @@ Adapters extract headings in document order. Anchors are:
 
 Because the site renderer produces the anchors, a site with a different slug algorithm must configure the matching option. This is documented as a common integration problem.
 
-Further rules, needed for `bestHeading` (ARCHITECTURE §7.3):
+Further rules, needed for `bestHeading` (ARCHITECTURE section 7.3):
 
 - **Unique per document.** Repeated heading text gets distinct anchors in the slugger's usual way (`usage`, `usage-1`, `usage-2`), which matches what `rehype-slug` renders. Duplicate *explicit* anchors keep the first one and drop the anchor from later duplicates, with a warning.
 - **Position is identity.** The ordered heading list is the record of headings. Its limits (count and length) are applied once, before the list is used both to build the searchable `headings` field and to fill `StoredDocument.headings`, so the two always agree.
@@ -236,11 +236,11 @@ Metadata values must be JSON primitives or arrays of primitives, so nested objec
 
 "First" means first in **source order as listed in the config**, then by ID. That is deterministic and lets users rank one source above another.
 
-*Clarified at M2 (TD-26):* duplicate content is compared on `title`, `description`, `content`, and `code`. `contentHash` (§4.10) includes `url`, so it could never match the same content under different URLs.
+*Clarified at M2 (TD-26):* duplicate content is compared on `title`, `description`, `content`, and `code`. `contentHash` (section 4.10) includes `url`, so it could never match the same content under different URLs.
 
 ### 4.10 `contentHash`
 
-`sha256` of canonical JSON containing `type, title, description, content, code, url, tags, headings, authors, publishedAt, modifiedAt, language, metadata`. It is used for deduplication and future incremental builds. It is not published. `buildId` is derived from the published artifacts instead (ARCHITECTURE §6.3).
+`sha256` of canonical JSON containing `type, title, description, content, code, url, tags, headings, authors, publishedAt, modifiedAt, language, metadata`. It is used for deduplication and future incremental builds. It is not published. `buildId` is derived from the published artifacts instead (ARCHITECTURE section 6.3).
 
 ---
 
@@ -306,10 +306,10 @@ interface DocumentDraft {
 **Adapter rules:**
 
 1. Adapters are **trusted code**. The context passes guarded I/O so that well-behaved adapters are safe by construction, but it is not a sandbox. Third-party adapters must be reviewed like any other dependency.
-2. Adapters emit plain text. Markup must be converted with the shared helpers (`mdast → text`, `hast → text`).
+2. Adapters emit plain text. Markup must be converted with the shared helpers (`mdast -> text`, `hast -> text`).
 3. Adapters must not compute final IDs from absolute paths, timestamps, or anything random.
 4. Adapters should emit drafts in a stable order. The pipeline sorts anyway, but stable emission makes diagnostics reproducible.
-5. CPU-heavy or crash-prone parsing (PDF) runs in a `worker_threads` worker with a timeout and `resourceLimits`. See [SECURITY_AND_PERFORMANCE.md §2.1](./SECURITY_AND_PERFORMANCE.md#21-pdf-parsing).
+5. CPU-heavy or crash-prone parsing (PDF) runs in a `worker_threads` worker with a timeout and `resourceLimits`. See [SECURITY_AND_PERFORMANCE.md section 2.1](./SECURITY_AND_PERFORMANCE.md#21-pdf-parsing).
 
 **Custom adapter sketch (config file):**
 
@@ -351,24 +351,24 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 ### 6.1 Markdown (`markdown`)
 
 - **Inputs:** `.md`, `.markdown`.
-- **Pipeline:** `unified` → `remark-parse` → `remark-gfm` → `remark-frontmatter` (YAML) → walk mdast. Frontmatter is parsed with `yaml` using strict limits (see SECURITY §2.4).
+- **Pipeline:** `unified` -> `remark-parse` -> `remark-gfm` -> `remark-frontmatter` (YAML) -> walk mdast. Frontmatter is parsed with `yaml` using strict limits (see SECURITY section 2.4).
 - **Extraction:**
 
 | SearchDocument field | Source (first match wins) |
 | --- | --- |
-| `id` | frontmatter `id` → natural key |
-| `title` | frontmatter `title` → first depth-1 heading → file name |
-| `description` | frontmatter `description` / `summary` / `excerpt` → first paragraph (truncated to 300 chars) |
+| `id` | frontmatter `id` -> natural key |
+| `title` | frontmatter `title` -> first depth-1 heading -> file name |
+| `description` | frontmatter `description` / `summary` / `excerpt` -> first paragraph (truncated to 300 chars) |
 | `content` | text of paragraphs, lists, tables, blockquotes, and headings |
 | `code` | fenced code blocks (`code: 'field'`, the default), folded into `content` (`'content'`), or dropped (`'drop'`). *Changed at M2 (TD-26):* inline code stays in the prose `content`, so sentences in snippets stay whole. |
 | `headings` | all headings with slug anchors. The first depth-1 heading is excluded when it became the title. |
 | `tags` | frontmatter `tags` / `keywords` (string or array) |
 | `authors` | frontmatter `author` / `authors` |
 | `publishedAt` / `modifiedAt` | frontmatter `date` / `publishedAt` / `published`, `updated` / `modifiedAt` / `lastmod` |
-| `language` | frontmatter `lang` / `language` → source option `language` |
+| `language` | frontmatter `lang` / `language` -> source option `language` |
 | `draft` | frontmatter `draft: true` |
 | `metadata` | remaining frontmatter keys that pass section 4.7 rules |
-| `url` | frontmatter `permalink` / `slug` → `UrlMapping` |
+| `url` | frontmatter `permalink` / `slug` -> `UrlMapping` |
 
 - **Raw HTML in Markdown:** parsed with `rehype-parse` (fragment mode) and reduced to text. `script`, `style`, `template`, `iframe`, and `noscript` content is dropped. The same elements are also dropped when they are written as JSX in MDX, or inline inside a paragraph (where the parser splits `<script>`, its text, and `</script>` into separate nodes). Other inline tags (`<span>x</span>`) keep their text, as plain text.
 - **Field aliases** are configurable (`frontmatter: { title: 'heading', tags: 'categories' }`).
@@ -381,9 +381,9 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 
 | MDX node | Default handling | Option |
 | --- | --- | --- |
-| `mdxjsEsm` (import/export) | Dropped | — |
-| `mdxFlowExpression`, `mdxTextExpression` (`{...}`) | Dropped | — |
-| JSX element (`<Callout>…</Callout>`) | Children's text is indexed | `jsx.excludeComponents: ['Playground']` drops a component's children |
+| `mdxjsEsm` (import/export) | Dropped | - |
+| `mdxFlowExpression`, `mdxTextExpression` (`{...}`) | Dropped | - |
+| JSX element (`<Callout>...</Callout>`) | Children's text is indexed | `jsx.excludeComponents: ['Playground']` drops a component's children |
 | JSX attributes | Ignored | `jsx.indexAttributes: { Callout: ['title'] }` indexes listed string-literal attributes |
 
 - **Limitation (documented):** content that components generate at render time (imported data, computed props) can't be indexed statically. Users who need it should index the rendered site with the URL adapter.
@@ -416,13 +416,13 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 ### 6.4 PDF (`pdf`, package `@yoursearch/adapter-pdf`, M6, after v0.1)
 
 - **Inputs:** local `.pdf` files only. Remote PDFs aren't fetched.
-- **Engine:** `pdfjs-dist` (the legacy Node build), text extraction only, in a `worker_threads` worker with hardened options (SECURITY §2.1).
-- **Granularity:** `split: 'document'` (default) gives one document per file. `'page'` gives one document per page, with the URL `…/file.pdf#page=N` and the ID suffix `#page=N`.
+- **Engine:** `pdfjs-dist` (the legacy Node build), text extraction only, in a `worker_threads` worker with hardened options (SECURITY section 2.1).
+- **Granularity:** `split: 'document'` (default) gives one document per file. `'page'` gives one document per page, with the URL `.../file.pdf#page=N` and the ID suffix `#page=N`.
 
 | SearchDocument field | Source (first match wins) |
 | --- | --- |
-| `title` | `titles[path]` from config → PDF `Title` metadata (if it isn't junk like `Microsoft Word - doc1.docx`) → file name |
-| `description` | PDF `Subject` → first 300 chars of content |
+| `title` | `titles[path]` from config -> PDF `Title` metadata (if it isn't junk like `Microsoft Word - doc1.docx`) -> file name |
+| `description` | PDF `Subject` -> first 300 chars of content |
 | `content` | text items joined in reading order. Line-end hyphenation is joined. NFKC is applied for ligatures. |
 | `headings` | the PDF outline (bookmarks), when present, mapped to depth by nesting, with no anchors |
 | `authors` | PDF `Author` (split on `;` and `,` only when `splitAuthors: true`) |
@@ -435,21 +435,21 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 ### 6.5 URL (`url`, M7, after v0.1)
 
 - **Inputs:** an explicit list. `urls: string[]` or `urls: Array<{ url: string; type?: string; title?: string }>`. **No link following, no crawling.** Each URL is fetched at most once per build.
-- **Fetching:** through `SafeFetcher` only (SSRF guard, DNS pinning, size and time caps, redirect policy). See SECURITY §2.2–2.3.
-- **robots.txt:** respected by default (`robots: 'respect'`). A per-source opt-out (`robots: 'ignore'`) exists for one's own sites. It's recorded in the build report and printed as a warning. A disallowed URL is excluded with reason `ROBOTS_DISALLOWED`. See SECURITY §2.2 for the RFC 9309 behaviour.
+- **Fetching:** through `SafeFetcher` only (SSRF guard, DNS pinning, size and time caps, redirect policy). See SECURITY sections 2.2-2.3.
+- **robots.txt:** respected by default (`robots: 'respect'`). A per-source opt-out (`robots: 'ignore'`) exists for one's own sites. It's recorded in the build report and printed as a warning. A disallowed URL is excluded with reason `ROBOTS_DISALLOWED`. See SECURITY section 2.2 for the RFC 9309 behaviour.
 - **Accepted content types:** `text/html`, `application/xhtml+xml`, `text/plain`, `text/markdown`. Markdown responses go through the Markdown pipeline.
-- **HTML extraction:** `rehype-parse` → hast. Content root: `contentSelector` (`hast-util-select`) → `main` → `[role=main]` → `article` → `body`. Always removed: `script, style, noscript, template, iframe, object, embed, svg, canvas, form, nav, header, footer, aside`, plus `excludeSelectors`.
+- **HTML extraction:** `rehype-parse` -> hast. Content root: `contentSelector` (`hast-util-select`) -> `main` -> `[role=main]` -> `article` -> `body`. Always removed: `script, style, noscript, template, iframe, object, embed, svg, canvas, form, nav, header, footer, aside`, plus `excludeSelectors`.
 
 | SearchDocument field | Source (first match wins) |
 | --- | --- |
 | `id` | `"<sourceId>:<canonical URL>"` |
 | `url` | the configured URL (canonicalized). `<link rel=canonical>` is used only when it's on the same origin and allowed by the policy. |
-| `title` | config `title` → `og:title` → `<title>` → first `h1` |
-| `description` | `meta[name=description]` → `og:description` → first paragraph |
+| `title` | config `title` -> `og:title` -> `<title>` -> first `h1` |
+| `description` | `meta[name=description]` -> `og:description` -> first paragraph |
 | `content` / `code` | text of the content root. `pre` and `code` go to `code`. |
-| `headings` | `h1`–`h6` in the content root, with anchors from `id` attributes |
+| `headings` | `h1`-`h6` in the content root, with anchors from `id` attributes |
 | `authors` | `meta[name=author]` |
-| `publishedAt` / `modifiedAt` | `article:published_time` / `article:modified_time` → first `time[datetime]` |
+| `publishedAt` / `modifiedAt` | `article:published_time` / `article:modified_time` -> first `time[datetime]` |
 | `language` | `<html lang>` |
 | `tags` | `article:tag` / `meta[name=keywords]` |
 

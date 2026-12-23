@@ -31,4 +31,4 @@ All configured paths are confined to the project root: absolute paths, `..` esca
 
 After changing the schema, regenerate the committed JSON Schema with `pnpm config-schema`. A test fails if it drifts.
 
-See [ARCHITECTURE.md §3.3](../../docs/ARCHITECTURE.md) and [TECHNICAL_DECISIONS.md TD-15](../../docs/TECHNICAL_DECISIONS.md).
+See [ARCHITECTURE.md section 3.3](../../docs/ARCHITECTURE.md) and [TECHNICAL_DECISIONS.md TD-15](../../docs/TECHNICAL_DECISIONS.md).

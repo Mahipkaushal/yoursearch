@@ -19,7 +19,7 @@ async function check(golden: GoldenQuery): Promise<void> {
     ...(golden.filters ? { filters: golden.filters } : {}),
   });
   const ranked = response.results.map((r) => r.id);
-  const context = `${golden.id} "${golden.q}" → ${JSON.stringify(ranked.slice(0, 5))}`;
+  const context = `${golden.id} "${golden.q}" -> ${JSON.stringify(ranked.slice(0, 5))}`;
   if (golden.expect.total !== undefined) expect(response.total, context).toBe(golden.expect.total);
   if (golden.expect.first !== undefined) expect(ranked[0], context).toBe(golden.expect.first);
   if (golden.expect.top !== undefined) {
@@ -95,7 +95,7 @@ async function checkSuggestion(golden: GoldenSuggestion): Promise<void> {
     ...(golden.filters ? { filters: golden.filters } : {}),
   });
   const texts = response.suggestions.map((s) => s.text);
-  const context = `${golden.id} "${golden.q}" → ${JSON.stringify(texts)}`;
+  const context = `${golden.id} "${golden.q}" -> ${JSON.stringify(texts)}`;
   if (golden.expect.exactly !== undefined) expect(texts, context).toEqual(golden.expect.exactly);
   if (golden.expect.first !== undefined) expect(texts[0], context).toBe(golden.expect.first);
   if (golden.expect.top !== undefined) {

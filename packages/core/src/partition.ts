@@ -93,7 +93,7 @@ export interface LoadedPartition {
   readonly records: ReadonlyMap<string, DocRecord>;
   /** Per filter field: display values. */
   readonly filterValues: ReadonlyArray<readonly string[]>;
-  /** Per filter field: filter key → value index. */
+  /** Per filter field: filter key -> value index. */
   readonly filterIndex: ReadonlyArray<ReadonlyMap<string, number>>;
   readonly completions: CompletionDictionary;
 }

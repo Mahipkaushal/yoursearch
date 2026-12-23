@@ -60,7 +60,7 @@ describe('determinism', () => {
     expect(a.manifestText).toBe(b.manifestText);
   });
 
-  it('NFC and NFD input give identical search results (storage normalization is the pipeline’s job, M2)', async () => {
+  it("NFC and NFD input give identical search results (storage normalization is the pipeline's job, M2)", async () => {
     const accented = [
       { id: 'a', title: 'Café menu', content: 'Crème brûlée and naïve résumé.' },
       { id: 'b', title: 'Cafe notes', content: 'Plain text.' },

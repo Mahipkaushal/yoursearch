@@ -13,7 +13,7 @@
  *
  * **After `ready`.** Requests are posted with increasing ids; `postMessage` structured-clones
  * them, and a request that cannot be cloned fails alone with `REQUEST_NOT_CLONEABLE`, never
- * reaching the Worker. Each id is tracked as dispatched → released → completed. A result or
+ * reaching the Worker. Each id is tracked as dispatched -> released -> completed. A result or
  * error implies the release (section 6.2). A crash, `messageerror`, or protocol violation is
  * fatal: the Worker is terminated, the client is told (`onFailed`, `WORKER_FAILED`), and
  * every outstanding request settles with that error (L8, L12, L13, L16).

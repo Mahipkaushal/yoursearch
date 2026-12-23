@@ -1,0 +1,11 @@
+{
+  "name": "@yoursearch/ui-e2e-react-18",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Test-only: React 18.3 for the @yoursearch/ui Playwright lane (TD-29 M4-D4, R-15). The harness bundles resolve react and react-dom from here.",
+  "license": "MIT",
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

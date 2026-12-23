@@ -49,7 +49,7 @@ describe('dates (CONTENT_MODEL 4.4)', () => {
     ['2026-03-14T10:00:00+02:00', '2026-03-14T08:00:00.000Z'],
     ['2026-03-14 10:00', '2026-03-14T10:00:00.000Z'],
     ['2026-03-14T10:00:00.123456-0130', '2026-03-14T11:30:00.123Z'],
-  ])('%s → %s (offset-free times are UTC, never local)', (input, expected) => {
+  ])('%s -> %s (offset-free times are UTC, never local)', (input, expected) => {
     expect(parseDate(input)).toBe(expected);
   });
 

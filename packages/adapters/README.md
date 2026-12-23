@@ -15,4 +15,4 @@ import { mdxAdapter } from '@yoursearch/adapters/mdx'; // a single adapter
 
 Every adapter emits plain text only, and bounds its work with the ingestion limits (file size, frontmatter size, YAML aliases, syntax-tree depth, records per file). Malformed files are reported as invalid documents or skipped with a reason; they never crash the build.
 
-The adapter contract (`ContentAdapter`, `DocumentDraft`, ...) is exported as types from `@yoursearch/core`, so third-party adapters need no dependency on this package. See [CONTENT_MODEL.md §5–6](../../docs/CONTENT_MODEL.md).
+The adapter contract (`ContentAdapter`, `DocumentDraft`, ...) is exported as types from `@yoursearch/core`, so third-party adapters need no dependency on this package. See [CONTENT_MODEL.md sections 5-6](../../docs/CONTENT_MODEL.md).

@@ -2,6 +2,8 @@ packages:
   - packages/*
   - benchmarks
   - examples/*
+  # Test-only: React 18.3 for the ui Playwright lane (TD-29 M4-D4).
+  - packages/ui/e2e/react-18
 
 # Supply-chain settings (docs/TECHNICAL_DECISIONS.md TD-02).
 # Do not install versions published less than 7 days ago (value in minutes).

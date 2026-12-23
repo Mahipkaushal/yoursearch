@@ -6,7 +6,7 @@
 - **pnpm**, at the exact version in the `packageManager` field of `package.json`.
   - With Corepack (bundled with Node.js 22 and 24): `corepack enable`, then use `pnpm` normally. Or run `corepack pnpm <command>` without enabling it.
   - Without Corepack (Node.js 25 and later no longer bundle it): install the pinned version with `npm install --global pnpm@<version>`.
-- **A file system that supports symbolic links** (NTFS, ReFS, APFS, ext4, …). pnpm links workspace packages with symlinks, which **exFAT and FAT32 drives do not support**: installation fails there even with `node-linker=hoisted`. Clone the repository onto a supported drive.
+- **A file system that supports symbolic links** (NTFS, ReFS, APFS, ext4, ...). pnpm links workspace packages with symlinks, which **exFAT and FAT32 drives do not support**: installation fails there even with `node-linker=hoisted`. Clone the repository onto a supported drive.
 
 ## Everyday commands
 

@@ -2,8 +2,8 @@
  * Worker protocol v1 (planning review sections 6.3 and 6.5; TD-28 M3-D8, revision 3, and
  * the clarifications approved during implementation).
  *
- * Main → Worker: `init`, `search`, `suggest` (sent only after a compatible `hello`).
- * Worker → main: `hello`, `progress`, `ready`, `released`, `result`, `error`.
+ * Main -> Worker: `init`, `search`, `suggest` (sent only after a compatible `hello`).
+ * Worker -> main: `hello`, `progress`, `ready`, `released`, `result`, `error`.
  *
  * Both sides validate what they receive. The validators below check shape and types and
  * return a fresh message, or `undefined` for anything malformed, which the receiver treats

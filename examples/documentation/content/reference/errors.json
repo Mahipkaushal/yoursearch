@@ -1,0 +1,124 @@
+{
+  "errors": [
+    {
+      "id": "core-query-invalid",
+      "code": "QUERY_INVALID",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "A search or suggest request is malformed or exceeds a limit.",
+      "details": "Check the query text and the request options against the index's query limits, such as the maximum query length, term count, limit, and offset. Repeating the same request fails the same way."
+    },
+    {
+      "id": "core-invalid-settings",
+      "code": "INVALID_SETTINGS",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "Building an index received invalid settings.",
+      "details": "Raised at build time. The message names the setting and the accepted range."
+    },
+    {
+      "id": "core-invalid-documents",
+      "code": "INVALID_DOCUMENTS",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "Building an index received an invalid document, or duplicate ids.",
+      "details": "Raised at build time. Each document needs a unique id, a title, and a URL."
+    },
+    {
+      "id": "core-chunk-too-large",
+      "code": "CHUNK_TOO_LARGE",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "A document-store chunk would exceed its maximum size.",
+      "details": "Raised at build time. Store less content per document, or raise the chunk size limit."
+    },
+    {
+      "id": "core-index-format-unsupported",
+      "code": "INDEX_FORMAT_UNSUPPORTED",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "A manifest or partition is malformed or uses an unsupported format version.",
+      "details": "The index was built by a different, incompatible version, or a file is damaged. Rebuild the index with the version the site uses."
+    },
+    {
+      "id": "core-analyzer-mismatch",
+      "code": "ANALYZER_MISMATCH",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "The index was built with an analyzer this runtime cannot reproduce.",
+      "details": "Queries must be analyzed exactly as the documents were. Rebuild the index with the version the site uses."
+    },
+    {
+      "id": "core-docstore-invalid",
+      "code": "DOCSTORE_INVALID",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "A document-store chunk did not contain a document the index points to.",
+      "details": "The index and its document store come from different builds. Publish every file of one build together."
+    },
+    {
+      "id": "core-aborted",
+      "code": "ABORTED",
+      "package": "@yoursearch/core",
+      "retryable": "no",
+      "summary": "The operation was cancelled through its abort signal.",
+      "details": "Expected when a newer search replaces an older one. Search interfaces ignore it."
+    },
+    {
+      "id": "client-index-fetch-failed",
+      "code": "INDEX_FETCH_FAILED",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "depends",
+      "summary": "A network failure, an HTTP error status, a manifest that is not JSON, or an origin violation.",
+      "details": "Network failures and error statuses are usually temporary, and the error says it is retryable. A file served from another origin is not retryable."
+    },
+    {
+      "id": "client-index-too-large",
+      "code": "INDEX_TOO_LARGE",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "no",
+      "summary": "The declared index size is above the client's limit, or the manifest is above its size cap.",
+      "details": "Raise the client's maximum index size, or publish a smaller index."
+    },
+    {
+      "id": "client-index-integrity-failed",
+      "code": "INDEX_INTEGRITY_FAILED",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "depends",
+      "summary": "A size or SHA-256 mismatch, invalid UTF-8, or a malformed document-store chunk.",
+      "details": "Often a deployment in progress: the manifest and the files it names are from different builds. The error's retryable flag says whether repeating can help."
+    },
+    {
+      "id": "client-worker-failed",
+      "code": "WORKER_FAILED",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "yes",
+      "summary": "The Worker crashed or broke the protocol after it became ready.",
+      "details": "Retrying starts a new Worker."
+    },
+    {
+      "id": "client-aborted",
+      "code": "ABORTED",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "no",
+      "summary": "The request was superseded, aborted by its caller, or the client was destroyed.",
+      "details": "Expected when typing replaces a search. Search interfaces ignore it."
+    },
+    {
+      "id": "client-internal-error",
+      "code": "INTERNAL_ERROR",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "yes",
+      "summary": "An exception that is neither a core nor a client error reached the client boundary.",
+      "details": "A bug or an unexpected environment. Retrying may work; report it if it repeats."
+    },
+    {
+      "id": "client-request-not-cloneable",
+      "code": "REQUEST_NOT_CLONEABLE",
+      "package": "@yoursearch/runtime-browser",
+      "retryable": "no",
+      "summary": "The request cannot be copied to the Worker, for example because it holds a function.",
+      "details": "Search requests must be plain data: strings, numbers, booleans, arrays, and objects."
+    }
+  ]
+}

@@ -116,7 +116,7 @@ describe('search: ranking and ordering', () => {
       doc({ id: 'a', type: 'post', title: 'Caching' }),
       doc({ id: 'b', type: 'doc', title: 'Caching' }),
     ];
-    expect(ids(await buildAndOpen(docs).search({ q: 'caching' }))).toEqual(['a', 'b']); // tie → id order
+    expect(ids(await buildAndOpen(docs).search({ q: 'caching' }))).toEqual(['a', 'b']); // tie -> id order
     expect(
       ids(
         await buildAndOpen(docs, { ranking: { typeBoost: { doc: 2 } } }).search({ q: 'caching' }),
@@ -134,7 +134,7 @@ describe('search: ranking and ordering', () => {
     });
     const response = await index.search({ q: 'release notes' }, { explain: true });
     expect(ids(response)).toEqual(['new', 'old']);
-    expect(response.results[0]?.explain?.multipliers.recency).toBe(2); // age 0 → 1 + 1 * 0.5^0
+    expect(response.results[0]?.explain?.multipliers.recency).toBe(2); // age 0 -> 1 + 1 * 0.5^0
   });
 
   it('breaks exact score ties by id in code-point order', async () => {
@@ -381,7 +381,7 @@ describe('completion dictionary', () => {
     expect(data.version).toBe(1);
     expect(data.terms).toEqual([...data.terms].sort());
     const at = (term: string) => data.terms.indexOf(term);
-    // kafka: doc a title (4) + content (1), doc b content (1) → weight 6, in 2 documents.
+    // kafka: doc a title (4) + content (1), doc b content (1) -> weight 6, in 2 documents.
     expect(data.weight[at('kafka')]).toBe(6);
     expect(data.docFrequency[at('kafka')]).toBe(2);
     // notes: doc b title only.
@@ -486,7 +486,7 @@ describe('engine result cache', () => {
     }
   });
 
-  it('is per index: an index built with other settings never sees another index’s cache', async () => {
+  it("is per index: an index built with other settings never sees another index's cache", async () => {
     const strict = buildAndOpen(corpus, { ...settings, query: { prefix: false } });
     const loose = buildAndOpen(corpus, settings);
     expect((await loose.search({ q: 'strea' })).total).toBe(1);

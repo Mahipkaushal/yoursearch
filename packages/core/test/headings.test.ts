@@ -150,7 +150,7 @@ describe('bestHeading', () => {
     expect(result.bestHeading?.anchor).toBe('rollback-strategy');
   });
 
-  it('code sub-tokens match headings (`effect` → "useEffect cleanup")', async () => {
+  it('code sub-tokens match headings (`effect` -> "useEffect cleanup")', async () => {
     const result = await resultFor('effect', 'code-subtoken');
     expect(result.bestHeading?.anchor).toBe('useeffect-cleanup');
   });
