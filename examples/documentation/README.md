@@ -116,4 +116,4 @@ The repository's documents contain Mermaid diagrams (flowcharts, state diagrams,
     - the retry flow with the fault switch (DOC-7);
     - axe on the home page, a document page, and the open dialog, in light and dark, and the theme choice (DOC-8).
 
-Automated checks are not proof of accessibility: the manual screen-reader checklist of the M4 plan (section 8.6) is still required.
+Automated checks are not proof of accessibility. The manual screen-reader checklist of the M4 plan (section 8.6) is deferred, not a release prerequisite (TECHNICAL_DECISIONS TD-30); it stays for a later pass.

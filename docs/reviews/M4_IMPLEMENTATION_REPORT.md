@@ -1,6 +1,6 @@
 # M4 Implementation Report: Search UI and `examples/documentation`
 
-> Status: **implemented, acceptance pending.** Steps S0-S9 and S11 are committed on branch `milestone/m4-ui` (`4c1dde0` to `ab493ef`), with the post-S11 fixes F-2 and F-3 (`e120a7f`) from the [automated acceptance review](./M4_AUTOMATED_ACCEPTANCE_REVIEW.md), M-3, M-4, and F-13 committed together after them (`b80fb68`), and F-14 committed separately (local, not pushed). **Release priorities changed on 2026-12-22** ([TD-30](../TECHNICAL_DECISIONS.md#td-30-release-priorities-the-product-before-documentation-quality-maintainer-2026-12-22)): the product first; manual screen-reader testing and documentation-site presentation are deferred, not release prerequisites. Mandatory before M4 is complete (section 10): the single push and the CI runs (S10).
+> Status: **accepted 2026-12-23** (maintainer). Steps S0-S9 and S11 (`4c1dde0` to `ab493ef`), the post-S11 fixes F-2 and F-3 (`e120a7f`), M-3, M-4, and F-13 (`b80fb68`), and F-14 (`1c6fd61`) are on branch `milestone/m4-ui`, pushed once on 2026-12-22. S10: push run [51127816444](https://github.com/Mahipkaushal/yoursearch/actions/runs/51127816444) (partial tier) and full run [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) (attempt 3), both green on `1c6fd61`. Merge to `main` by pull request pending. Under [TD-30](../TECHNICAL_DECISIONS.md#td-30-release-priorities-the-product-before-documentation-quality-maintainer-2026-12-22) (2026-12-22), manual screen-reader testing and documentation-site presentation are deferred, not release prerequisites (section 10).
 > Plan: [M4 planning review](./M4_PLANNING_REVIEW.md) (revision 2); decisions: [TECHNICAL_DECISIONS TD-29](../TECHNICAL_DECISIONS.md#td-29-m4-search-ui-decisions-approved-in-planning-2026-12-12); manual checklist: [M4 manual accessibility checklist](./M4_MANUAL_ACCESSIBILITY_CHECKLIST.md).
 
 This report separates what was **planned**, what was **implemented**, the **deviations** and their approval, the **browser findings**, the **acceptance evidence**, and what is **open** or **deferred**.
@@ -62,7 +62,7 @@ All steps are local commits on `milestone/m4-ui`, created from `origin/main` at 
 | (post-S11) | `e120a7f` | F-2 and F-3 fixed from the automated acceptance review; the review report; M-1 recorded |
 | (post-S11) | `b80fb68` | Manual findings: M-3 (result rows: the option holds the title, the details describe it) and M-4 (the selection waits for the page, then focus moves once to the heading); M-5's expectation corrected; F-13 (the scrolling listbox out of the Tab order); TD-30 and the release classification |
 | (post-S11) | (the F-14 commit) | F-14: keyboard access to Load more and Try again in the inline variant |
-| S10 | after the push | CI confirmation (moved after S11, see section 4) |
+| S10 | runs on `1c6fd61` | CI confirmation (moved after S11, see section 4): push run 51127816444 (Linux and Windows, Node 22 and 24, browsers 10.1 min) and full run 51130736619, attempt 3 (macOS too, browsers 9.0 min, cross-platform determinism), all green. The macOS jobs waited for runners on attempts 1 and 2 |
 
 ## 4. Decisions and clarifications during implementation
 
@@ -189,7 +189,7 @@ Automated evidence (tests, axe, measurements) and manual screen-reader results a
 | 9 | Sizes measured; M3 runtime budgets unchanged | **Met** | Section 8 |
 | 10 | React 19 suites and the React 18.3 lane | **Met** | `chromium-react-18` project (`@react-18` tests) |
 | 11 | No change to core, runtime, manifest, CLI, or CI workflows | **Met, with a note** | Only comments and test names changed there, in the maintainer-requested typography cleanup (`ad96514`) |
-| 12 | Full CI run (TD-27) green on the head commit | **Open, mandatory** | After the single push (S10) |
+| 12 | Full CI run (TD-27) green on the head commit | **Met** | push run [51127816444](https://github.com/Mahipkaushal/yoursearch/actions/runs/51127816444) (partial tier) and full run [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) (attempt 3), both green on `1c6fd61`. Node 20 deprecation warnings on the v4 actions (non-blocking; M5) |
 | 13 | Documentation | **Met** | `ui` README, example README, TD-29, ARCHITECTURE section 3.8 "As implemented", this report |
 
 ### 9.2 Manual screen-reader results (deferred, TD-30)
@@ -210,11 +210,9 @@ Run by the maintainer; recorded in the [checklist](./M4_MANUAL_ACCESSIBILITY_CHE
 | M-4 | After the selection, the destination heading "3.1 Dependency Graph" is announced | The navigation and the section are correct, but **NVDA keeps reading the previously selected result** instead of the heading. Cause: focus went to the Search button when the dialog closed, and to the heading only after the page rendered (about 0.7 s in Firefox). Fixed (not committed): focus moves once, straight to the heading |
 | M-5 | Escape closes the dialog; focus returns to Search, which is announced | Focus returns to Search, but **Escape must be pressed twice** with NVDA running. Expected NVDA behaviour (its automatic focus mode keeps the first Escape); the checklist's expectation is corrected, no code change |
 
-## 10. Open items before acceptance
+## 10. Open items at acceptance
 
-**Mandatory (product, TD-30):** F-13 and F-14 are resolved, and the post-S11 work (M-3, M-4, F-13, F-14) is committed locally. Left:
-
-1. **Push and CI** (S10, criterion 12): push `milestone/m4-ui` once, run the partial and full CI tiers, and record the browsers job's duration. The site build needs Chromium in CI; the browsers job installs it for the tests, which S10 confirms. Watch the Firefox jobs for F-1.
+**Mandatory (product, TD-30): all met.** F-13 and F-14 are resolved; the post-S11 work (M-3, M-4, F-13, F-14) is committed; the branch was pushed once and both CI tiers are green (S10, criterion 12). The browsers job installs Chromium for the site build and the tests (9.0 and 10.1 min); the Firefox tests, the documentation diagrams included (F-1), passed on CI. Left: the merge to `main` by pull request. Carried to M5: the GitHub Actions Node 20 deprecation (the v4 actions run on Node 24 with a warning).
 
 **Deferred (not M4 or release prerequisites, TD-30):**
 

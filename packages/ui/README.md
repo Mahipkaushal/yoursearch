@@ -2,7 +2,7 @@
 
 The search UI of YourSearch: a framework-free controller over the browser runtime's `SearchClient`, with React bindings and an optional CSS theme on top of it. The UI never indexes, ranks, or schedules anything itself; search execution stays in `@yoursearch/runtime-browser`.
 
-> **Milestone M4: implemented, acceptance pending** (the manual screen-reader validation and the CI run). Not published yet. Decisions: TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md); report: [docs/reviews/M4_IMPLEMENTATION_REPORT.md](../../docs/reviews/M4_IMPLEMENTATION_REPORT.md).
+> **Milestone M4: accepted (2026-12-23).** Not published yet (v0.1, milestone M5). The manual screen-reader validation is deferred (TECHNICAL_DECISIONS TD-30); the automated accessibility checks are required. Decisions: TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md); report: [docs/reviews/M4_IMPLEMENTATION_REPORT.md](../../docs/reviews/M4_IMPLEMENTATION_REPORT.md).
 
 ## `@yoursearch/ui/controller`
 

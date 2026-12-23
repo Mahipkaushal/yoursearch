@@ -479,7 +479,7 @@ Rendering rule (I6): highlights are rendered by splitting text at highlight rang
 - Listbox options are non-interactive.
 - The theme uses `@layer yoursearch.base` and `yoursearch.theme`.
 
-**As implemented (M4; acceptance pending):** see the [M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md) and the package [README](../packages/ui/README.md).
+**As implemented (M4; accepted 2026-12-23):** see the [M4 implementation report](./reviews/M4_IMPLEMENTATION_REPORT.md) and the package [README](../packages/ui/README.md).
 
 - **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css` (and `./package.json`); no root export.
   - `./controller`: `createSearchController`, `splitHighlights`, `safeHref`, `resultHref`, and their types. DOM-free and framework-free (lint and the built-package scan).
