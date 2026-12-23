@@ -1,6 +1,6 @@
 # YourSearch: Architecture
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (section 3.8, TECHNICAL_DECISIONS TD-29) is implemented on branch `milestone/m4-ui`; its acceptance is pending (manual screen-reader validation and CI). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (section 3.8, TECHNICAL_DECISIONS TD-29) is accepted (2026-12-23) on branch `milestone/m4-ui`, after the full CI tier passed on `1c6fd61`; the merge to `main` is by pull request. Manual screen-reader validation is deferred, not a release prerequisite (TD-30). Sections marked *As implemented* record deviations.
 > Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).
@@ -483,13 +483,14 @@ Rendering rule (I6): highlights are rendered by splitting text at highlight rang
 
 - **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css` (and `./package.json`); no root export.
   - `./controller`: `createSearchController`, `splitHighlights`, `safeHref`, `resultHref`, and their types. DOM-free and framework-free (lint and the built-package scan).
-  - `./react`: `SearchProvider`, `useSearchClient`, `useSearchController`, `useSearchState`, `SearchBox`, `SearchResults` (with `renderResult`), `SearchFilters`, `SearchDialog`, `Highlight`, and their props types. It never imports `react-dom`.
+  - `./react`: `SearchProvider`, `useSearchClient`, `useSearchController`, `useSearchState`, `SearchBox`, `SearchResults` (with `renderResult`, which returns a result's `title` and `details`), `SearchFilters`, `SearchDialog`, `Highlight`, and their props types. It never imports `react-dom`.
 - **Dependencies:** `@yoursearch/core` (types only), `@yoursearch/runtime-browser` as a peer (types only; the application creates the client), and `react` `^18.3 || ^19` as an optional peer. React 18.3 is tested in its own lane.
-- **Controller:** `connect`, `activate`, `setQuery`, `submit`, filters, `loadMore` (up to offset 500), `retry`, the keyboard model (`handleKeyDown`), `select` with modifiers, ARIA attribute getters, and `dispose`. 120 ms debounce, one request per key, and results announced once stable for 500 ms (provisional until the manual validation).
+- **Controller:** `connect`, `activate`, `setQuery`, `submit`, filters, `loadMore` (up to offset 500), `retry`, the keyboard model (`handleKeyDown`), `select` with modifiers, ARIA attribute getters, and `dispose`. 120 ms debounce, one request per key, and results announced once stable for 500 ms (provisional; the manual validation that decides it is deferred, TD-30).
 - **Rendering rule (I6):** unchanged. Highlights are text nodes and `<mark>` elements; no `dangerouslySetInnerHTML` in the package or the example, and none in the built output.
+- **Results:** each result is a row: the option holds the title alone, so its accessible name is its visible text (WCAG 2.5.3), and the details beside it (heading, snippet) are its description. The listbox scrolls and is not a Tab stop; it is reached from the input through `aria-activedescendant`. Inline, the results stay open while focus moves between the input, Clear search, and the panel's buttons (Load more, Try again).
 - **Dialog:** a native modal `<dialog>`. On close, focus returns to the opener unless the application has already moved it, so a single-page app can focus the page it navigates to.
 - **Styles:** `@layer yoursearch.base` and `yoursearch.theme`, `--ys-*` tokens, `data-ys-theme` for a forced scheme. `base.css` does not rely on browser default margins, so CSS resets (Tailwind's included) do not move the dialog.
-- **Sizes:** measured, not budgeted (M4-D20): `ui/react` 9,409 and the first load with the runtime 15,374 gzip bytes. The M3 runtime bundles are unchanged.
+- **Sizes:** measured, not budgeted (M4-D20): `ui/react` 9,573 and the first load with the runtime 15,541 gzip bytes at acceptance. The M3 runtime bundles are unchanged.
 
 ### 3.9 `yoursearch` (CLI)
 
