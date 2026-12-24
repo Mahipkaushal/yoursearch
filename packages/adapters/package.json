@@ -38,6 +38,8 @@
   },
   "dependencies": {
     "@yoursearch/core": "workspace:*",
+    "acorn": "8.19.0",
+    "acorn-jsx": "5.3.2",
     "github-slugger": "2.0.0",
     "rehype-parse": "9.0.1",
     "remark-frontmatter": "5.0.0",

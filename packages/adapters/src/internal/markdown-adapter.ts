@@ -10,6 +10,12 @@ import { VERSION } from '../version.ts';
 import { readSourceFiles, fileSourceShape } from './file-source.ts';
 import { parseFrontmatter } from './frontmatter.ts';
 import { extract, type ExtractOptions, type MdNode } from './markdown-extract.ts';
+import {
+  checkMarkdownWork,
+  markdownWorkMessage,
+  type MarkdownWorkExcess,
+} from './markdown-work.ts';
+import { budgetedAcorn, mdxAcornWorkMessage, withMdxWorkBudget } from './mdx-acorn-budget.ts';
 import { formatIssues } from './options.ts';
 import { truncateWords } from './text.ts';
 import { mapUrl, type UrlMapping } from './url-mapping.ts';
@@ -97,11 +103,26 @@ const mdxParser = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkFrontmatter, ['yaml'])
-  .use(remarkMdx)
+  // Metered acorn: bounds the JavaScript parsing MDX does while tokenizing (mdx-acorn-budget.ts).
+  .use(remarkMdx, { acorn: budgetedAcorn })
   .use(withoutTreeTransforms);
 
-/** Plain text of a Markdown string (used by the JSON adapter's `contentFormat: 'markdown'`). */
+/** Markdown whose estimated parsing work exceeds a fixed limit (`MARKDOWN_TOO_COMPLEX`). */
+export class MarkdownTooComplexError extends Error {
+  readonly excess: MarkdownWorkExcess;
+  constructor(excess: MarkdownWorkExcess) {
+    super(markdownWorkMessage(excess));
+    this.excess = excess;
+  }
+}
+
+/**
+ * Plain text of a Markdown string (used by the JSON adapter's `contentFormat: 'markdown'`).
+ * Throws `MarkdownTooComplexError` before parsing when the work estimate is over a limit.
+ */
 export function markdownToText(markdown: string, maxDepth: number): string {
+  const excess = checkMarkdownWork(markdown, false);
+  if (excess !== undefined) throw new MarkdownTooComplexError(excess);
   const tree = markdownParser.parse(markdown) as MdNode;
   return extract(tree, { code: 'content', anchors: 'none', maxDepth }).blocks.join('\n');
 }
@@ -131,9 +152,36 @@ export function createMarkdownLikeAdapter<Options extends MarkdownOptions>(
         accept,
         context.limits.markdownFileBytes,
       )) {
+        // Deterministic work budget before the parser runs (SECURITY_AND_PERFORMANCE 2.4).
+        const excess = checkMarkdownWork(file.text, spec.mdx);
+        if (excess !== undefined) {
+          context.logger.invalid({
+            code: 'MARKDOWN_TOO_COMPLEX',
+            location: file.path,
+            message: markdownWorkMessage(excess),
+            line: excess.line,
+          });
+          continue;
+        }
         let tree: MdNode;
         try {
-          tree = parser.parse(file.text) as MdNode;
+          if (spec.mdx) {
+            // Exact in-parse bound on MDX's JavaScript parsing, retries included.
+            const parsed = withMdxWorkBudget(() => parser.parse(file.text) as MdNode);
+            if (!parsed.ok) {
+              context.logger.invalid({
+                code: 'MARKDOWN_TOO_COMPLEX',
+                location: file.path,
+                message: mdxAcornWorkMessage(parsed.excess),
+                ...(parsed.excess.line === undefined ? {} : { line: parsed.excess.line }),
+                ...(parsed.excess.column === undefined ? {} : { column: parsed.excess.column }),
+              });
+              continue;
+            }
+            tree = parsed.value;
+          } else {
+            tree = parser.parse(file.text) as MdNode;
+          }
         } catch (error) {
           const place = error as {
             line?: number;

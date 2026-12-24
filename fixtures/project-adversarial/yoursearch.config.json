@@ -5,6 +5,11 @@
     { "id": "md", "adapter": "markdown", "options": { "include": ["content/**/*.md"] } },
     { "id": "mdx", "adapter": "mdx", "options": { "include": ["content/**/*.mdx"] } },
     {
+      "id": "jsonmd",
+      "adapter": "json",
+      "options": { "include": ["data-markdown/*.json"], "contentFormat": "markdown", "map": { "title": "title", "content": "body", "url": "/markdown-records/{title}" } }
+    },
+    {
       "id": "json",
       "adapter": "json",
       "options": { "include": ["data/*.json"], "map": { "title": "title", "content": "body", "url": "/records/{title}" } }

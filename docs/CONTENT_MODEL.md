@@ -372,6 +372,7 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 
 - **Raw HTML in Markdown:** parsed with `rehype-parse` (fragment mode) and reduced to text. `script`, `style`, `template`, `iframe`, and `noscript` content is dropped. The same elements are also dropped when they are written as JSX in MDX, or inline inside a paragraph (where the parser splits `<script>`, its text, and `</script>` into separate nodes). Other inline tags (`<span>x</span>`) keep their text, as plain text.
 - **Field aliases** are configurable (`frontmatter: { title: 'heading', tags: 'categories' }`).
+- **Parsing work budget (M5):** before parsing, a deterministic estimate of the parser's work rejects pathological structure (thousands of separate lists, nested emphasis, deeply nested lists, huge tables) as an invalid document: `MARKDOWN_TOO_COMPLEX`, with the line and the estimate that passed its fixed limit, handled by `onInvalid` (SECURITY_AND_PERFORMANCE section 2.4).
 
 ### 6.2 MDX (`mdx`)
 
@@ -388,6 +389,7 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 
 - **Limitation (documented):** content that components generate at render time (imported data, computed props) can't be indexed statically. Users who need it should index the rendered site with the URL adapter.
 - **Syntax errors:** an MDX parse error is a document-level diagnostic with line and column, handled by `onInvalid`.
+- **Parsing work budget (M5):** the Markdown budget of section 6.1 applies, plus nested expression braces (`MARKDOWN_TOO_COMPLEX`). MDX is always counted in full, code blocks included. While it parses, the JavaScript in expressions, attributes, and import/export blocks also has a fixed budget per file, retries included: a file over it is invalid (`MARKDOWN_TOO_COMPLEX`, with the line and column of the expression). Large inline data belongs in an import/export block, and long code samples in fenced code blocks.
 
 ### 6.3 JSON (`json`)
 
@@ -411,6 +413,7 @@ Template values are URL-encoded per path segment. A mapping that produces a disa
 ```
 
 - **Source location:** `source.pointer` is the record's RFC 6901 JSON Pointer (`/projects/3`). Diagnostics use it.
+- **Markdown content:** with `contentFormat: 'markdown'`, the mapped text of each record passes the Markdown parsing work budget (section 6.1) before it is parsed; a record over it is invalid (`MARKDOWN_TOO_COMPLEX`, with the record's JSON Pointer) and the other records are kept.
 - **Safety:** parsing happens after the size check. Mapped values have to be the expected primitive types, so an object where a string is expected is a validation error. Unmapped fields are ignored, never spread into documents.
 
 ### 6.4 PDF (`pdf`, package `@yoursearch/adapter-pdf`, M6, after v0.1)

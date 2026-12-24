@@ -44,6 +44,20 @@ describe('mdx adapter', () => {
     expect(logged.map((l) => l.code)).toEqual(['AST_DEPTH_EXCEEDED']);
   });
 
+  it('rejects MDX over the parsing work budget before parsing it (MARKDOWN_TOO_COMPLEX)', async () => {
+    const { drafts, logged } = await run(mdxAdapter, opts, {
+      'content/emphasis.mdx': `${'*a '.repeat(4000)}x${' a*'.repeat(4000)}`,
+      'content/braces.mdx': `${'{'.repeat(4000)}1${'}'.repeat(4000)}`,
+      'content/fine.mdx': '# Fine\n\n<Callout>Still indexed.</Callout>',
+    });
+    expect(drafts.map((d) => d.title)).toEqual(['Fine']);
+    expect(logged.map((l) => [l.level, l.code, l.location])).toEqual([
+      ['invalid', 'MARKDOWN_TOO_COMPLEX', 'content/braces.mdx'],
+      ['invalid', 'MARKDOWN_TOO_COMPLEX', 'content/emphasis.mdx'],
+    ]);
+    expect(logged[0]?.message).toContain('mdxExpressions');
+  });
+
   it('excludes listed components and indexes listed string attributes', async () => {
     const { drafts } = await run(
       mdxAdapter,
@@ -211,6 +225,45 @@ describe('json adapter', () => {
     ]);
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
   });
+
+  it('rejects a record whose Markdown text is over the parsing work budget, keeping the others', async () => {
+    const emphasis = `${'*a '.repeat(4000)}x${' a*'.repeat(4000)}`;
+    // About four minutes in the parser; rejected before parsing.
+    const lists = `${'- '.repeat(20_000)}x`;
+    const started = performance.now();
+    const { drafts, logged } = await run(
+      jsonAdapter,
+      {
+        include: ['d.json'],
+        contentFormat: 'markdown',
+        map: { title: 't', content: 'body', code: 'snippet' },
+      },
+      {
+        'd.json': JSON.stringify([
+          { t: 'ok', body: 'Some *emphasis* and a [link](/x).' },
+          { t: 'bad content', body: emphasis },
+          { t: 'bad code', body: 'fine', snippet: lists },
+        ]),
+      },
+    );
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(drafts.map((d) => [d.title, d.content])).toEqual([['ok', 'Some emphasis and a link.']]);
+    expect(logged.map((l) => [l.level, l.code, l.location, l.pointer])).toEqual([
+      ['invalid', 'MARKDOWN_TOO_COMPLEX', 'd.json', '/1'],
+      ['invalid', 'MARKDOWN_TOO_COMPLEX', 'd.json', '/2'],
+    ]);
+    expect(logged[0]?.message).toMatch(/^content \(body\): too much parsing work estimated for /);
+    expect(logged[1]?.message).toMatch(/^code \(snippet\): .*listNesting/);
+
+    // contentFormat 'text' never parses Markdown, so the same text is accepted unchanged.
+    const asText = await run(
+      jsonAdapter,
+      { include: ['d.json'], map: { title: 't', content: 'body' } },
+      { 'd.json': JSON.stringify([{ t: 'plain', body: emphasis }]) },
+    );
+    expect(asText.logged).toEqual([]);
+    expect(asText.drafts[0]?.content).toBe(emphasis);
+  }, 20_000);
 
   it('fails the source when a file has more records than allowed', async () => {
     const { drafts, logged } = await run(

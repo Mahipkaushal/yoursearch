@@ -2,7 +2,7 @@ import type { AdapterContext, ContentAdapter, DocumentDraft } from '@yoursearch/
 import { z } from 'zod';
 
 import { fileSourceShape, readSourceFiles } from './internal/file-source.ts';
-import { authorsOf, markdownToText } from './internal/markdown-adapter.ts';
+import { authorsOf, MarkdownTooComplexError, markdownToText } from './internal/markdown-adapter.ts';
 import { formatIssues } from './internal/options.ts';
 import { VERSION } from './version.ts';
 
@@ -53,7 +53,13 @@ const optionsSchema = z.strictObject({
 
 export type JsonOptions = z.infer<typeof optionsSchema>;
 
-class RecordError extends Error {}
+class RecordError extends Error {
+  readonly code: string;
+  constructor(message: string, code = 'JSON_RECORD_INVALID') {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** JSON adapter: records from `.json` files mapped to documents (CONTENT_MODEL section 6.3). */
 export const jsonAdapter: ContentAdapter<JsonOptions> = {
@@ -131,7 +137,7 @@ export const jsonAdapter: ContentAdapter<JsonOptions> = {
         } catch (error) {
           if (!(error instanceof RecordError)) throw error;
           context.logger.invalid({
-            code: 'JSON_RECORD_INVALID',
+            code: error.code,
             location: file.path,
             ...(pointer === '' ? {} : { pointer }),
             message: error.message,
@@ -177,7 +183,14 @@ function mapRecord(
     }
     if (parts.length === 0) return undefined;
     const text = parts.join('\n');
-    return contentFormat === 'markdown' ? markdownToText(text, context.limits.astDepth) : text;
+    if (contentFormat !== 'markdown') return text;
+    try {
+      return markdownToText(text, context.limits.astDepth);
+    } catch (error) {
+      if (!(error instanceof MarkdownTooComplexError)) throw error;
+      const label = typeof paths === 'string' ? paths : paths.join(', ');
+      throw new RecordError(`${field} (${label}): ${error.message}`, 'MARKDOWN_TOO_COMPLEX');
+    }
   };
 
   const title = str(map.title, 'title');

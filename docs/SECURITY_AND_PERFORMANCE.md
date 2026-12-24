@@ -124,11 +124,11 @@ Tests use a local `node:http`/`node:https` server (with a test certificate) and 
 | Any text file | Invalid UTF-8 | Decoded with replacement characters, plus a warning. |
 | YAML frontmatter | Alias expansion ("billion laughs"), custom tags | `yaml` parser with `maxAliasCount: 50`, the core schema only (no custom tags), and a 64 KiB frontmatter cap. |
 | JSON | Syntax errors, wrong types, prototype keys | Size check before `JSON.parse`. Errors include position. Mapped values are type-checked. Unmapped fields are never spread. `__proto__`/`constructor`/`prototype` keys are rejected. Null-prototype objects are used. |
-| Markdown/MDX | Pathological nesting and delimiter runs (thousands of nested quotes, lists, or emphasis markers) | **Input size:** the per-file byte cap (section 3.1) limits how many bytes reach the parser. It does not limit how long parsing takes. **AST depth:** extraction walks the tree iteratively and stops at `astDepth` (256). Deeper content is dropped with `AST_DEPTH_EXCEEDED`, and no tree transform recurses once per nesting level (TD-26 #19). **Parser time is not bounded yet** (see the note below). |
+| Markdown/MDX | Pathological nesting and delimiter runs (thousands of nested quotes, lists, or emphasis markers) | **Input size:** the per-file byte cap (section 3.1) limits how many bytes reach the parser. It does not limit how long parsing takes. **AST depth:** extraction walks the tree iteratively and stops at `astDepth` (256). Deeper content is dropped with `AST_DEPTH_EXCEEDED`, and no tree transform recurses once per nesting level (TD-26 #19). **Parser work:** a deterministic work estimate rejects a document before parsing, and a deterministic budget bounds the JavaScript parsing MDX does while it tokenizes (`MARKDOWN_TOO_COMPLEX`, M5 S1; see below). |
 | MDX | Syntax errors, embedded code | Parse error -> diagnostic with line and column. ESM and expressions are dropped and **never evaluated**. |
 | Any | Missing required fields, bad URLs and dates | Zod validation with `onInvalid` (CONTENT_MODEL section 4.8). |
 
-**Known gap: parser complexity (tracked separately, required before v0.1).** The safeguards above give two different guarantees, and neither one bounds parser execution time:
+**Parser complexity (required before v0.1; bounded in M5 S1).** Byte and depth limits give two different guarantees, and neither one bounds parser execution time:
 
 - **Byte-size limits** bound the input: file size is checked before and during the read (section 2.5), and frontmatter, YAML aliases, and JSON records have their own caps.
 - **AST depth limits** bound traversal and extraction *after* parsing. The walk is iterative, and content below `astDepth` is dropped.
@@ -161,11 +161,66 @@ The cost is deterministic and affects build time only:
 - Nothing executes.
 - Every platform gives the same result.
 
-Until this is hardened, the only bound on parse time is an external one, such as a CI job timeout. Builds of untrusted contributions (section 2.9) should always run with one.
-
 The planned mitigation is a pre-parse structural budget: a linear scan that rejects documents whose delimiter runs or container nesting exceed limits, through the existing `onInvalid` policy. The limits depend only on the bytes, so the outcome stays deterministic. A wall-clock limit that *skips* slow files is rejected, because published output would then depend on machine speed (ARCHITECTURE section 6.3). This hardening is a v0.1 release requirement (IMPLEMENTATION_ROADMAP M5).
 
-*Design decided in M5 planning (TECHNICAL_DECISIONS TD-31, decision D-3; not implemented yet).* Delimiter-run and nesting limits alone would not catch the many-lists shape, so the scan computes a deterministic **work estimate**. It applies to Markdown files, MDX files, and JSON fields with `contentFormat: 'markdown'`, and it counts GFM table cells. The limits are fixed (not configurable) in v0.1. A document over a limit is rejected as invalid through `onInvalid` with the diagnostic `MARKDOWN_TOO_COMPLEX`. **The algorithm and the limits are not chosen yet:** they are designed, calibrated against the repository's real documents, and tested in M5 step S1. Until then, the gap above is open and the external CI timeout remains the only bound.
+*Design decided in M5 planning (TECHNICAL_DECISIONS TD-31, decision D-3).* Delimiter-run and nesting limits alone would not catch the many-lists shape, so the scan computes a deterministic **work estimate**. It applies to Markdown files, MDX files, and JSON fields with `contentFormat: 'markdown'`, and it counts GFM table cells. The limits are fixed (not configurable) in v0.1. A document over a limit is rejected as invalid through `onInvalid` with the diagnostic `MARKDOWN_TOO_COMPLEX`.
+
+*As implemented (M5 S1; `packages/adapters/src/internal/markdown-work.ts`).* Profiling the pinned parsers showed which mechanisms are superlinear, and each estimate models one of them. The scan is one linear pass over the decoded text, before `parser.parse` (Markdown and MDX files) and inside `markdownToText` (the JSON path, which reports the record's JSON pointer). It uses integer counts only, never time. Every simplification counts more work, never less. Fenced code is skipped only in Markdown, at the top level, outside HTML blocks and the frontmatter; MDX is counted in full.
+
+| Estimate | Mechanism in the pinned parser | Counted as | Fixed limit |
+| --- | --- | --- | --- |
+| `closures` | `EditMap.consume` copies the document's whole event list at every lazy line and every block quote or list that ends before more content | (container starts + lazy lines) x lines in the file | 12,000,000 |
+| `paragraphText` | `resolveAllText` splices once per line of a paragraph | sum over text blocks of lines x characters | 200,000,000 |
+| `inlineDelimiters` | each emphasis, strikethrough, or link closer walks back through its paragraph | sum over text blocks of possible closers x characters | 10,000,000 |
+| `listNesting` | continuation attempts and `prepareList`, per line and per blank line | sum over lines of (list depth - 4)^2 | 1,000,000 |
+| `quoteNesting` | block quote markers on one line | sum over lines of (quote markers)^2 | 450,000,000 |
+| `tableCells` | GFM table cells, linear but slow | pipe characters | 50,000 |
+| `mdxExpressions` | nested expression braces (MDX only) | sum over `}` of the brace depth | 3,000,000 |
+
+Calibration (development machine, Windows, Node 24.23; three fresh processes each):
+
+- **Largest accepted input.** At the largest input each limit accepts, the real parser takes at most about 1.5 s:
+  - many separate lists, 1,549: about 1.0 s;
+  - separate block quotes, 2,449: 0.9 to 1.1 s;
+  - nested emphasis, 1,290 levels: 0.9 to 1.1 s;
+  - nested strikethrough, 1,117 levels: 0.7 to 0.9 s;
+  - a GFM table of 2,271 columns: 1.3 to 1.5 s;
+  - one-line block quote nesting, 21,213 levels: about 1.35 s;
+  - every other shape: below 0.75 s.
+- **Rejection.** One step above, the same estimate rejects the document. The audited sizes are far above.
+- **Shapes found in S1 and covered:**
+  - nested list markers on one line, where 20,000 levels (39 KiB) took 252 s;
+  - lazy lines;
+  - separate block quotes;
+  - nested strikethrough;
+  - link brackets;
+  - blank lines inside deep lists.
+- **No false positives found.**
+  - All 61 Markdown and MDX documents in the repository stay at least 27 times below every limit (a test asserts 10 times).
+  - So do 475 more real-world documents from `node_modules`, at least 2.6 times below. The closest is a 350 KiB third-party notices file that parses in about 1 s.
+- **Cost of the scan itself.** About 40 ms for an ordinary 2 MiB file, and at most about 0.5 s for a hostile 16 MiB file, the configurable ceiling. It stops at the first estimate over its limit.
+
+*MDX JavaScript budget (M5 S1, maintainer decision: option B; `packages/adapters/src/internal/mdx-acorn-budget.ts`).* The pinned MDX tokenizer re-runs acorn over the whole expression at every `}` until the expression parses, and over a whole import/export block at every blank line, so the cost is (retries) x (length). Braces inside strings, template literals, or comments, and valid expressions with many inner objects, are invisible to a text scan (`{[{a: 1}, ...]}` with 4,000 items took about 15 s). So the bound is taken inside the parse instead:
+
+- **Metering.** `remark-mdx` receives an `acorn` option: the same parser it builds by default (`acorn` 8.19.0 with `acorn-jsx` 5.3.2, now direct dependencies of `@yoursearch/adapters`, already in the lockfile), metered. With the pinned versions every acorn invocation (expressions, JSX attribute and spread expressions, import/export blocks) goes through that one object. Each call, failed or not, is charged its input length plus 64 (a fixed per-call cost) before acorn runs, against **2,000,000 per file**. Each attempt's other work (slicing and serializing the expression's events) is proportional to the same length. The count is an integer that depends only on the text.
+- **Verified, not assumed.** A test counts acorn parser instances independently of the meter: for every retry shape, the meter's call count, the instances created, and the instances the unmetered default stack creates are equal, and the trees are identical.
+- **Interrupting.** `micromark-util-events-to-acorn` catches what acorn throws, and the tokenizer would then retry at the next `}`, so a plain error would not stop the work. Over budget, the meter throws an object that leaves that catch block, the only one in the pinned parse chain, after the handler has converted the expression's start into a source position. Parsing stops at the call that went over: that call runs no acorn work and no call follows (tested). The file is invalid with `MARKDOWN_TOO_COMPLEX`, the line and column of the expression or import/export block being parsed, and the message names `mdxAcorn`, its value, and the limit. Other parse errors keep their `MDX_SYNTAX_ERROR` diagnostic.
+- **Calibration** (same machine, three fresh processes each). At the largest accepted input of each shape the whole parse takes at most about 0.9 s: closing braces in a string, template literal, or comment (about 1,935: 0.3 to 0.43 s); a valid expression with many objects (745: about 0.65 s); inline data in an attribute (548 objects: about 0.7 s); a spread attribute (623: about 0.68 s); flow and attribute expressions spanning blank lines (1,132: about 0.5 to 0.63 s); an import/export block spanning blank lines (1,127: 0.5 to 0.62 s); many expressions in one document (1,251: about 0.7 s); 28,984 small expressions on one line (about 0.87 s). One step more is rejected. The audited sizes stop in well under a second.
+- **Ordinary MDX.** Every MDX file in the repository uses less than 1% of the budget (tested). An import/export block without blank lines is parsed once; an expression or attribute is retried only at its own inner `}`, so a page with a code sample in a template literal, inline expressions, and a 2,000-object data export stays under a fifth of the budget (tested). The pre-parse `mdxExpressions` estimate stays as a fast first check.
+
+**Still open after S1:**
+- **Linear but slow shapes stay bounded only by the byte cap**, with no estimate of their own:
+  - tight lists: about 11 microseconds per byte;
+  - long block quotes;
+  - ordinary text: about 1 to 6 microseconds per byte, so a 2 MiB file can take several seconds, proportional to its size;
+  - many short blocks: separate paragraphs, headings, or list items cost about 40 to 140 microseconds each (measured during the MDX work, noisy because of garbage collection), so a 1 to 2 MiB file of 100,000 short paragraphs takes about 10 to 14 s, and 100,000 tight list items about 7 s;
+  - MDX JSX tags without expressions: about 10 microseconds each.
+- **Trade-offs.** Rejection is conservative, so a few legitimate documents may be rejected:
+  - Markdown files with thousands of separate lists or quotes relative to their length;
+  - very large MDX files, whose code blocks and tables are always counted; an import/export block of more than about 2,000 lines meets `paragraphText`;
+  - MDX with large inline object literals or brace-heavy code samples inside one expression or attribute (more than about 550 to 750 small objects); moving the data to an import/export block, or the code sample to a fenced code block, avoids the retries.
+
+  The message names the estimate, its value, and the limit; the remedy is to split the document or simplify it.
 
 ### 2.5 Excessively Large Documents and Corpora
 
