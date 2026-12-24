@@ -1,6 +1,6 @@
 # YourSearch: Implementation Roadmap
 
-> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); **M4 accepted (2026-12-23)** on branch `milestone/m4-ui` (CI: push run [51127816444](https://github.com/Mahipkaushal/yoursearch/actions/runs/51127816444) (partial tier) and full run [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) (attempt 3), both green on `1c6fd61`); merge to `main` by pull request pending. **Priorities changed 2026-12-22 (TD-30):** the product first; manual screen-reader testing and documentation-site presentation are not release prerequisites.
+> Status: Accepted (Task 0, revision 2). M0-M2 accepted (M2: 2026-12-10, PR #2). M3 accepted (2026-12-12) and merged to `main` by PR #4 (merge commit `4994515`); TECHNICAL_DECISIONS TD-28. M4 planning approved (2026-12-12; TD-29); **M4 accepted (2026-12-23)** on branch `milestone/m4-ui` (CI: push run [51127816444](https://github.com/Mahipkaushal/yoursearch/actions/runs/51127816444) (partial tier) and full run [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) (attempt 3), both green on `1c6fd61`) and merged to `main` by PR #6 (merge commit `166270d`, 2026-12-23). **Priorities changed 2026-12-22 (TD-30):** the product first; manual screen-reader testing and documentation-site presentation are not release prerequisites. **M5 planning approved in principle with qualifications (2026-12-24; TD-31)**, from the [M5 planning review](./reviews/M5_PLANNING_REVIEW.md); work on branch `milestone/m5-release`, step S0 (documentation only).
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Approach
@@ -249,6 +249,8 @@ Deferred, not M4 or release prerequisites: the [manual screen-reader checklist](
 
 #### M5: Static Release Gate (v0.1)
 
+*The list below is the original M5 plan. For v0.1 its scope is replaced by the approved release path further down (TD-30, approved with qualifications as TD-31). Items of this list that the release path does not name are deferred after v0.1.*
+
 - **Full static benchmark suite** (SECURITY section 5): download, JSON parsing, deserialization, transient and steady memory, time to first result, and query latency on the reference desktop and mobile profiles. The section 3.4 limits and section 4.4 tiers are calibrated, or confirmed, from the data.
   - *From the M1 closure (TD-25):* measure browser keystroke-to-results, including three-character prefixes, against the 50 ms desktop and 100 ms mobile targets. Core prefix semantics, exact totals, and facets were deliberately left unchanged in M1, so this is the first measurement that decides whether further work is needed.
 - **End-to-end journey test:** a scripted run of the six steps (section 2) against `examples/documentation`, ending with Playwright searching the deployed static output.
@@ -268,17 +270,17 @@ Deferred, not M4 or release prerequisites: the [manual screen-reader checklist](
 
 **Exit criteria:** the v0.1 success criteria in PRODUCT_VISION section 8 are met. Pathological Markdown parsing is bounded. **v0.1 is released.**
 
-**Proposed release path (2026-12-22, TD-30; pending approval).** The shortest path to a production-ready v0.1 that a site (the maintainer's portfolio) can install from npm. It changes the M5 scope above and, once approved, PRODUCT_VISION section 8.
+**Release path (proposed 2026-12-22, TD-30; approved in principle with qualifications 2026-12-24, TD-31).** The shortest path to a production-ready v0.1 that a site can install from npm. For v0.1 it replaces the M5 scope above, and PRODUCT_VISION section 8 is amended to match. The [M5 planning review](./reviews/M5_PLANNING_REVIEW.md) holds the findings, the steps S0-S8, and the acceptance criteria. Every step stops for approval; nothing is pushed in S0, and from S1 on each approved step is pushed after local validation.
 
 - **Mandatory for v0.1:**
-  1. **Pathological Markdown hardening** (carried from M2): a deterministic structural bound before parsing, with adversarial tests.
-  2. **Publishable packages:** verify and reserve the names (Q11); make the packages a consumer installs publishable (no `private`, `files`, licence, `engines`, no `.tsbuildinfo` in the tarball); keep `check-deps` and the export maps as they are.
-  3. **Release tooling, minimal:** versioning (Changesets), a CI publish job with npm provenance, `SECURITY.md`.
-  4. **Consumer journey test from packed tarballs:** install the packed packages into a fresh project, configure Markdown, MDX, and JSON sources, build the index with the CLI, serve the static output, and search it in a browser through `ui` (React 19 and 18.3). This is the six-step journey without a hosted deployment.
-  5. **Integration documentation, minimal:** getting started; the configuration reference; `ui` integration and theming (including focus after a selection in a single-page application, the M-4 pattern); static hosting essentials (cache headers: `manifest.json` revalidated, hashed artifacts immutable); the content-exposure and CSP notes.
-  6. **A performance sanity check:** keystroke-to-results on a corpus the size of the intended integration, desktop and throttled mobile, with the existing smoke harness. Recorded; budgets are not recalibrated.
-  7. **The full CI tier** (TD-27) on the release candidate, then **publish v0.1.0**.
-- **Deferred after v0.1:** deploying `examples/documentation` from CI and its base path; per-host guides (GitHub Pages, Netlify, Cloudflare Pages, Vercel); the full benchmark suite and budget calibration (including any UI budget); the manual screen-reader pass; documentation-site presentation work.
+  1. **Pathological Markdown hardening** (carried from M2): a deterministic pre-parse work-estimate budget for Markdown files, MDX files, and JSON fields with `contentFormat: 'markdown'`, GFM table cells included, with adversarial tests (review section 5.A). The algorithm and its limits are designed and validated in step S1; no limit is fixed yet.
+  2. **Publishable packages:** the names `yoursearch` and `@yoursearch/*` are retained (TD-31). Make the seven packages publishable: no `private`, `repository` metadata, `files`, licence, `engines`, no `.tsbuildinfo` or size report in the tarball, and no source-map files that point to sources the tarball does not contain. Keep the version constants equal to `package.json`. Ship the config JSON schema with the CLI package (chosen direction). Keep `check-deps` and the export maps as they are. Ownership of the npm namespace is verified separately before any publication (TD-31, open).
+  3. **Release tooling, minimal:** Changesets; a CI publish job with npm provenance, preferring npm trusted publishing from the first release if it is technically supported; the licence check and `pnpm audit`; `SECURITY.md`; a rollback runbook. Every publication, a release candidate included, needs a separate maintainer authorization.
+  4. **Consumer journey test from packed tarballs:** install the packed packages into a fresh project, configure Markdown, MDX, and JSON sources, build the index with the CLI, serve the static output, and search it in a browser through `ui` (React 19 and 18.3). It covers a Vite production build and `vite dev`, the no-bundler path, and pnpm as well as npm. Release-candidate validation includes Node 26 and the minimum, Node 22.18.0.
+  5. **Integration documentation, minimal:** getting started; the configuration reference; `ui` integration and theming (including focus after a selection in a single-page application, the M-4 pattern); static hosting essentials (cache headers: `manifest.json` revalidated, hashed artifacts immutable); the content-exposure and CSP notes. **Hosted on GitHub Pages** (TD-31): the deployment of `examples/documentation`, with base-path support, is part of M5. It does not block the npm publication.
+  6. **A performance sanity check:** keystroke-to-results, desktop and throttled mobile, with the smoke harness extended. Corpora: 1,000 documents (normal-project validation), 10,000 (large-project validation), and 50,000 (stress diagnostics only, not a v0.1 support commitment). Recorded; budgets are not recalibrated. Open: the release-blocker criteria, and how the 10,000-document corpus relates to the default index budgets (TD-31).
+  7. **The full CI tier** (TD-27) on the release candidate, then **publish v0.1.0**, each publication separately authorized.
+- **Deferred after v0.1:** per-host guides beyond GitHub Pages (Netlify, Cloudflare Pages, Vercel); the full benchmark suite and budget calibration (including any UI budget); the manual screen-reader pass; documentation-site presentation work.
 
 ### After v0.1
 
@@ -377,6 +379,13 @@ Suggested order within M0+M1:
 | Q13 | Custom analyzer functions? | **No.** Analyzer configuration stays declarative and serializable (`AnalyzerOptions` in the manifest). |
 | Q16 | macOS in CI? | **Yes.** The CI matrix is Linux, macOS, and Windows x Node 22 and Node 24. *Temporarily (TD-27):* ordinary pushes and PRs run Linux and Windows only; the full matrix runs manually and is required before milestone acceptance and release candidates. |
 
+### 6.1c Resolved in M4 and M5 Planning
+
+| # | Question | Decision |
+| --- | --- | --- |
+| Q9 | Should an example use Tailwind to show headless styling? | **Yes, decided in M4** (TD-29, step S9, maintainer request): `examples/documentation` is styled with Tailwind CSS as development dependencies of that example only. The `ui` package stays plain CSS (TD-12). |
+| Q17 | Which static host is the reference deployment for the v0.1 demonstration? | **GitHub Pages** (TD-31, decision D-8): the documentation is hosted there as part of M5. Guides and tests for other hosts, including one that allows custom headers, are deferred after v0.1. |
+
 ### 6.2 Open
 
 Each has a recommendation, so work can go ahead on that default unless the maintainer decides otherwise. **Blocking** is the milestone that needs the answer.
@@ -386,8 +395,6 @@ Each has a recommendation, so work can go ahead on that default unless the maint
 | **Q4** | Derive modification dates from git history (`dates.fromGit`)? | Not in v0.1. Frontmatter dates only. Possibly an opt-in later (deterministic per commit, but needs full clone depth in CI). | M2 |
 | **Q7** | CJK support through a deterministic bigram analyzer mode? | Document the limitation in v0.1. Add an opt-in analyzer mode (which bumps the analyzer version) after v0.1, with native-speaker fixtures. | M5 |
 | **Q8** | Cross-partition result merging: grouped results, global statistics, or server-only? | Grouped results first, decided only if partitions are justified at all | M10 |
-| **Q9** | Should an example use Tailwind to show headless styling? | Yes: `examples/developer-portfolio`, as a dev dependency of that example only | M7 |
-| **Q11** | Are the `@yoursearch` npm scope and `yoursearch` package name available? | Still open after M2, which publishes nothing. Verify and reserve the scope, the unscoped `yoursearch` package, and the `yoursearch` bin name when the first publication is prepared (M5), with fallback names ready. If a name changes, update the package manifests, `scripts/check-deps.ts`, the `$schema` path written by `init`, and the docs. | M5 (first publication preparation) |
+| **Q11** | Are the `@yoursearch` npm scope and `yoursearch` package name available? | **Names decided, ownership open** (TD-31, 2026-12-24): `yoursearch` and `@yoursearch/*` are retained. On 2026-12-23 every package name returned 404 from the npm registry; ownership of the `@yoursearch` scope cannot be checked anonymously. No npm organization is created, no fallback scope is chosen, and nothing is published until namespace ownership and the publishing strategy are verified separately. If a name changes later, update the package manifests, `scripts/check-deps.ts`, the `$schema` path written by `init`, and the docs. | M5 (before any publication) |
 | **Q14** | When should framework integrations (Vite, Astro, Next.js build plugins) arrive? | After v0.1, as thin wrappers over `@yoursearch/indexing`. Confirm at the M5 release review. | M5 |
 | **Q15** | Should the server support authentication for private knowledge bases? | No. Document an auth-proxy setup. | M8 |
-| **Q17** | Which static host is the reference deployment for the v0.1 demonstration? | GitHub Pages (free, common for this audience). Document its fixed cache headers and the retry behaviour, and also test one host that allows custom headers (Netlify or Cloudflare Pages). | M5 |

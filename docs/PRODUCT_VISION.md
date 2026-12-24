@@ -1,6 +1,6 @@
 # YourSearch: Product Vision
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (the UI) is accepted (2026-12-23) and merged to `main` by PR #6. Section 8 was amended for the reduced v0.1 scope on 2026-12-24 (TECHNICAL_DECISIONS TD-30, TD-31); M5 is not implemented yet. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 ## 1. Summary
@@ -96,16 +96,18 @@ The goal for a Markdown documentation site is: install, run `init`, run `build`,
 
 These are acceptance criteria, not capacity claims. Capacity figures will come from benchmarks (see [SECURITY_AND_PERFORMANCE.md section 5](./SECURITY_AND_PERFORMANCE.md#5-benchmark-strategy)).
 
-- The six-step journey in section 7 works end to end for `examples/documentation`, including deployment to a static host, with automated tests from build to browser search.
+*Amended 2026-12-24 for the reduced v0.1 scope (TECHNICAL_DECISIONS TD-30, TD-31, decision D-11).* Three criteria changed: the end-to-end journey is proven from the packages instead of a deployed example; the manual screen-reader pass is replaced by the automated accessibility gates; published benchmark results are replaced by recorded sanity measurements. The full benchmark suite and the manual screen-reader pass are deferred after v0.1, not dropped.
+
+- The six-step journey in section 7 works end to end from the packed packages, and again from the published release candidate, with automated tests from installation to browser search in React 19 and React 18.3. The project documentation is hosted on GitHub Pages by the end of M5; the hosting does not block the npm publication (TD-31, D-8).
 - Under the reproducibility contract (ARCHITECTURE section 6.3), the same project builds to byte-identical artifacts with the same `buildId` on Linux, macOS, and Windows.
 - A failed or interrupted build never damages the previous output, as shown by platform-specific tests (ARCHITECTURE section 6.6).
 - A cross-runtime parity suite passes. The same fixture queries return identical ranked document IDs, totals, and facet counts through the core in Node, the browser main thread, and the browser Web Worker (Chromium, Firefox, WebKit).
 - Totals, pagination, and facets match a brute-force oracle on corpora where matches far exceed the page size. `bestHeading` passes its case suite.
 - The static example works with JavaScript served from the site's own origin only, and makes no requests to third parties. Loading, error, and retry states are tested.
-- The React UI meets WCAG 2.2 AA in automated checks (axe) and in a documented manual keyboard and screen-reader pass.
-- The Markdown, MDX, and JSON adapters have tests with malformed and adversarial fixtures, and resource limits are enforced and tested.
+- The React UI has zero WCAG 2.2 AA violations in automated checks (axe), and automated tests cover its keyboard flows, focus management, and status announcements. Zero violations are necessary but are not claimed as proof of conformance; a manual screen-reader pass is deferred after v0.1 (TD-30).
+- The Markdown, MDX, and JSON adapters have tests with malformed and adversarial fixtures, and resource limits are enforced and tested, including a deterministic bound on Markdown and MDX parsing work (SECURITY_AND_PERFORMANCE section 2.4).
 - Every build produces a publication report, and the docs explain that static content is publicly downloadable.
-- Static benchmark results (download, parse, deserialize, memory, query latency) for the reference corpora are published along with the hardware and versions they ran on.
+- Performance sanity measurements (time to first result, query and keystroke-to-results latency, memory where the browser reports it; desktop and throttled mobile Chromium) are recorded with the hardware and versions they ran on, for 1,000-document (normal project) and 10,000-document (large project) corpora. How the 10,000-document corpus relates to the default index budgets is still open (TD-31). A 50,000-document run is a stress diagnostic only, not a support commitment. Budgets are not recalibrated from these measurements.
 
 ## 9. Scope by Release
 
@@ -120,7 +122,7 @@ These are acceptance criteria, not capacity claims. Capacity figures will come f
 ## 10. Licensing and Governance
 
 - The project license is **MIT** (the repository already contains `LICENSE`).
-- Runtime dependencies must use permissive licenses (MIT, ISC, BSD-2/3-Clause, Apache-2.0). CI checks licenses before the first release.
+- Runtime dependencies must use permissive licenses (MIT, ISC, BSD-2/3-Clause, Apache-2.0). CI checks licenses before the first release. *Status 2026-12-24:* the allowlist is confirmed as MIT, ISC, BSD-2-Clause, BSD-3-Clause, and Apache-2.0, and anything else needs explicit review (TECHNICAL_DECISIONS TD-31). The automated check does not exist yet; it is planned for M5.
 - Test fixtures must be self-authored or carry a CC0, public-domain, or otherwise permissive license. Third-party benchmark corpora are downloaded by script at a pinned revision and are never committed.
 
 ## 11. Glossary

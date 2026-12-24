@@ -1,6 +1,6 @@
 # YourSearch: Security and Performance
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (the UI) is accepted (2026-12-23) and merged to `main` by PR #6. M5 (the v0.1.0 release) is planned (TECHNICAL_DECISIONS TD-31) and not implemented yet: section 2.4 records a parser-time problem that is still open, and section 2.11 and section 5.7 mark the checks that do not exist yet. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (sections 1-3) covers threats, safeguards, and default limits. Part B (sections 4-5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (section 5).
@@ -138,7 +138,22 @@ The Markdown parser itself still does superlinear work on some inputs. Measured 
 - 5,000 levels of nested emphasis (about 10 KB) take about 3 s.
 - 20,000 levels (about 40 KB) take about 43 s.
 
-That is roughly quadratic, so the default 2 MiB file cap admits inputs that would take far longer. Deeply indented nested lists are suspected to behave the same way but haven't been measured yet.
+That is roughly quadratic, so the default 2 MiB file cap admits inputs that would take far longer.
+
+*Measured again in M5 planning (2026-12-23; [M5 planning review](./reviews/M5_PLANNING_REVIEW.md) section 5.A).* Standalone scripts imported the adapters' pinned parser versions on the development machine (Windows, Node 24.23). Single runs, wall clock: indicative, not reference numbers. Values marked with an asterisk were measured with the adapter's exact parser configuration (`remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-mdx` for MDX, then the `withoutTreeTransforms` step of TD-26 #19). The other values come from an earlier script that used `remark-parse` and `remark-gfm` (plus `remark-mdx` for MDX) without `remark-frontmatter` and without `withoutTreeTransforms`. Nested emphasis is not the only superlinear shape:
+
+| Shape | Size | Parse time | Growth |
+| --- | --- | --- | --- |
+| Nested emphasis, 1,000 / 2,000 / 4,000 levels | 6 / 12 / 23 KiB | 0.55 / 2.3 / 12.8\* s | roughly quadratic |
+| Mixed delimiter run `*_*_...`, 4,000 / 8,000 pairs | 8 / 16 KiB | 1.0 / 4.5\* s | roughly quadratic |
+| Many separate short lists (`- a`, `- b`, then a paragraph, repeated), 1,000 / 2,000 / 4,000 / 8,000 times | 28 / 57 / 113 / 227 KiB | 0.4 / 1.3 / 5.1\* / 19.1\* s | roughly quadratic |
+| Lists nested by indentation, 100 / 200 / 400 / 1,000 levels | 10 / 40 / 157 / 979 KiB | 0.1 / 0.5 / 3.3\* / 41.7 s | superlinear |
+| MDX nested expression braces, 1,000 / 2,000 / 4,000 | 2 / 4 / 8 KiB | 0.24 / 0.67 / 2.5\* s, then `MDX_SYNTAX_ERROR` | roughly quadratic |
+| GFM table, 168,000 cells | 344 KiB | 5.9 s | about linear in cells, but slow per byte |
+
+Ordinary paragraphs, headings, and inline markup; one long list (20,000 items, 1.3 s\*); raw HTML nesting; backtick runs; reference definitions; and autolink literals scaled linearly. Deep blockquote and MDX JSX nesting (20,000 levels\*) parsed in about 1 s without a stack overflow. The earlier script, which kept `remark-gfm`'s tree transforms, overflowed the stack at about 5,968 blockquote and 5,696 JSX levels, so the `withoutTreeTransforms` step is what prevents the overflow. The many-lists shape is ordinary-looking content: a large generated changelog or API listing could reach it without adversarial intent.
+
+**JSON with Markdown content.** A JSON source with `contentFormat: 'markdown'` sends its mapped text through the same Markdown parser (`packages/adapters/src/json.ts`). That text is bounded only by the JSON file cap (20 MiB by default, section 3.1), with no Markdown-specific size or structure check, so one record can carry any shape above.
 
 The cost is deterministic and affects build time only:
 
@@ -149,6 +164,8 @@ The cost is deterministic and affects build time only:
 Until this is hardened, the only bound on parse time is an external one, such as a CI job timeout. Builds of untrusted contributions (section 2.9) should always run with one.
 
 The planned mitigation is a pre-parse structural budget: a linear scan that rejects documents whose delimiter runs or container nesting exceed limits, through the existing `onInvalid` policy. The limits depend only on the bytes, so the outcome stays deterministic. A wall-clock limit that *skips* slow files is rejected, because published output would then depend on machine speed (ARCHITECTURE section 6.3). This hardening is a v0.1 release requirement (IMPLEMENTATION_ROADMAP M5).
+
+*Design decided in M5 planning (TECHNICAL_DECISIONS TD-31, decision D-3; not implemented yet).* Delimiter-run and nesting limits alone would not catch the many-lists shape, so the scan computes a deterministic **work estimate**. It applies to Markdown files, MDX files, and JSON fields with `contentFormat: 'markdown'`, and it counts GFM table cells. The limits are fixed (not configurable) in v0.1. A document over a limit is rejected as invalid through `onInvalid` with the diagnostic `MARKDOWN_TOO_COMPLEX`. **The algorithm and the limits are not chosen yet:** they are designed, calibrated against the repository's real documents, and tested in M5 step S1. Until then, the gap above is open and the external CI timeout remains the only bound.
 
 ### 2.5 Excessively Large Documents and Corpora
 
@@ -232,6 +249,19 @@ Server side (in addition; applies from M8):
 ### 2.11 Supply Chain
 
 A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAge`, automated dependency updates with grouped PRs, `pnpm audit` and a license check in CI, publishing from CI only with npm provenance, and the dependency admission policy (TECHNICAL_DECISIONS).
+
+*Status (checked 2026-12-23):*
+
+| Safeguard | State |
+| --- | --- |
+| Frozen lockfile in CI | In place (`pnpm install --frozen-lockfile`) |
+| Lifecycle scripts blocked by default | In place; `allowBuilds` denies esbuild's postinstall (TD-02) |
+| `minimumReleaseAge` (7 days) | In place (`pnpm-workspace.yaml`) |
+| Dependency admission policy | In place (TECHNICAL_DECISIONS) |
+| License check | **Not implemented.** Planned for M5 with the allowlist MIT, ISC, BSD-2-Clause, BSD-3-Clause, and Apache-2.0; anything else needs explicit review (TD-31) |
+| `pnpm audit` | **Not implemented**; it runs nowhere. The M5 planning review proposes running it in the release workflow (not decided) |
+| Publishing from CI with npm provenance | **Not implemented**; nothing is published yet. Planned for M5 (TD-31: Changesets; trusted publishing preferred if technically supported; every publication separately authorized) |
+| Automated dependency updates | **Not implemented**; no Dependabot or Renovate configuration exists. Deferred after v0.1 (M5 planning review) |
 
 ### 2.12 Privacy
 
@@ -484,3 +514,10 @@ Versioned query files, with categories reported separately: common single term, 
 | Index and chunk sizes within the section 3.4 budgets for fixture corpora | Every PR | Hard fail |
 | Smoke benchmarks (`synthetic-1k`, `self-docs`) | Every PR | Warning only. Compared with `main` **in the same job** to cancel out runner noise. Flags a p95 regression above 15%. |
 | Full static suite (download, parse, deserialize, memory, latency) | Nightly or manual, on a consistent machine. Required before the v0.1 release (M5). | Trend tracking. Calibrates the section 3.4 limits and section 4.4 tiers. |
+
+*Status (checked 2026-12-23).* The table above is the target policy, not all of it is in place:
+
+- **In place:** the bundle-size budgets (the Linux Node 24 job of every CI run, hard fail) and determinism as described (TD-27).
+- **Not implemented:** the artifact-size growth check for fixture corpora (no stored baseline, no 5% comparison) and the smoke-benchmark comparison with `main` on every PR. `pnpm bench:browser` exists but runs only by hand, and CI does not run it.
+- **Not run:** the full static suite. For v0.1 it is replaced by a recorded performance sanity check (TD-30, TD-31) and deferred after v0.1, together with the calibration of section 3.4 and section 4.4.
+- **Not re-checked in this status note:** the row for index and chunk sizes within the section 3.4 budgets.

@@ -1,6 +1,6 @@
 # YourSearch: Architecture
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (section 3.8, TECHNICAL_DECISIONS TD-29) is accepted (2026-12-23) on branch `milestone/m4-ui`, after the full CI tier passed on `1c6fd61`; the merge to `main` is by pull request. Manual screen-reader validation is deferred, not a release prerequisite (TD-30). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (section 3.8, TECHNICAL_DECISIONS TD-29) is accepted (2026-12-23), after the full CI tier passed on `1c6fd61`, and merged to `main` by PR #6 (merge commit `166270d`, 2026-12-23). Manual screen-reader validation is deferred, not a release prerequisite (TD-30). M5 (the v0.1.0 release) is planned (TD-31) and not implemented yet. Sections marked *As implemented* record deviations.
 > Related: [PRODUCT_VISION.md](./PRODUCT_VISION.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 This document describes the target architecture. API signatures are **design sketches** that fix names, responsibilities, and data shapes. The final TypeScript will be written milestone by milestone (see [IMPLEMENTATION_ROADMAP.md](./IMPLEMENTATION_ROADMAP.md)).
@@ -74,7 +74,8 @@ yoursearch/
 |  `- developer-portfolio/ mixed sources: md, json, pdf, urls (post-v0.1)
 |- benchmarks/            corpora generators, benchmark harness, results schema
 |- docs/                  these documents, then user documentation
-|- scripts/               repo maintenance scripts (asset copy, license check, size check)
+|- scripts/               repo maintenance scripts (runtime and ui builds with size checks, dependency
+|                         boundaries, determinism reports; a license check is planned for M5, TD-31)
 |- fixtures/              shared test corpora (self-authored or CC0)
 |- pnpm-workspace.yaml
 |- tsconfig.base.json
@@ -463,7 +464,7 @@ export async function createServer(options: ServerOptions): Promise<FastifyInsta
 **Responsibility:** an accessible search experience.
 
 - `@yoursearch/ui/controller`: a **framework-free** state machine. It owns query state, debouncing, cancellation, the active-option index, the selected filters, and ARIA ID generation. It depends only on the `SearchClient` interface.
-- `@yoursearch/ui/react`: thin React bindings. `SearchProvider`, `useSearch`, `SearchBox`, `SearchDialog` (Ctrl/⌘+K), `SearchResults`, `SearchFilters`, `Highlight`.
+- `@yoursearch/ui/react`: thin React bindings. `SearchProvider`, `useSearch`, `SearchBox`, `SearchDialog` (Ctrl/Cmd+K), `SearchResults`, `SearchFilters`, `Highlight`.
 - `@yoursearch/ui/styles.css`: an optional default theme built on CSS custom properties inside `@layer yoursearch`. Components also run unstyled (headless) through `className` and render-prop overrides.
 
 Rendering rule (I6): highlights are rendered by splitting text at highlight ranges into React text nodes and `<mark>` elements. `dangerouslySetInnerHTML` is banned by lint rule. Result `href`s are re-checked against an `http(s)`-or-relative allowlist before rendering.
