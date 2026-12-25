@@ -29,10 +29,15 @@
     "example:basic": "pnpm build && node examples/basic/scripts/build.ts && node examples/basic/scripts/serve.ts",
     "example:documentation": "pnpm build && node examples/documentation/scripts/build.ts && node examples/documentation/scripts/serve.ts",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check-deps && pnpm test",
+    "changeset": "changeset",
+    "version-packages": "changeset version && node scripts/generate-versions.ts && prettier --write \"packages/*/CHANGELOG.md\"",
+    "release:preflight": "node scripts/release-preflight.ts",
+    "verify-published": "node scripts/verify-published.ts",
     "config-schema": "pnpm build && node scripts/generate-config-schema.ts && prettier --write packages/config/schema packages/cli/schema"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@changesets/cli": "3.2.0",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@types/node": "22.20.7",

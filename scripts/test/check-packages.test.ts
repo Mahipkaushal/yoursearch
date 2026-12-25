@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -10,11 +12,14 @@ import {
   closure,
   contentProblems,
   expectedFiles,
+  keepTarballs,
   manifestProblems,
   PUBLISHED,
   readTarball,
+  recordedTarballs,
   type PublishedPackage,
 } from '../check-packages.ts';
+import { digestTarballs, parseReleaseDigests, tarballName } from '../release-common.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const must = <T>(value: T | undefined): T => {
@@ -244,5 +249,74 @@ describe('check-packages: tarballs and closures', () => {
       '@yoursearch/ui',
     ]);
     expect(closure('@yoursearch/core', manifests)).toEqual(['@yoursearch/core']);
+  });
+});
+
+describe('check-packages: kept tarballs', () => {
+  const withTarballs = (check: (kept: string) => void): void => {
+    const work = mkdtempSync(join(tmpdir(), 'ys-kept-'));
+    const recorded = process.env.RELEASE_DIGESTS;
+    delete process.env.RELEASE_DIGESTS;
+    try {
+      const packed = join(work, 'packed');
+      mkdirSync(packed);
+      for (const { name } of PUBLISHED) {
+        writeFileSync(join(packed, tarballName(name, '0.1.0')), `bytes of ${name}`);
+      }
+      const kept = join(work, 'kept');
+      keepTarballs(packed, kept, '0.1.0');
+      check(kept);
+    } finally {
+      if (recorded === undefined) delete process.env.RELEASE_DIGESTS;
+      else process.env.RELEASE_DIGESTS = recorded;
+      rmSync(work, { recursive: true, force: true });
+    }
+  };
+  const core = tarballName('@yoursearch/core', '0.1.0');
+
+  it('writes seven tarballs with their SHA-256 and SHA-512 digests', () => {
+    withTarballs((kept) => {
+      const files = readdirSync(kept);
+      expect(files.filter((file) => file.endsWith('.tgz'))).toHaveLength(7);
+      const digest = (algorithm: string, encoding: 'hex' | 'base64'): string =>
+        createHash(algorithm).update('bytes of @yoursearch/core').digest(encoding);
+      expect(readFileSync(join(kept, 'SHA256SUMS'), 'utf8').split('\n')[0]).toBe(
+        `${digest('sha256', 'hex')}  ${core}`,
+      );
+      const { packages } = parseReleaseDigests(readFileSync(join(kept, 'integrity.json'), 'utf8'));
+      expect(packages[0]).toEqual({
+        name: '@yoursearch/core',
+        file: core,
+        sha256: digest('sha256', 'hex'),
+        integrity: `sha512-${digest('sha512', 'base64')}`,
+      });
+      expect(() => keepTarballs(kept, kept, '0.1.0')).toThrow(/not empty/);
+    });
+  });
+
+  it('accepts them again, and rejects a changed, missing, or extra tarball', () => {
+    withTarballs((kept) => {
+      expect(recordedTarballs(kept, '0.1.0').get('@yoursearch/core')).toBe(join(kept, core));
+      expect(() => recordedTarballs(kept, '0.1.1')).toThrow(/the sources 0\.1\.1/);
+      writeFileSync(join(kept, 'extra-1.0.0.tgz'), '');
+      expect(() => recordedTarballs(kept, '0.1.0')).toThrow(/unexpected tarball extra/);
+      rmSync(join(kept, 'extra-1.0.0.tgz'));
+      writeFileSync(join(kept, core), 'tampered');
+      expect(() => recordedTarballs(kept, '0.1.0')).toThrow(/differs from its recorded digest/);
+      rmSync(join(kept, core));
+      expect(() => recordedTarballs(kept, '0.1.0')).toThrow(/missing tarball/);
+    });
+  });
+
+  it('trusts the digests of the job output over the ones in the artifact', () => {
+    withTarballs((kept) => {
+      process.env.RELEASE_DIGESTS = readFileSync(join(kept, 'integrity.json'), 'utf8');
+      // Replace a tarball together with every digest that travels with it.
+      writeFileSync(join(kept, core), 'tampered');
+      writeFileSync(join(kept, 'integrity.json'), JSON.stringify(digestTarballs(kept, '0.1.0')));
+      expect(() => recordedTarballs(kept, '0.1.0')).toThrow(/differs from its recorded digest/);
+      delete process.env.RELEASE_DIGESTS;
+      expect(recordedTarballs(kept, '0.1.0').size).toBe(7);
+    });
   });
 });

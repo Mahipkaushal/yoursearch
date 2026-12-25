@@ -1,0 +1,391 @@
+/** The checks before (verify-staged) and after (verify-published) the npm approval. */
+import { gzipSync } from 'node:zlib';
+
+import { describe, expect, it } from 'vitest';
+
+import { PUBLISHED } from '../check-packages.ts';
+import { parseTrustedRoot } from '../provenance/trusted-root.ts';
+import {
+  expectedRelease,
+  integrityOf,
+  parseReleaseDigests,
+  positiveInteger,
+  RELEASE_ORDER,
+  RELEASE_WORKFLOW,
+  releaseRunProblems,
+  sha512Hex,
+  tarballName,
+  type ReleaseDigests,
+} from '../release-common.ts';
+import { installOptions, publishedProblems } from '../verify-published.ts';
+import {
+  parseStageRecord,
+  verifyStaged,
+  type StagedPackages,
+  type StageRecord,
+} from '../verify-staged.ts';
+import { TestSigstore, type Evidence, type Forgery } from './helpers/sigstore.ts';
+
+const version = '0.1.0';
+const commit = 'a'.repeat(40);
+const expected = expectedRelease(version, commit, 1234, 1);
+const sigstore = new TestSigstore();
+const trust = parseTrustedRoot(sigstore.trustJson);
+
+/** A gzipped tar archive with the given files under `package/`. */
+function tarball(files: Record<string, string>): Buffer {
+  const blocks = Object.entries(files).flatMap(([name, text]) => {
+    const body = Buffer.from(text);
+    const header = Buffer.alloc(512);
+    header.write(`package/${name}`, 0);
+    header.write(body.length.toString(8).padStart(11, '0'), 124);
+    header.write('0', 156);
+    return [header, body, Buffer.alloc((512 - (body.length % 512)) % 512)];
+  });
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+/** A manifest that check-packages accepts, for the package at `index`. */
+function manifest(index: number, change: Record<string, unknown> = {}): string {
+  const pkg = PUBLISHED[index];
+  if (pkg === undefined) throw new Error('no such package');
+  const url = 'https://github.com/Mahipkaushal/yoursearch';
+  return JSON.stringify({
+    name: pkg.name,
+    version,
+    license: 'MIT',
+    homepage: `${url}/tree/main/packages/${pkg.dir}#readme`,
+    bugs: { url: `${url}/issues` },
+    repository: { type: 'git', url: `git+${url}.git`, directory: `packages/${pkg.dir}` },
+    ...(pkg.name.startsWith('@') ? { publishConfig: { access: 'public' } } : {}),
+    ...(pkg.nodeEngine ? { engines: { node: '>=22.18' } } : {}),
+    ...(pkg.dir === 'cli' ? { dependencies: { '@yoursearch/core': version } } : {}),
+    ...(pkg.dir === 'ui'
+      ? {
+          peerDependencies: { react: '^18.3 || ^19', '@yoursearch/runtime-browser': `^${version}` },
+          peerDependenciesMeta: { react: { optional: true } },
+        }
+      : {}),
+    ...change,
+  });
+}
+
+const tarballs = RELEASE_ORDER.map((_, index) => tarball({ 'package.json': manifest(index) }));
+const at = <T>(list: readonly T[], index: number): T => {
+  const item = list[index];
+  if (item === undefined) throw new Error(`no item ${String(index)}`);
+  return item;
+};
+const digestsFor = (contents: readonly Buffer[]): ReleaseDigests =>
+  parseReleaseDigests(
+    JSON.stringify({
+      version,
+      packages: RELEASE_ORDER.map((name, index) => ({
+        name,
+        file: tarballName(name, version),
+        sha256: 'ab'.repeat(32),
+        integrity: integrityOf(at(contents, index)),
+      })),
+    }),
+  );
+const digests = digestsFor(tarballs);
+const attest = (index: number, forgery?: Forgery, bytes = at(tarballs, index)): Evidence =>
+  sigstore.attest(
+    { name: at(RELEASE_ORDER, index), version, sha512: sha512Hex(integrityOf(bytes)) },
+    expected,
+    forgery,
+  );
+const evidence = RELEASE_ORDER.map((_, index) => attest(index));
+
+const stageId = (index: number): string => `00000000-0000-4000-8000-00000000000${String(index)}`;
+// The test log gives every entry one index, so the record's index selects the package here.
+const record: StageRecord = parseStageRecord(
+  JSON.stringify({
+    version,
+    runId: 1234,
+    runAttempt: 1,
+    packages: RELEASE_ORDER.map((name, index) => ({
+      name,
+      stageId: stageId(index),
+      logIndex: index + 1,
+    })),
+  }),
+);
+
+describe('verify-staged', () => {
+  const item = (index: number): Record<string, unknown> => ({
+    id: stageId(index),
+    packageName: at(RELEASE_ORDER, index),
+    version,
+    tag: 'latest',
+  });
+  const staged = (change: Partial<StagedPackages> = {}): StagedPackages => ({
+    list: (name) => [item((RELEASE_ORDER as readonly string[]).indexOf(name))],
+    download: (id) => at(tarballs, Number(id.at(-1))),
+    ...change,
+  });
+  /** The log: entry n+1 is the attestation of package n. */
+  const log =
+    (entries: ReadonlyArray<Evidence | undefined> = evidence): typeof fetch =>
+    (url) => {
+      const logIndex = Number((url as string).split('logIndex=')[1]);
+      const found = entries[logIndex - 1];
+      if (found === undefined) return Promise.resolve(new Response('', { status: 404 }));
+      return Promise.resolve(Response.json(found.log));
+    };
+  /** Give every test entry the log index that its position in the record needs. */
+  const problems = async (
+    packages: StagedPackages,
+    fetcher = log(),
+    release: StageRecord = record,
+  ): Promise<Record<string, readonly string[]>> => {
+    // Entries are signed for the index 4000000005; look them up by position, verify by that.
+    const real: StageRecord = {
+      ...release,
+      packages: release.packages.map((entry) => ({ ...entry, logIndex: 4_000_000_005 })),
+    };
+    let position = 0;
+    const checks = await verifyStaged(digests, real, commit, packages, trust, () => {
+      position++;
+      return fetcher(`logIndex=${String(at(release.packages, position - 1).logIndex)}`);
+    });
+    return Object.fromEntries(
+      checks.filter((check) => check.problems.length > 0).map((c) => [c.name, c.problems]),
+    );
+  };
+
+  it('passes when all seven are the checked tarballs with valid provenance', async () => {
+    expect(await problems(staged())).toEqual({});
+  });
+
+  it('rejects another tarball, a missing staging, and an extra pending version', async () => {
+    const other = staged({
+      download: (id) => (id.endsWith('2') ? Buffer.from('x') : at(tarballs, Number(id.at(-1)))),
+    });
+    // Downloads fail before the log is asked, so the wrong tarball reports both faults.
+    const swapped = (await problems(other))['@yoursearch/adapters']?.join('\n');
+    expect(swapped).toMatch(/not the checked tarball/);
+    expect(swapped).toMatch(/statement: /);
+
+    expect((await problems(staged({ list: () => [] }))).yoursearch?.join()).toMatch(/^0 pending/);
+    const extra = staged({ list: (name) => [...(staged().list(name) as unknown[]), item(0)] });
+    expect(Object.keys(await problems(extra))).toHaveLength(7);
+  });
+
+  it('rejects a staging that is not the recorded one', async () => {
+    for (const change of [
+      { id: stageId(9) },
+      { packageName: 'other' },
+      { version: '0.0.0-bootstrap.0' },
+      { tag: 'next' },
+    ]) {
+      const wrong = staged({
+        list: (name) =>
+          name === '@yoursearch/ui' ? [{ ...item(5), ...change }] : staged().list(name),
+      });
+      expect(Object.keys(await problems(wrong)), JSON.stringify(change)).toEqual([
+        '@yoursearch/ui',
+      ]);
+    }
+  });
+
+  it('rejects one bad attestation of the seven, whatever npm shows', async () => {
+    const forgeries: Forgery[] = [
+      { rogueSigner: true },
+      { rogueAuthority: true },
+      { validity: [-20, -10] },
+      { claims: { 14: 'refs/tags/v0.1.1' } },
+      { claims: { 12: 'https://github.com/someone/yoursearch' } },
+    ];
+    for (const forgery of forgeries) {
+      const entries = evidence.map((item_, index) => (index === 3 ? attest(3, forgery) : item_));
+      expect(Object.keys(await problems(staged(), log(entries)))).toEqual(['@yoursearch/indexing']);
+    }
+    // Missing, or genuine but for another of the seven packages.
+    const missing = evidence.map((item_, index) => (index === 3 ? undefined : item_));
+    expect(Object.keys(await problems(staged(), log(missing)))).toEqual(['@yoursearch/indexing']);
+    const swapped = evidence.map((item_, index) => (index === 3 ? evidence[4] : item_));
+    expect(Object.keys(await problems(staged(), log(swapped)))).toEqual(['@yoursearch/indexing']);
+  });
+
+  it('rejects everything when npm or the log cannot be asked', async () => {
+    const offline = staged({
+      list: () => {
+        throw new Error('ENEEDAUTH');
+      },
+    });
+    expect(Object.keys(await problems(offline))).toHaveLength(7);
+    const noLog = (): Promise<Response> => Promise.reject(new TypeError('fetch failed'));
+    expect(Object.keys(await problems(staged(), noLog))).toHaveLength(7);
+  });
+
+  it('needs matching digests and a complete record', async () => {
+    await expect(
+      verifyStaged({ ...digests, version: '0.1.1' }, record, commit, staged(), trust),
+    ).rejects.toThrow(/digests are for 0\.1\.1/);
+    const text = (change: object): string => JSON.stringify({ ...record, ...change });
+    for (const change of [
+      { version: '0.1.0-rc.1' },
+      { runId: 0 },
+      { runAttempt: undefined },
+      { packages: record.packages.slice(1) },
+      { packages: [...record.packages, ...record.packages.slice(0, 1)] },
+      { packages: record.packages.map((entry) => ({ ...entry, stageId: 'x; rm' })) },
+      { packages: record.packages.map((entry) => ({ ...entry, logIndex: '5' })) },
+    ]) {
+      expect(() => parseStageRecord(text(change)), JSON.stringify(change)).toThrow();
+    }
+  });
+});
+
+describe('verify-published', () => {
+  interface Registry {
+    latest: string;
+    integrity: string;
+    tarball: Buffer;
+    attestations: unknown[];
+    location: string;
+  }
+  /** Problems with the package at `index`, after changing what the registry serves for it. */
+  const problems = async (index: number, change: Partial<Registry> = {}): Promise<string> => {
+    const name = at(RELEASE_ORDER, index);
+    const registry: Registry = {
+      latest: version,
+      integrity: integrityOf(at(tarballs, index)),
+      tarball: at(tarballs, index),
+      attestations: [
+        { predicateType: 'https://github.com/npm/attestation/tree/main/specs/publish/v0.1' },
+        { predicateType: 'https://slsa.dev/provenance/v1', bundle: at(evidence, index).bundle },
+      ],
+      location: `https://registry.npmjs.org/${name}/-/file.tgz`,
+      ...change,
+    };
+    const fetcher = (url: unknown): Promise<Response> => {
+      const path = url as string;
+      if (path.includes('/attestations/')) {
+        return Promise.resolve(Response.json({ attestations: registry.attestations }));
+      }
+      if (path.endsWith('.tgz'))
+        return Promise.resolve(new Response(new Uint8Array(registry.tarball)));
+      const dist = { integrity: registry.integrity, tarball: registry.location };
+      return Promise.resolve(
+        Response.json({
+          'dist-tags': { latest: registry.latest },
+          versions: { [version]: { dist } },
+        }),
+      );
+    };
+    const anyAttempt = expectedRelease(version, commit, 1234);
+    return (await publishedProblems(name, digests, anyAttempt, trust, fetcher)).join('\n');
+  };
+  const provenance = (bundle: unknown) => ({
+    attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle }],
+  });
+
+  it('passes all seven packages as they were checked', async () => {
+    for (const index of RELEASE_ORDER.keys()) expect(await problems(index)).toBe('');
+  });
+
+  it('rejects missing provenance; an npm publish attestation does not count', async () => {
+    expect(await problems(0, { attestations: [] })).toMatch(/0 provenance attestations/);
+    const publishOnly = [
+      { predicateType: 'https://github.com/npm/attestation/tree/main/specs/publish/v0.1' },
+    ];
+    expect(await problems(0, { attestations: publishOnly })).toMatch(/0 provenance attestations/);
+  });
+
+  it('rejects provenance that is invalid or of another origin', async () => {
+    const url = 'https://github.com/Mahipkaushal/yoursearch';
+    const forgeries: Array<[Forgery, RegExp]> = [
+      [{ rogueSigner: true }, /^signature: /],
+      [{ rogueAuthority: true }, /^certificate: /],
+      [{ claims: { 12: 'https://github.com/someone/yoursearch' } }, /^identity: repository/],
+      [{ claims: { 9: `${url}/.github/workflows/ci.yml@refs/tags/v0.1.0` } }, /^identity: signing/],
+      [{ claims: { 14: 'refs/heads/main' } }, /^identity: ref/],
+      [{ claims: { 13: 'b'.repeat(40) } }, /^identity: commit/],
+      [{ claims: { 21: `${url}/actions/runs/9/attempts/1` } }, /^identity: run/],
+    ];
+    for (const [forgery, message] of forgeries) {
+      expect(await problems(0, provenance(attest(0, forgery).bundle))).toMatch(message);
+    }
+    expect(await problems(0, provenance(at(evidence, 1).bundle))).toMatch(/^statement: /);
+    expect(await problems(0, provenance({}))).toMatch(/^entry: /);
+  });
+
+  it('rejects other bytes, another integrity, another latest, and another location', async () => {
+    const other = tarball({ 'package.json': manifest(0), 'extra.js': '' });
+    const swapped = await problems(0, { tarball: other });
+    expect(swapped).toMatch(/not the checked tarball/);
+    expect(swapped).toMatch(/statement: /);
+    expect(await problems(0, { integrity: integrityOf(other) })).toMatch(/dist\.integrity differs/);
+    expect(await problems(0, { latest: '0.0.0-stage' })).toMatch(/latest is 0\.0\.0-stage/);
+    expect(await problems(0, { location: 'https://example.com/core.tgz' })).toMatch(/location/);
+  });
+
+  it('rejects internal ranges that are not exact, even in the checked bytes', async () => {
+    const cases: Array<[number, Record<string, unknown>, RegExp]> = [
+      [6, { dependencies: { '@yoursearch/core': '^0.1.0' } }, /not exactly 0\.1\.0/],
+      [6, { dependencies: { '@yoursearch/core': 'workspace:*' } }, /workspace:/],
+      [1, { dependencies: { zod: 'catalog:' } }, /catalog:/],
+    ];
+    for (const [index, change, message] of cases) {
+      const bytes = tarball({ 'package.json': manifest(index, change) });
+      const found = await problems(index, {
+        tarball: bytes,
+        integrity: integrityOf(bytes),
+        ...provenance(attest(index, {}, bytes).bundle),
+      });
+      expect(found).toMatch(message);
+    }
+  });
+
+  it('exempts only the seven packages from the release-age rule', () => {
+    const options = installOptions(new Date('2027-01-10T00:00:00Z')).split(' ');
+    expect(options).toContain('--before=2027-01-03T00:00:00.000Z');
+    expect(options.filter((o) => o.startsWith('--min-release-age-exclude='))).toEqual(
+      RELEASE_ORDER.map((name) => `--min-release-age-exclude=${name}`),
+    );
+  });
+});
+
+describe('release run', () => {
+  const run = {
+    path: RELEASE_WORKFLOW,
+    event: 'workflow_dispatch',
+    head_branch: 'v0.1.0',
+    head_sha: commit,
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const check = (change: object): Promise<string[]> =>
+    releaseRunProblems(1234, version, commit, () =>
+      Promise.resolve(Response.json({ ...run, ...change })),
+    );
+
+  it('must be a successful release.yml run on the tag', async () => {
+    expect(await check({})).toEqual([]);
+    expect(await check({ path: `${RELEASE_WORKFLOW}@refs/tags/v0.1.0` })).toEqual([]);
+    for (const change of [
+      { path: '.github/workflows/ci.yml' },
+      { event: 'push' },
+      { head_branch: 'main' },
+      { head_sha: 'b'.repeat(40) },
+      { conclusion: 'failure' },
+      { status: 'in_progress' },
+    ]) {
+      expect(await check(change), JSON.stringify(change)).toHaveLength(1);
+    }
+    await expect(
+      releaseRunProblems(1, version, commit, () =>
+        Promise.resolve(new Response('', { status: 404 })),
+      ),
+    ).rejects.toThrow(/HTTP 404/);
+  });
+
+  it('is named by a plain number', () => {
+    expect(positiveInteger('1234', 'run')).toBe(1234);
+    for (const value of [undefined, '', '0', '-1', '1.5', '1e3', '12a', '99999999999999999999']) {
+      expect(() => positiveInteger(value, 'run'), String(value)).toThrow(/positive integer/);
+    }
+  });
+});

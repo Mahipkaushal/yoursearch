@@ -4,6 +4,14 @@
  *
  *   pnpm build:publish && pnpm check-packages             contents, then installation
  *   node scripts/check-packages.ts --contents-only        contents only (no registry access)
+ *   node scripts/check-packages.ts --out <dir>            also keep the checked tarballs, with
+ *                                                         SHA256SUMS and integrity.json
+ *   node scripts/check-packages.ts --from <dir>           check those tarballs instead of packing
+ *   ... --cli-only                                        install only the CLI (Node lanes)
+ *
+ * With --from, every tarball must match its recorded digest: the RELEASE_DIGESTS environment
+ * variable when set (the release workflow passes the `verify` job's output), otherwise the
+ * directory's own integrity.json.
  *
  * Part 1, contents. Every tarball must contain exactly the intended files, derived from the
  * sources, not from `dist`: package.json, README.md, the root LICENSE, CHANGELOG.md when it
@@ -26,6 +34,7 @@
  */
 import { execSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -41,6 +50,13 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { miniSearchBanner } from './build-runtime-browser.ts';
+import {
+  digestProblems,
+  digestTarballs,
+  option,
+  parseReleaseDigests,
+  type ReleaseDigests,
+} from './release-common.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPOSITORY = 'git+https://github.com/Mahipkaushal/yoursearch.git';
@@ -205,7 +221,7 @@ export function readTarball(gzipped: Uint8Array): Map<string, Buffer> {
   return entries;
 }
 
-interface Manifest {
+export interface Manifest {
   readonly name?: string;
   readonly version?: string;
   readonly private?: boolean;
@@ -487,7 +503,7 @@ function typeCheck(pkg: PublishedPackage): string | undefined {
 }
 
 /** Write a small Markdown, MDX, and JSON project and run the installed CLI on it. */
-function runCli(project: string, version: string): string[] {
+export function runCli(project: string, version: string): string[] {
   const problems: string[] = [];
   const write = (path: string, text: string): void => {
     mkdirSync(dirname(join(project, path)), { recursive: true });
@@ -630,8 +646,46 @@ function installProject(
   return problems;
 }
 
+/** Keep checked tarballs in `out` with their digests. */
+export function keepTarballs(from: string, out: string, version: string): ReleaseDigests {
+  mkdirSync(out, { recursive: true });
+  if (readdirSync(out).length > 0) throw new Error(`${out} is not empty`);
+  const digests = digestTarballs(from, version);
+  for (const { file } of digests.packages) copyFileSync(join(from, file), join(out, file));
+  writeFileSync(join(out, 'integrity.json'), `${JSON.stringify(digests, null, 2)}\n`);
+  writeFileSync(
+    join(out, 'SHA256SUMS'),
+    digests.packages.map(({ sha256, file }) => `${sha256}  ${file}\n`).join(''),
+  );
+  return digests;
+}
+
+/** The tarballs of an earlier run, after comparing them with their recorded digests. */
+export function recordedTarballs(from: string, version: string): Map<string, string> {
+  const recorded = process.env.RELEASE_DIGESTS;
+  const digests = parseReleaseDigests(
+    recorded === undefined || recorded === ''
+      ? readFileSync(join(from, 'integrity.json'), 'utf8')
+      : recorded,
+  );
+  const problems = digestProblems(from, digests);
+  if (digests.version !== version) {
+    problems.push(`the tarballs are version ${digests.version}, the sources ${version}`);
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  return new Map(digests.packages.map(({ name, file }) => [name, join(from, file)]));
+}
+
+function pack(pkgDir: string, destination: string): string {
+  const output = sh(`pnpm pack --pack-destination ${quote(destination)}`, pkgDir);
+  return resolve(pkgDir, (output.trim().split(/\r?\n/).at(-1) ?? '').trim());
+}
+
 function main(): void {
   const contentsOnly = process.argv.includes('--contents-only');
+  const cliOnly = process.argv.includes('--cli-only');
+  const out = option('out');
+  const from = option('from');
   const base = mkdtempSync(join(tmpdir(), 'ys-check-packages-'));
   const packs = join(base, 'tarballs');
   mkdirSync(packs);
@@ -658,16 +712,12 @@ function main(): void {
       banner: miniSearchBanner(),
       notices: readFileSync(join(root, 'packages', 'runtime-browser', 'THIRD_PARTY_NOTICES.md')),
     };
+    const recorded = from === undefined ? undefined : recordedTarballs(resolve(from), version);
     const tarballs = new Map<string, string>();
     const manifests = new Map<string, Manifest>();
     for (const pkg of PUBLISHED) {
       const pkgDir = join(root, 'packages', pkg.dir);
-      const output =
-        sh(`pnpm pack --pack-destination ${quote(packs)}`, pkgDir)
-          .trim()
-          .split(/\r?\n/)
-          .at(-1) ?? '';
-      const tarball = resolve(pkgDir, output.trim());
+      const tarball = recorded?.get(pkg.name) ?? pack(pkgDir, packs);
       tarballs.set(pkg.name, tarball);
       const entries = readTarball(readFileSync(tarball));
       const manifest = JSON.parse(
@@ -685,12 +735,22 @@ function main(): void {
       );
     }
     if (!contentsOnly && problems.length === 0) {
-      for (const pkg of PUBLISHED) {
+      for (const pkg of PUBLISHED.filter((p) => !cliOnly || p.dir === 'cli')) {
         const found = installProject(base, pkg, tarballs, manifests, version);
         problems.push(...found);
         console.log(
           `${pkg.name}: independent install of ${closure(pkg.name, manifests).join(', ')}: ${found.length === 0 ? 'ok' : 'FAILED'}`,
         );
+      }
+    }
+    if (out !== undefined && problems.length === 0) {
+      const { packages } = keepTarballs(
+        recorded === undefined ? packs : resolve(from ?? ''),
+        resolve(out),
+        version,
+      );
+      for (const { file, sha256, integrity } of packages) {
+        console.log(`${file}\n  sha256 ${sha256}\n  ${integrity}`);
       }
     }
   } finally {
@@ -704,7 +764,9 @@ function main(): void {
   console.log(
     contentsOnly
       ? 'check-packages: contents ok (installation skipped)'
-      : 'check-packages: all seven packages ok',
+      : cliOnly
+        ? 'check-packages: contents ok, CLI installation ok'
+        : 'check-packages: all seven packages ok',
   );
 }
 
