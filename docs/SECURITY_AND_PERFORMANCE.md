@@ -1,6 +1,6 @@
 # YourSearch: Security and Performance
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (the UI) is accepted (2026-12-23) and merged to `main` by PR #6. M5 (the v0.1.0 release) is planned (TECHNICAL_DECISIONS TD-31) and not implemented yet: section 2.4 records a parser-time problem that is still open, and section 2.11 and section 5.7 mark the checks that do not exist yet. Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (the UI) is accepted (2026-12-23) and merged to `main` by PR #6. M5 (the v0.1.0 release) is in progress (TECHNICAL_DECISIONS TD-31; steps S0 to S3 are implemented, nothing is published): section 2.4 records a parser-time problem that is still open, and section 2.11 and section 5.7 mark the checks that do not exist yet or have not run yet. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (sections 1-3) covers threats, safeguards, and default limits. Part B (sections 4-5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (section 5).
@@ -347,7 +347,7 @@ Server side (in addition; applies from M8):
 
 A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAge`, automated dependency updates with grouped PRs, `pnpm audit` and a license check in CI, publishing from CI only with npm provenance, and the dependency admission policy (TECHNICAL_DECISIONS).
 
-*Status (checked 2026-12-23):*
+*Status (checked 2026-12-23, updated with M5 S3 on 2026-12-25). The release workflows have not run yet: they can only be started once they are on `main`.*
 
 | Safeguard | State |
 | --- | --- |
@@ -355,12 +355,14 @@ A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAg
 | Lifecycle scripts blocked by default | In place; `allowBuilds` denies esbuild's postinstall (TD-02) |
 | `minimumReleaseAge` (7 days) | In place (`pnpm-workspace.yaml`) |
 | Dependency admission policy | In place (TECHNICAL_DECISIONS) |
-| License check | **Script in place (M5 S2), not yet in CI:** `pnpm check-licenses` fails when a production dependency of the seven published packages has a licence expression the allowlist (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0) does not satisfy, or an unknown, custom, `WITH`, or `+` licence, unless it is a reviewed exception (TD-31). 119 production dependencies passed with no exception. CI and release wiring is step S3 |
-| `pnpm audit` | **Not implemented**; it runs nowhere. The M5 planning review proposes running it in the release workflow (not decided) |
+| License check | **In place (M5 S2; in CI and `release.yml` since S3):** `pnpm check-licenses` fails when a production dependency of the seven published packages has a licence expression the allowlist (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0) does not satisfy, or an unknown, custom, `WITH`, or `+` licence, unless it is a reviewed exception (TD-31). 119 production dependencies passed with no exception |
+| `pnpm audit` | **In `release.yml` (M5 S3), not in per-push CI:** `pnpm audit --prod --audit-level high` blocks a release on high and critical advisories. An advisory without a fix passes only as an exception documented in TD-31. No known vulnerabilities on 2026-12-25 |
 | Bundled third-party notices | **In place (M5 S2):** the runtime bundles that contain MiniSearch start with its copyright notice, and `@yoursearch/runtime-browser` ships its full MIT licence in `THIRD_PARTY_NOTICES.md` (tested) |
-| Packed contents | **Checked (M5 S2):** `pnpm build:publish` then `pnpm check-packages` packs the seven packages, checks that each tarball holds exactly the intended files and a publishable manifest, and installs each with its dependency closure outside the repository. CI wiring is step S4 |
-| Publishing from CI with npm provenance | **Not implemented**; nothing is published yet. Planned for M5 (TD-31: Changesets; trusted publishing preferred if technically supported; every publication separately authorized) |
-| Automated dependency updates | **Not implemented**; no Dependabot or Renovate configuration exists. Deferred after v0.1 (M5 planning review) |
+| Packed contents | **Checked (M5 S2; contents in CI and full installation in `release.yml` since S3):** `pnpm build:publish` then `pnpm check-packages` packs the seven packages, checks that each tarball holds exactly the intended files and a publishable manifest, and installs each with its dependency closure outside the repository |
+| Publishing from CI with npm provenance | **Workflow implemented (M5 S3), never run; nothing is published.** `release.yml` stages the checked tarballs through trusted publishing with mandatory provenance, from a protected environment and without a token. The maintainer approves on npm. The environment and the trusted publishers do not exist yet, and every publication is separately authorized (TD-31, `RELEASING.md`) |
+| Verification of the provenance | **Implemented (M5 S3), not yet used on a package of this project:** complete verification against the Sigstore transparency log, before the approval and again on the registry (`scripts/provenance/`). Open gates U-14 and U-15 (TD-31) block every approval |
+| Pinned GitHub Actions | **In place (M5 S3):** every action is pinned to a full commit SHA, only the publish job may request an identity token, and release jobs use no cache (`scripts/test/workflows.test.ts`) |
+| Automated dependency updates | **GitHub Actions only (M5 S3):** Dependabot, weekly, grouped, with a 7-day cooldown (active once it is on `main`). Updates of npm dependencies are deferred after v0.1 (TD-31) |
 
 ### 2.12 Privacy
 

@@ -4,6 +4,7 @@
 > **Amended 2026-12-25:** the maintainer approved folding revisions V-1 to V-13 of the [S3 review](./M5_S3_REVIEW_FINDINGS.md) (section 7 there) into this plan. They are edited in place, and section 18 lists each one with the sections it changed. The amendment changes recommendations only: S3 implementation, the npm organization, and the first-publication bootstrap remain **unauthorized**, and the review's open decisions (its section 8) remain open. Full validation of all M5 code through S2 passed on `c3e3f99` (run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195)).
 > **Amended again 2026-12-25 (amendment 2):** the maintainer's decisions on the review's section 8 are recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the review's section 8.1, and folded in here (section 16.1, section 18). S3 implementation, the npm organization, and the bootstrap **remain unauthorized**.
 > **Amended a third time 2026-12-25 (amendment 3):** the maintainer's final decisions on all remaining S3 items are recorded in TD-31 ("M5 S3 final decisions"), the review's section 8.2, and here (section 16.2, section 18). S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup **each remain separately unauthorized**.
+> **Implemented 2026-12-25 on the branch, waiting for acceptance:** the maintainer authorized the S3 implementation only. Section 19 records what was built, how it was checked, and what is still open. Sections 1 to 18 keep the plan as approved, so their "not implemented" and "not authorized" remarks describe the state before section 19. The npm organization, bootstrap phase A, and the trusted-publisher setup **remain separately unauthorized**.
 > Related: [M5 planning review](./M5_PLANNING_REVIEW.md) (findings C-1 to C-13, N-1 to N-4, G-1 to G-6), [M5 S2 plan](./M5_S2_PLAN.md), [TECHNICAL_DECISIONS TD-19, TD-27, TD-31](../TECHNICAL_DECISIONS.md), [SECURITY_AND_PERFORMANCE](../SECURITY_AND_PERFORMANCE.md).
 
 **Evidence tags.**
@@ -838,8 +839,8 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | U-11 | What counts as the "first successful publish" for the 2-day trust expiry: a staged publish, or its approval? (V-4) | npm docs or support; the plan assumes approval |
 | U-12 | Does the pin-enforcement setting accept the local reusable workflow call? (V-11) GitHub documents that reusable workflows may be referenced by tag, but says nothing about local calls | A CI run with the setting on, during M-4 (a) (amendment 3) |
 | U-13 | Can the `verify` job's token (`contents: read`, `actions: read`) read the environment's protection rules? (amendment 3) | The first dry run after M-5. If not, the check is manual: section 6.9, phase B step 1 |
-| U-14 | **Gate, open (amendment 3).** Does the complete attestation verification work for these seven packages? So far only digest binding was tried, on one published, unscoped package released from a branch. Scoped names, a tag, staged tarballs, and the full verification are untested | The first `stage` run, with the complete verifier. No approval before it passes for all seven |
-| U-15 | **Gate, open (amendment 3).** How does the verifier check the inclusion proof, the certificate chain, and the identity? Candidates: the Sigstore code bundled with npm, a development dependency, or an own implementation. The bundled copy is internal to npm and must not be assumed reusable: its API, versioning, and supportability have to be verified first. TD-31 D-12 admits only `@changesets/cli` for S3 | Before the verifier is written in S3. **Any dependency needs a separate maintainer approval** and an admission record. No approval of a staged package while this is open |
+| U-14 | **Gate, open (amendment 3).** Does the complete attestation verification work for these seven packages? So far only digest binding was tried, on one published, unscoped package released from a branch. Scoped names, a tag, staged tarballs, and the full verification are untested | The first `stage` run, with the complete verifier. No approval before it passes for all seven. *Still open after the implementation (section 19.3)* |
+| U-15 | **Gate, open (amendment 3).** How does the verifier check the inclusion proof, the certificate chain, and the identity? Candidates: the Sigstore code bundled with npm, a development dependency, or an own implementation. The bundled copy is internal to npm and must not be assumed reusable: its API, versioning, and supportability have to be verified first. TD-31 D-12 admits only `@changesets/cli` for S3 | Before the verifier is written in S3. **Any dependency needs a separate maintainer approval** and an admission record. No approval of a staged package while this is open. *Status (section 19.3):* an own implementation without a dependency exists; the gate stays open until the maintainer accepts it |
 
 ## 15. Explicit Non-Goals
 
@@ -1059,3 +1060,63 @@ The maintainer decided all remaining S3 items after the final decision review, w
 | CI hardening (S3-D11) | Pin enforcement is tested with the setting on; full CI run on the S3 head | 5 (inferred 7), 9 (M-4), 10, 11, 14 (U-12), 16 |
 | S3-D9 confirmed in full; the remaining decisions approved | Outcome column of the decision table | 16, 16.2 |
 | Stale status | TD-31 open items 5 and 6 shown as decided; M-16 done | 3.6, 9 (M-16) |
+
+## 19. Implementation Record (2026-12-25)
+
+Authorized by the maintainer on 2026-12-25 as **S3 implementation only**: no npm organization, no bootstrap or placeholder publication, no trusted publisher, no change to GitHub settings, environments, rulesets, or protections, no release tag, no publication, and no Sigstore dependency. None of these was done.
+
+### 19.1 What was built
+
+| Part | Files | Notes |
+| --- | --- | --- |
+| Changesets | `.changeset/`, root scripts, `@changesets/cli` 3.2.0 | Section 6.2. Admission record in TD-31 |
+| CI hardening | `ci.yml`, `ci-matrix.yml`, `.github/dependabot.yml` | SHA pins (each checked again against its tag, release notes read), job permissions, timeouts, the licence step, the `packages` job, the preflight on `release/*` |
+| Release workflows | `release.yml`, `release-verify.yml` | Sections 6.6 to 6.8. Node 24.24.0 is pinned because it bundles npm 11.21.3 |
+| Preflight | `scripts/release-preflight.ts` | Three modes; "pipeline check" or "release candidate" in a dry run |
+| Provenance verifier | `scripts/provenance/` | Section 6.7, steps 1 to 5 |
+| Checks before and after approval | `scripts/verify-staged.ts`, `scripts/verify-published.ts` | Both use the same verifier |
+| Bootstrap tarballs | `scripts/make-bootstrap-tarballs.ts` | Only writes local files |
+| Runbook and docs | `RELEASING.md`, `SECURITY.md`, `CONTRIBUTING.md`, and the documents of section 8 | |
+
+**Differences from the plan:**
+
+- The `publish` job writes a **stage record** (JSON: version, run, attempt, and the stage id and log index of each package) to its summary. `verify-staged.ts` needs it as well as the digests, and requires exactly these stage ids and this run attempt.
+- `verify-staged.ts` uses `npm stage list` and `npm stage download`, not `npm stage view`: the downloaded bytes are what counts.
+- Shared code is in `scripts/release-common.ts`. The tests of the bootstrap script are in `release-preflight.test.ts`, and those of both verification scripts in `release-verification.test.ts`.
+- The steps that check the tarballs are written in the workflow itself, because the publish job has no checkout. A YAML anchor gives `rehearsal` and `publish` the same text.
+
+### 19.2 The trusted root
+
+The verifier needs to know which Sigstore logs and certificate authorities to trust. `scripts/provenance/trusted-root.json` is the `trusted_root.json` target of Sigstore's TUF repository, byte for byte (6,787 bytes, SHA-256 `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66`, targets version 14).
+
+- **Authentication:** once, on 2026-12-25, with the TUF client that npm bundles, which checks the repository's signatures. The file is identical to the copy embedded in npm. This was done by hand outside the repository; no script uses npm's code.
+- **At run time:** the scripts compare the pinned hash with the one the repository serves. A difference, or no answer, stops the verification. The comparison does not check the repository's signatures, which is safe only because it can block and never adds trust.
+- **Limit:** if Sigstore rotates its keys, the file must be updated by a reviewed change before the next verification (`RELEASING.md`, "Updating the trusted root").
+
+### 19.3 Gates and open questions
+
+- **U-15: not closed.** The own implementation on `node:crypto` was the only candidate that the maintainer's restrictions allow. The maintainer still has to accept it, with the pinned trusted root, before any approval on npm.
+- **U-14: not closed.** No staged package and no package of this project has been verified.
+- U-1, U-3 to U-9, and U-11 to U-13 are unchanged.
+- **New assumption:** the shape of npm's answer to `npm stage list --json` (`id`, `packageName`, `version`, `tag`), and the lines of `npm stage publish` that hold the stage id and the log index, were read in npm's source and never seen from the live service. If they differ, the check or the stage job fails; it cannot pass by mistake. Phase A would show the first of the two.
+
+### 19.4 Validation on the development machine (Windows, Node 24)
+
+| Check | Result |
+| --- | --- |
+| `pnpm run verify` parts (format, lint, typecheck, dependency boundaries, all Vitest suites) | Passed |
+| `pnpm bundle-size`, `pnpm check-licenses` (119 production dependencies), `pnpm audit --prod --audit-level high` | Passed; no known vulnerabilities |
+| Every case of the table in section 11 | Tested with a test certificate authority and test logs, plus two recorded public log entries |
+| Mutation test: 34 checks of the verifier disabled one at a time | The tests caught 33. The last (inclusion proof too short) now has its own test; the mutation run was not repeated |
+| 25 published packages of other projects, each through the log and through the registry's bundle | 24 accepted, and each rejected after one bit of its digest was changed. The other, `semver`, was rejected as intended: a reusable workflow signed it. The expected identities were taken from the evidence itself, so this shows that the cryptography works on real entries, **not** that identities are checked; the tests above cover those |
+| Comparison with the Sigstore code bundled with npm (outside the repository), 15 cases | The verifier accepted nothing that npm's code rejects. It is stricter in two cases |
+| Trial versioning in a throwaway clone | Exactly seven packages at `0.1.0`, lockfile unchanged, preflight passed; all seven tarballs passed the full check and installation |
+| The `rehearsal` steps on those tarballs with npm 11.21.3, `--dry-run`, and an unreachable registry | Passed; nothing was sent |
+| Preflight against the real GitHub API | Accepted the full CI run on `c3e3f99`, found none for `494b361`, reported the missing environment |
+
+**Not shown by any of this:**
+
+- `release.yml` and `release-verify.yml` have never run on GitHub. They can be started only once they are on `main`.
+- The identity-token exchange, provenance generation, and staging have never run.
+- The Playwright suites were not run locally, because no package source changed. The CI `browsers` job runs them.
+- Acceptance also needs a full CI run on the S3 head (section 11, item 6), which only the maintainer can start.

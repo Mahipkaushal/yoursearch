@@ -26,6 +26,7 @@
 | `pnpm check-licenses`               | Check the production dependency licences against the TD-31 allowlist         |
 | `pnpm build:publish`                | Map-free build of the seven packages from empty `dist` folders (publishing)  |
 | `pnpm check-packages`               | Pack the seven packages, check their contents, install each outside the repo |
+| `pnpm changeset`                    | Describe a user-facing change for the changelog (see below)                  |
 | `pnpm run verify`                   | Everything CI checks, in order                                               |
 | `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)         |
 | `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`               |
@@ -37,6 +38,8 @@ Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own c
 
 `pnpm test:e2e` runs four Playwright suites in order: `packages/runtime-browser`, `examples/basic`, `packages/ui` (React 19 and the React 18.3 lane), and `examples/documentation`. It is not part of `verify`; CI runs it on Linux (`validate / browsers`). It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
 
+**Changesets.** When a change affects users of a published package, add a changeset with `pnpm changeset`: select the affected packages, choose `patch` or `minor`, and write the note for the changelog. All seven packages always get the same version. Changes to tests, CI, examples, or internal documentation need none. Changesets only edits versions and changelogs here; it never publishes and never creates tags. Releases are made by the maintainer ([RELEASING.md](RELEASING.md)).
+
 ## Rules that CI enforces
 
 - **Core stays portable (invariant I1).** `packages/core/src` must not import Node.js built-ins or UI frameworks, or use `window`, `document`, `fetch`, or `process`. ESLint and `scripts/check-deps.ts` both check this.
@@ -44,6 +47,8 @@ Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own c
 - **Golden relevance suite.** `fixtures/corpus-dev/golden.ts` pins down expected ranking. A change that breaks an expectation needs either a fix or a reviewed update to the expectation, with a rationale (see `fixtures/corpus-dev/README.md`).
 - **Browser runtime.** The Playwright suites pass in Chromium, Firefox, and WebKit on Linux, and the runtime bundles stay within the M3 budgets (`pnpm bundle-size`, gzip level 9). The size gate runs only in the Linux Node 24 job, which is authoritative. Budgets are never raised to absorb an overrun.
 - **No new runtime dependencies** without an entry in `docs/TECHNICAL_DECISIONS.md` (dependency admission policy).
+- **Licences and packages.** Production dependencies stay within the licence allowlist (`pnpm check-licenses`), and the seven tarballs hold exactly the intended files (`validate / packages`, which runs `pnpm check-packages --contents-only`).
+- **Workflows.** Every action is pinned to a full commit SHA with its version in a comment, and only the publish job of `release.yml` may request an identity token (`scripts/test/workflows.test.ts`).
 - **Milestone scope.** Work follows `docs/IMPLEMENTATION_ROADMAP.md`. Don't add packages, options, or placeholder APIs for features scheduled in later milestones.
 
 ## Updating dependencies

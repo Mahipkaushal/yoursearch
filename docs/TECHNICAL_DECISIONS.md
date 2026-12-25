@@ -253,7 +253,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 ## TD-19 Versioning and Release (Decided in TD-31)
 
 - **Recommendation:** Changesets. Packages move in **lockstep** (fixed versioning) before 1.0, because `formatVersion` and the analyzer couple `core`, `runtime-*`, and `indexing` closely. Publish with npm provenance from CI only. Pre-1.0, minor versions may break the format, and every break is called out in the changelog.
-- **Decided (2026-12-24, TD-31):** Changesets with a fixed group of the seven published packages, adopted for v0.1.0; publication with npm provenance from CI; npm trusted publishing preferred from the first release if it is technically supported. Not implemented yet (M5 step S3).
+- **Decided (2026-12-24, TD-31):** Changesets with a fixed group of the seven published packages, adopted for v0.1.0; publication with npm provenance from CI; npm trusted publishing preferred from the first release if it is technically supported. *Implemented (M5 S3, 2026-12-25):* the Changesets configuration, the release workflows, and the verification scripts exist (`RELEASING.md`). Nothing is published, and the npm side is not set up.
 - **Open question Q11:** whether the `@yoursearch` npm scope and the `yoursearch` package name are available. *Partly decided (TD-31):* the names are retained; namespace ownership is verified separately before any publication.
 
 ## TD-20 Hashing
@@ -694,7 +694,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 ## TD-31 v0.1.0 Release Decisions (M5 Planning, Maintainer, 2026-12-24)
 
 - **Context:** the [M5 planning review](./reviews/M5_PLANNING_REVIEW.md) (2026-12-23) audited release readiness for `v0.1.0` on `main` at `166270d` and asked for decisions D-1 to D-13 (its section 14). The maintainer approved the reduced M5 scope in principle on 2026-12-24, with the qualifications below. YourSearch stays free and open source and must work without paid services, external APIs, hosted infrastructure, or proprietary dependencies.
-- **Status:** recorded in M5 step S0 (documentation only) on branch `milestone/m5-release`. Every M5 step stops for approval. Implemented so far: S1 (D-3, Markdown hardening) and S2 (publishable packages: D-4, B-17, the licence check, and the S2 decisions below). Nothing is published. S3 is planned ([S3 plan](./reviews/M5_S3_RELEASE_READINESS_PLAN.md), amended with the [S3 review](./reviews/M5_S3_REVIEW_FINDINGS.md) revisions), and the maintainer's S3 decisions are recorded below, completed by the final decisions of 2026-12-25. S3 implementation is **not authorized** yet.
+- **Status:** recorded in M5 step S0 (documentation only) on branch `milestone/m5-release`. Every M5 step stops for approval. Implemented so far: S1 (D-3, Markdown hardening) and S2 (publishable packages: D-4, B-17, the licence check, and the S2 decisions below). Nothing is published. S3 is planned ([S3 plan](./reviews/M5_S3_RELEASE_READINESS_PLAN.md), amended with the [S3 review](./reviews/M5_S3_REVIEW_FINDINGS.md) revisions), and the maintainer's S3 decisions are recorded below, completed by the final decisions of 2026-12-25. The maintainer authorized the **S3 implementation only** on 2026-12-25; it is implemented on the branch and waits for acceptance ("M5 S3 implementation" below). Nothing on npm or in the GitHub settings has been changed.
 
 | # | Decision | Notes and limits |
 | --- | --- | --- |
@@ -712,7 +712,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | D-12 | New development dependency `@changesets/cli`; exact-pinned `react`, `react-dom`, and `vite`, installed into an isolated temporary project for the consumer-journey test | Versions are chosen at their steps (S3, S4) under TD-02 and the dependency admission policy |
 | D-13 | Node 22.18.0 stays the minimum (TD-01); Node 26 is included in release-candidate validation | TD-01 "As implemented" note |
 | B-17 | Chosen direction: ship the config JSON schema as an asset of the CLI package (`yoursearch`), so the `$schema` path written by `yoursearch init` needs no separate installation of `@yoursearch/config` | Implemented in S2: `packages/cli/schema/yoursearch.config.schema.json` (export `yoursearch/schema.json`), written by `scripts/generate-config-schema.ts` together with the config copy; a test keeps them identical. `init` writes `./node_modules/yoursearch/schema/yoursearch.config.schema.json` |
-| Licences | Licence allowlist: MIT, ISC, BSD-2-Clause, BSD-3-Clause, and Apache-2.0. A dependency outside this list needs explicit review | The licence check (review C-4) enforces it: `pnpm check-licenses` (S2; CI wiring in S3). The development-only exceptions already reviewed in TD-29 (for example axe-core, MPL-2.0) stay recorded there |
+| Licences | Licence allowlist: MIT, ISC, BSD-2-Clause, BSD-3-Clause, and Apache-2.0. A dependency outside this list needs explicit review | The licence check (review C-4) enforces it: `pnpm check-licenses` (S2; in CI and the release workflow since S3). The development-only exceptions already reviewed in TD-29 (for example axe-core, MPL-2.0) stay recorded there |
 
 **Budgets:** the M3 bundle budgets (M3-D11) and the SECURITY_AND_PERFORMANCE section 3.4 limits stay unchanged for v0.1.0.
 
@@ -747,7 +747,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 | Topic | Decision |
 | --- | --- |
-| S3 implementation | To be authorized after a final decision review; not authorized yet. *The review is done (final decisions below); the authorization is still separate* |
+| S3 implementation | To be authorized after a final decision review; not authorized yet. *The review is done (final decisions below). Authorized separately on 2026-12-25, for the implementation only* |
 | npm organization `yoursearch` | Deferred until the maintainer is ready to claim the namespace, but created **before `milestone/m5-release` merges to `main`**, so naming problems surface before the RC (amends D-2's "no organization yet" with this deadline) |
 | Placeholder bootstrap, phase A | Approved in principle, to be authorized separately after the organization exists, and also before the merge to `main` (S3 plan section 6.9) |
 | Staged publishing | The standard release method: CI stages through OIDC, and the maintainer approves with 2FA (S3-D5) |
@@ -773,10 +773,19 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 - **What has been shown for decision 1 so far: partial evidence of digest binding, not provenance verification.** The log stores a hash of the attestation, not the tarball digest. On 2026-12-25, for one *published* public package, the attestation statement was rebuilt from the tarball and the values in the logged certificate. Its hash and signature matched the log entry, and changing one bit of the tarball broke both. The experiment did **not** verify the log's inclusion proof, the certificate chain, or the issuer and workflow identity against expected values, and it used no staged package (S3 plan section 5, item 19).
 - **The first staged release is a verification-only gate.** It stays unapproved until all seven packages pass the complete provenance verification. Successful staging, or an attestation that is merely visible (in npm, the job log, or the transparency log), is never sufficient for approval.
-- **Gates before any approval:** the complete verifier and its tests (S3 plan sections 6.7 and 11); U-15, how the verifier does its Sigstore checks; and U-14, that it works on this project's staged packages (S3 plan section 14). npm's bundled Sigstore code is not assumed to be reusable. **A new dependency needs a separate maintainer approval.**
+- **Gates before any approval:** the complete verifier and its tests (S3 plan sections 6.7 and 11); U-15, how the verifier does its Sigstore checks; and U-14, that it works on this project's staged packages (S3 plan section 14). *Status (S3 implementation):* the verifier and its tests exist; U-15 waits for the maintainer's acceptance, and U-14 for the first stage run. npm's bundled Sigstore code is not assumed to be reusable. **A new dependency needs a separate maintainer approval.**
 - **Consequence of decisions 1 and 5 together:** the check before approval cannot prove that the registry keeps the provenance. If the registry drops it for staged versions in general, a corrective release through staging would lose it too, and publishing directly needs a separate approval at that point.
 - **Release candidate:** the merged version-PR commit, with full CI and a `release.yml` dry run on exactly that commit. "RC readiness" in the merge row above means that the milestone is ready for the version PR.
-- **Still separately unauthorized:** S3 implementation, the npm organization, the phase A bootstrap, and the trusted-publisher setup.
+- **Still separately unauthorized:** S3 implementation, the npm organization, the phase A bootstrap, and the trusted-publisher setup. *Updated 2026-12-25:* the S3 implementation has since been authorized. The other three have not.
+
+**M5 S3 implementation (2026-12-25; [S3 plan](./reviews/M5_S3_RELEASE_READINESS_PLAN.md) section 19):** what was built under the decisions above, and what still needs the maintainer.
+
+- **The complete provenance verifier exists** (`scripts/provenance/`). It checks the log's inclusion proof, checkpoint, and signed timestamp, the certificate chain and the certificate's own log timestamp, the issuer, the exact workflow identity, repository, tag, commit, run, and runner, the signature, and the tarball digest. The same code runs before the approval (`scripts/verify-staged.ts`) and after it (`scripts/verify-published.ts`).
+- **U-15 needs the maintainer's acceptance; it is not closed.** The restrictions left one approach: own code on `node:crypto`, with no new dependency and no use of npm's bundled Sigstore code. It has two consequences to accept:
+  - the project maintains security-critical verification code of its own;
+  - a pinned copy of Sigstore's trusted root (`trusted-root.json`) is committed. The scripts compare it with what Sigstore serves today, and a difference stops them until the file is reviewed. They never adopt a new root by themselves.
+- **U-14 stays open.** The verifier accepted published packages of other projects. It has never seen a staged package or a package of this project. The first staged release remains a verification-only gate.
+- **Dependency admission, `@changesets/cli` 3.2.0** (exact, development only; approved as D-12): MIT; released more than 7 days before; adds 31 packages to the lockfile, all MIT, all at least 14 days old, none with an install script. It versions packages and writes changelogs. Nothing it installs is part of a published package. No other dependency was added.
 
 **Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1).
 

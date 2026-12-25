@@ -76,7 +76,7 @@ yoursearch/
 |- docs/                  these documents, then user documentation
 |- scripts/               repo maintenance scripts (runtime and ui builds with size checks, dependency
 |                         boundaries, determinism reports, the licence and packed-package
-|                         checks of M5 S2)
+|                         checks of M5 S2, the release and provenance checks of M5 S3)
 |- fixtures/              shared test corpora (self-authored or CC0)
 |- pnpm-workspace.yaml
 |- tsconfig.base.json
