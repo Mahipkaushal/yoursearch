@@ -1120,3 +1120,13 @@ The verifier needs to know which Sigstore logs and certificate authorities to tr
 - The identity-token exchange, provenance generation, and staging have never run.
 - The Playwright suites were not run locally, because no package source changed. The CI `browsers` job runs them.
 - Acceptance also needs a full CI run on the S3 head (section 11, item 6), which only the maintainer can start.
+
+### 19.5 First full CI run on the S3 head, and the lint memory fix
+
+Run [51819341286](https://github.com/Mahipkaushal/yoursearch/actions/runs/51819341286) (full tier, `1160f36`) **failed**, so it does not count for acceptance:
+
+- **macOS, Node 22:** `pnpm lint` aborted with exit code 134. The job log was not readable without a login, so the cause is inferred: Node.js ran out of heap. Its default heap limit depends on the machine's memory, and the macOS runners have the least. On the development machine lint passed with a 2,048 MiB setting and ran out at 1,792 MiB, both on `1160f36` and on `c3e3f99`, before S3. So the margin was already thin.
+- **macOS, Node 24:** cancelled, because GitHub assigned no runner. The determinism comparison was therefore skipped.
+- All Linux and Windows jobs, `browsers`, and `packages` passed.
+
+**Fix:** the `lint` script starts ESLint with an explicit 4,096 MiB heap limit. It passed with the default limit forced down to 1,792 MiB, where it failed before. Only a new full run can confirm it on macOS.
