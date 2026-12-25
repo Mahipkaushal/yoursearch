@@ -3,6 +3,7 @@
 > Status: **plan for review, not implemented.** Audited state: branch `milestone/m5-release` at `8bcd3a8` (M5 S2, accepted; CI run [51761857323](https://github.com/Mahipkaushal/yoursearch/actions/runs/51761857323) green). Written 2026-12-25. This task changed no manifest, lockfile, workflow, repository setting, npm account, or credential, and published nothing.
 > **Amended 2026-12-25:** the maintainer approved folding revisions V-1 to V-13 of the [S3 review](./M5_S3_REVIEW_FINDINGS.md) (section 7 there) into this plan. They are edited in place, and section 18 lists each one with the sections it changed. The amendment changes recommendations only: S3 implementation, the npm organization, and the first-publication bootstrap remain **unauthorized**, and the review's open decisions (its section 8) remain open. Full validation of all M5 code through S2 passed on `c3e3f99` (run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195)).
 > **Amended again 2026-12-25 (amendment 2):** the maintainer's decisions on the review's section 8 are recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the review's section 8.1, and folded in here (section 16.1, section 18). S3 implementation, the npm organization, and the bootstrap **remain unauthorized**.
+> **Amended a third time 2026-12-25 (amendment 3):** the maintainer's final decisions on all remaining S3 items are recorded in TD-31 ("M5 S3 final decisions"), the review's section 8.2, and here (section 16.2, section 18). S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup **each remain separately unauthorized**.
 > Related: [M5 planning review](./M5_PLANNING_REVIEW.md) (findings C-1 to C-13, N-1 to N-4, G-1 to G-6), [M5 S2 plan](./M5_S2_PLAN.md), [TECHNICAL_DECISIONS TD-19, TD-27, TD-31](../TECHNICAL_DECISIONS.md), [SECURITY_AND_PERFORMANCE](../SECURITY_AND_PERFORMANCE.md).
 
 **Evidence tags.**
@@ -40,6 +41,7 @@ S3 adds release tooling, but no release.
    - Recommended (S3-D5): every release is staged by CI and approved by the maintainer on npmjs.com.
    - That makes two deliberate human gates: GitHub's environment approval, then npm's 2FA approval.
    - The publish command passes `--provenance --access public` explicitly (V-2). npm's automatic provenance depends on a registry visibility lookup, and if that lookup fails, npm publishes without provenance after logging the error at verbose level **[Source]** [S2]. With the flag, a missing attestation fails the job instead.
+   - Before the npm approval, the signed attestation of each staged package must pass a complete cryptographic verification against the public Sigstore transparency log, which does not depend on npm showing provenance (amendment 3, section 6.7). The verifier does not exist yet: only the digest-binding part has been tried (section 5, item 19), and no staged package may be approved until the verifier is complete and tested.
 3. **Changesets cannot produce one `v0.1.0` tag.** In a workspace, the tag format is hardcoded to `pkg@version` [C5, re-read]. `changeset publish` also publishes every non-private package whose current version is not on the registry. Run before `changeset version`, it would publish all seven at `0.0.0` [C1, re-read; C5].
    - Recommended (S3-D2, S3-D3): use Changesets (v3, `@changesets/cli` 3.2.0) for versioning and changelogs only. Never run `changeset publish` or `changeset git-tag`.
    - The maintainer creates the single annotated tag `v0.1.0`. This answers TD-31 open item 3.
@@ -49,7 +51,7 @@ S3 adds release tooling, but no release.
    - After publication, the registry's `dist.integrity` (sha512) is compared with the recorded tarballs (S3-D4, S3-D10).
 6. **A `workflow_dispatch` workflow cannot be run before it is on `main`.** **[Doc, re-read]** [G8]: "To trigger the workflow_dispatch event, your workflow must be in the default branch."
    - `release.yml` therefore cannot be exercised on `milestone/m5-release`.
-   - On the branch, its checks are covered by a new CI `packages` job and by unit tests. The first dry-run dispatch happens after the milestone merges to `main` (S7).
+   - On the branch, its checks are covered by a new CI `packages` job and by unit tests. The first dry-run dispatch happens after the milestone merges to `main` (S7). It is a pipeline check, not release-candidate evidence (section 6.6, amendment 3).
 7. **Repository security state.** **[Repo]**, from the public API on 2026-12-25:
    - Private vulnerability reporting is **still disabled** (`{"enabled": false}`), although `SECURITY.md` sends reporters there. This is release blocker C-2.
    - There are no environments, no rulesets, and no tags, and `main` is not protected.
@@ -151,8 +153,8 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 | 1. npm namespace ownership | All names 404 on 2026-12-23. Scope ownership cannot be checked anonymously | Re-checked 2026-12-25: still 404 (section 3.7). Ownership is still unverifiable without the org (S3-D7, M-3) |
 | 2. Trusted publishing for a first publication | Assumption: not possible | **Answered [Doc]:** not possible. Bootstrap needed (S3-D6). pnpm 11 supports OIDC natively, but npm CLI publishing is recommended anyway (S3-D4) |
 | 3. One tag per release with Changesets | Assumption: `--no-git-tag` | **Answered [Doc]:** `changeset publish --no-git-tag` skips all tags. Better still, never run `changeset publish`; tag `v0.1.0` by hand (S3-D3) |
-| 5. 10,000-document corpus over the default budgets | Open, for S6 | Still open. Recommendation in section 12 |
-| 6. F-5 performance blocker criteria | Not confirmed | Still open. Must be confirmed before S6 results are judged |
+| 5. 10,000-document corpus over the default budgets | Open, for S6 | **Decided** (amendment 2): option B, section 12 |
+| 6. F-5 performance blocker criteria | Not confirmed | **Confirmed** (amendment 2), section 12 |
 
 ### 3.7 npm registry state **[Repo]** (anonymous GETs, 2026-12-25)
 
@@ -172,13 +174,13 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 | --- | --- | --- | --- |
 | 1 | How to verify ownership and availability of `yoursearch` and `@yoursearch`? | A scope is a user name or an organization name. "Your organization name will also be your organization scope". The free org plan covers "Unlimited public packages". A 404 from `npm view <name>` means no package exists. It does not prove a scope is free or that an unscoped name will be accepted. The only conclusive check of the scope is creating the org. For the unscoped name, the only check is creating the package (a first publish or a staged placeholder) | [Doc] [N13]; [Repo] 404s; [Inferred] creating the org reserves the scope; [Unresolved] whether a same-named *user* blocks the org name (the docs are silent) |
 | 2 | Can the seven names be registered under the intended account? | The scoped six: yes, once the maintainer owns `@yoursearch` (org created by the maintainer's account, 2FA). Unscoped `yoursearch`: there is no reservation mechanism except creating the package. New unscoped names must not be "spelled in a similar way to another package name" [N14]; npm's published rule (2017) rejects names "identical without punctuation". No such name exists today (section 3.7) | [Doc] [N13, N14]; [Inferred] the similarity check runs at creation time, not in `--dry-run`; [Unresolved] until the bootstrap stage (M-10) |
-| 3 | How is trusted publishing configured? | Package settings, Trusted publishing (or `npm trust github <pkg> --file <workflow.yml> --repo <owner/repo> --env <env>`, npm >= 11.15.0). Fields: organization or user, repository, workflow filename (file name only, with `.yml`), optional environment, allowed actions. "All fields are case-sensitive and must be exact." "`npm stage publish` is always allowed"; direct `npm publish` is opt-in | [Doc] [N1, N2, N7] |
+| 3 | How is trusted publishing configured? | Package settings, Trusted publishing (or `npm trust github <pkg> --file <workflow.yml> --repo <owner/repo> --env <env> --allow-stage-publish`, npm >= 11.15.0; the command fails without at least one `--allow-*` flag **[Source]** [S4]). Fields: organization or user, repository, workflow filename (file name only, with `.yml`), optional environment, allowed actions. "All fields are case-sensitive and must be exact." "`npm stage publish` is always allowed"; direct `npm publish` is opt-in | [Doc] [N1, N2, N7] |
 | 4 | Must the package exist first? | **Yes.** "The package you're configuring must already exist on the npm registry." No "pending publisher" feature is documented | [Doc, re-read] [N2] |
 | 5 | Is an initial manual publication necessary? | A package must be created outside OIDC. The documented paths: `npm stage publish` "using a local session or a granular access token, including a stage-only token" (since 2026-10-02), or an interactive `npm publish` with 2FA. Changesets' own guide: "you need to first manually publish the package locally, and then update its settings for trusted publishing" | [Doc] [N5, C3, re-read] |
 | 6 | Does trusted publishing expire? | "A newly created trusted publisher configuration must complete its first successful publish within 2 days." It is not documented whether a *staged* publish or only its *approval* counts. Plan (V-4): configure trust on release day, after the dry run, and finish the stage run **and** the approval within 2 days | [Doc] [N1, N6]; [Unresolved] what counts as the first successful publish |
 | 7 | Node and npm versions | Trusted publishing: "npm CLI version 11.5.1 or later and Node version 22.14.0 or higher". Staged publishing and `npm trust`: npm >= 11.15.0 | [Doc, re-read] [N1, N3, N2] |
 | 8 | Runner and workflow requirements | GitHub-hosted runners only ("Self-hosted runners are not currently supported"). `id-token: write`. The workflow lives in `.github/workflows/` of the same repository. `package.json` `repository.url` must match the repository. For a reusable workflow, the **calling** workflow's file name is validated, and both need `id-token: write`. `pull_request_target` and `issue_comment` runs are rejected | [Doc, re-read] [N1, N6] |
-| 9 | Provenance | "npm automatically generates and publishes provenance attestations ... you don't need to add the `--provenance` flag". Not supported from private repositories (this one is public). Skipped if `provenance-file` is set. **Amended (V-13):** in the npm source, the automatic enablement needs GitHub Actions with `repository_visibility === 'public'` **and** `libaccess.getVisibility(<package>)` reporting the package as public. Any error in that block is logged at verbose level ("Failed to set provenance") and the publish continues without provenance. With an explicit `--provenance`, npm generates it or fails, and a new or non-public package needs `access: public`. Staged and direct publishes share this path, so the client attaches provenance to a staged OIDC publish exactly as to a direct one. Hence V-2: the publish command passes `--provenance --access public` | [Doc, re-read] [N1, N11]; **[Source]** [S1, S2, S3]; [Unresolved] only whether the registry keeps a staged version's provenance through approval (U-1) |
+| 9 | Provenance | "npm automatically generates and publishes provenance attestations ... you don't need to add the `--provenance` flag". Not supported from private repositories (this one is public). Skipped if `provenance-file` is set. **Amended (V-13):** in the npm source, the automatic enablement needs GitHub Actions with `repository_visibility === 'public'` **and** `libaccess.getVisibility(<package>)` reporting the package as public. Any error in that block is logged at verbose level ("Failed to set provenance") and the publish continues without provenance. With an explicit `--provenance`, npm generates it or fails, and a new or non-public package needs `access: public`. Staged and direct publishes share this path, so the client attaches provenance to a staged OIDC publish exactly as to a direct one. Hence V-2: the publish command passes `--provenance --access public` | [Doc, re-read] [N1, N11]; **[Source]** [S1, S2, S3]; [Unresolved] only whether the registry keeps a staged version's provenance through approval (U-1). **Added (amendment 3):** `npm audit signatures` fails on an invalid attestation but only counts the ones present, so it does **not** fail when provenance is missing, and it does not compare the signer with an expected repository or workflow **[Source]** [S5] |
 | 10 | Can tokens be disallowed afterwards? | Yes: per package, "Require two-factor authentication and disallow tokens" (recommended); "trusted publishers will continue to work" | [Doc] [N1, N15] |
 | 11 | Scoped access | The guide says scoped packages default to private visibility unless `--access public`. The v12 `npm publish` reference says `access` defaults to public for new packages. The docs conflict; the six manifests already set `publishConfig.access: public`, and the publish command also passes `--access public` | [Doc] [N11, N12] |
 | 12 | Tokens and 2FA | Publishing needs 2FA or a granular token with bypass-2FA. Classic tokens were removed in November 2025; write tokens last 90 days at most. "The ability to publish new package versions directly with a granular access token will be removed in January 2027." Stage-only tokens remain | [Doc, re-read] [N9, N10, N16] |
@@ -267,6 +269,11 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 15. `npm stage publish` accepts a tarball path, shares `npm publish`'s OIDC and provenance code, computes `dist.integrity` from the tarball bytes, and runs no scripts for a tarball. Automatic provenance depends on a visibility lookup and degrades silently; an explicit `--provenance` fails instead. [Source] (amendment, V-13)
 16. A staged version occupies the version index: the same version cannot be published while it is staged. [Doc] (amendment, V-13)
 17. Full validation of all M5 code through S2 passed on `c3e3f99` (run 51771609195: six test jobs, browsers, cross-platform determinism). [Repo] (amendment)
+18. npm logs each provenance attestation in the public Sigstore transparency log (Rekor) when it signs, before it uploads the package, and prints the log index. The entry holds the signature, the signing certificate, and a SHA-256 **hash** of the statement, not the statement. The certificate carries the repository, workflow file, ref, commit, and run; they count only once the certificate itself is verified. [Source] [S6], [Repo] (amendment 3)
+19. **Partial evidence of digest binding; not provenance verification.** The statement has a fixed layout, so it can be rebuilt from the tarball and the certificate values, and its hash and signature compared with the log entry. Tried on 2026-12-25 with one **published** public package, `sigstore@5.0.3` (log index 4424130414): the hash and the signature matched, and changing one bit of the tarball broke both. The experiment did **not** verify the log's inclusion proof, the certificate chain, or the issuer and identity against an expected repository, workflow, tag, and commit: it only read those values from the entry. It used no staged package. The statement code of npm 11.21.3 (bundled with Node 24.23.0 and 24.24.0) is identical to that of 12.2.3. [Repo] (amendment 3)
+20. GitHub creates an environment that a workflow names if it does not exist, and "the newly created environment will not have any protection rules or secrets configured". [Doc] [G7] (amendment 3)
+21. npm batch approval is not atomic: "Batch actions are independent. If one version fails, other versions can still succeed." [Doc] [N3] (amendment 3)
+22. `npm publish --dry-run` and `npm stage publish --dry-run` stop before provenance is generated and before anything is uploaded. [Source] [S1] (amendment 3)
 
 **Inferred** (reasonable, not stated officially).
 
@@ -276,9 +283,10 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 4. A job with only `id-token: write` can download artifacts of its own run (the artifact service uses the runner's runtime token, not `GITHUB_TOKEN`). The dry-run rehearsal job checks this (section 6.6).
 5. Approving a deployment yourself is allowed when Prevent self-review is off.
 6. For a tarball spec, `pacote` returns the local file byte for byte. The post-publication `dist.integrity` comparison detects any difference (section 6.8).
-7. The pin-enforcement setting accepts the local reusable workflow call `./.github/workflows/ci-matrix.yml`. Checked before the setting is enabled (V-11).
+7. The pin-enforcement setting accepts the local reusable workflow call `./.github/workflows/ci-matrix.yml`. Checked by a short trial of the setting (V-11, amendment 3): GitHub documents that "Reusable workflows can still be referenced by tag" [G2], but says nothing about local calls.
+8. A dispatched run uses the workflow file of the **selected** branch or tag, not that of the default branch (review sections 2.1 and 5.5). The GitHub pages read do not state it. The design assumes it, which is the safe assumption (section 6.10). (amendment 3)
 
-**Unresolved:** see section 14 (U-1 to U-12).
+**Unresolved:** see section 14 (U-1 to U-15).
 
 ## 6. Proposed Architecture
 
@@ -293,21 +301,28 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
  release/v0.1.0 branch (local):        |
    changeset version + generate-versions ---PR---> main   (CI as above, plus release preflight)
                                        |
+ merge freeze on main until the tag is pushed
  maintainer: full CI dispatch on the release commit (TD-27, IST morning)
  maintainer: release.yml dispatch, mode=dry-run, on main   (verify + rehearsal, no environment)
+   both green on that commit = the release candidate
  maintainer: annotated tag v0.1.0 on that commit, push      (tag ruleset: owner only)
- release day (first release only): npm trust x7 (stage only), reject placeholder stagings,
+ release day (first release only): confirm the npm-publish environment protections,
+   npm trust x7 (stage only), reject placeholder stagings,
    confirm npm stage list is empty                          (2-day window starts)
  maintainer: release.yml dispatch, mode=stage, ref=v0.1.0
     verify (contents: read, actions: read; no secrets, no cache)
-      -> packs, checks, records SHA-256 and sha512 of seven tarballs (artifact and job summary), uploads them
+      -> packs, checks, records SHA-256 and sha512 of seven tarballs (job outputs, log, job summary,
+         and artifact), uploads them
     node lanes (Node 22.18.0, Node 26): CLI install from those tarballs
     publish (environment npm-publish: maintainer approval; id-token: write only;
              no checkout, no install, no cache)
+      -> checks the tarballs against verify's job outputs
       -> npm stage publish --provenance --access public, seven named tarballs
- maintainer: local verify-staged script (sha512 of each staged tarball vs the job summary)
+ maintainer: local verify-staged script (sha512 of each staged tarball vs the recorded values;
+             complete attestation verification: inclusion proof, signature, certificate chain,
+             issuer, workflow identity, tag, commit, digest); blocked until that verifier is tested
  maintainer: npm batch approval with 2FA on npmjs.com       (versions go live); npm logout
- maintainer: release-verify.yml dispatch (version, release run id) (registry checks, read-only)
+ maintainer: release-verify.yml dispatch (version, release run id) (registry checks, including provenance; read-only)
  maintainer: GitHub Release from tag v0.1.0
 ```
 
@@ -354,6 +369,11 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 - There are no per-package tags: `changeset publish` and `changeset git-tag` are never run.
 - A tag ruleset restricts creating, updating, and deleting `v*` tags to the owner (M-6). The environment accepts only `v*` tag refs (M-5). **[Inferred]** that the owner bypass works on a personal repository (U-7).
 - The control that binds the tag, the lockstep version, and the full-run SHA is the preflight (section 6.6), not the person creating the tag. Signing the tag (`git tag -s`) is optional.
+- **Retag rule (amendment 3, maintainer decision).** The first real OIDC run happens on the tag, so a workflow fix may need a new commit.
+  - The tag may be deleted and recreated **only while all three hold**: no package is live at the tag's version, every staged version of it has been rejected, and no GitHub Release exists for the tag.
+  - "Live" refers to the version being released. npm's public `0.0.0-stage` placeholders (section 6.9) and earlier releases do not count; otherwise the rule could never apply after phase A.
+  - The corrected commit repeats the full CI tier and the release preflight. The preflight runs in a `dry-run` dispatch, which the release-candidate definition (section 6.6) requires on that commit anyway.
+  - Once anything is live at that version, the tag never moves. Fix forward with a new version.
 - After the release is live, the GitHub Release is created from the tag with release immutability enabled (M-8), so the tag can no longer move.
 
 ### 6.4 Workflow 1: pull-request and push validation (`ci.yml`, `ci-matrix.yml`)
@@ -378,6 +398,7 @@ TD-31 D-5 decided that versioning is done locally. No bot or workflow opens vers
 4. `pnpm version-packages`, then `pnpm install --frozen-lockfile` (no lockfile change) and `pnpm run verify`.
 5. Commit `chore(release): v0.1.0` (manifests, seven `CHANGELOG.md` files, version modules, consumed changeset). Push and open a PR to `main`. CI runs the partial tier plus the preflight.
 6. The maintainer merges.
+7. **Merge freeze (amendment 3):** nothing else merges to `main` until the tag is pushed. Another merge would move `main` past the commit that the full CI run and the dry run must validate.
 
 A version PR cannot publish anything. It runs the same read-only CI as any PR.
 
@@ -396,21 +417,32 @@ A version PR cannot publish anything. It runs the same read-only CI as any PR.
    - all seven manifests are at that version (lockstep);
    - each `CHANGELOG.md` has a `## <version>` entry;
    - there is no `.changeset/pre.json` and no pending changeset;
-   - the version modules match.
+   - the version modules match;
+   - the version is not a prerelease;
+   - the `npm-publish` environment exists with its required reviewer, its `v*` tag rule, and admin bypass off (amendment 3; section 6.10).
 
-   In `dry-run` mode the tag rules become warnings, so a candidate on `main` can be validated before tagging.
+   In `dry-run` mode the tag and environment rules become warnings, so a candidate on `main` can be validated before tagging.
+
+   **Amendment 3:** a dry run on a commit without its version step (for example right after the milestone merge, at `0.0.0`) would fail the changelog and changeset rules. In `dry-run` mode these also become warnings, and the job then reports **pipeline check**. It reports **release candidate** only when every version rule passes. In `stage` mode every rule is an error.
 5. **Full-CI evidence:** `gh api` lists the CI workflow's `workflow_dispatch` runs for `GITHUB_SHA`. It requires one that succeeded, with the job `validate / cross-platform determinism` succeeded in the same attempt (TD-27, review G-1, G-6). It is required in `stage` mode and reported in `dry-run`.
 6. `pnpm run verify`, `pnpm bundle-size`, `pnpm test:e2e` are **not** repeated. The full CI run on the same SHA is the evidence (step 5). Repeating them only adds time and flakiness.
 7. `pnpm check-licenses`; `pnpm audit --prod --audit-level high` (review C-5; registry flakiness: re-run the job).
 8. `pnpm build:publish`, then `node scripts/check-packages.ts --out release-tarballs`. This packs, checks contents, installs each closure independently, keeps the seven tarballs, and writes `SHA256SUMS` and `integrity.json` (sha512, in npm's `dist.integrity` format).
-9. Write the seven SHA-256 and sha512 values into the job summary as well (V-5). The bootstrap, the pre-approval check (V-12), and `release-verify.yml` compare against these, not only against `SHA256SUMS` inside the artifact, which would travel with any tampered tarball.
+9. Record the seven SHA-256 and sha512 values outside the artifact too, because `SHA256SUMS` would travel with any tampered tarball (V-5, corrected by amendment 3, which settles which check uses which copy):
+   - as **job outputs** of `verify`: `node-lanes`, `rehearsal`, and `publish` compare the downloaded tarballs with these;
+   - in the job log and the job summary: the maintainer copies them into a file for `verify-staged.ts` (V-12);
+   - `release-verify.yml` uses `integrity.json` from the artifact and the digest in the signed attestation. Both must equal the registry's.
+
+   None of this protects against a compromised `verify` job, which produces the values.
 10. Upload the artifact `release-tarballs` (retention 30 days).
 
-**Job `node-lanes`** (all modes). Matrix Node `22.18.0` and `26` (TD-31 D-13); `permissions: { contents: read }`. Downloads the artifact, runs `sha256sum -c`, then `node scripts/check-packages.ts --from release-tarballs --cli-only`.
+**Job `node-lanes`** (all modes). Matrix Node `22.18.0` and `26` (TD-31 D-13); `permissions: { contents: read }`. Downloads the artifact, compares the digests with the job outputs of `verify` (step 9), then runs `node scripts/check-packages.ts --from release-tarballs --cli-only`.
 
-**Job `rehearsal`** (`dry-run` only). It has **exactly the publish job's shape and permissions minus `id-token`**: `permissions: {}`, no checkout, no environment. Downloads the artifact, runs `sha256sum -c`, checks `npm --version` >= 11.15.0, and runs `npm publish --dry-run --access public <tarball>` in dependency order. This proves that artifact transfer works with no repository permissions (inferred item 4), and that npm accepts each packed manifest.
+**Job `rehearsal`** (`dry-run` only). It has **exactly the publish job's shape and permissions minus `id-token`**: `permissions: {}`, no checkout, no environment. Downloads the artifact, checks the digests, checks `npm --version` >= 11.15.0, and runs `npm stage publish --dry-run --access public --tag latest <tarball>` in dependency order (amendment 3: the staging command itself, not `npm publish`). This proves that artifact transfer works with no repository permissions (inferred item 4), and that npm accepts each packed manifest.
 
-A **release candidate** in this plan is a commit on `main` that passed the full CI tier and a `dry-run` of `release.yml`. No RC is published (TD-31 D-6). Amended rationale (V-9): npm requires an explicit `--tag` for a prerelease version [N4], so an RC would need a separate dist-tag path. The Changesets guide also says a new package published in pre mode still gets `latest`; that statement is from Changesets, not npm, and is not relied on.
+**Limit (amendment 3):** a dry run stops before provenance and upload, and this job has no OIDC permission. The OIDC exchange, the trust configuration, provenance, and staging itself are first exercised by the first `stage` run. Nothing goes live there, and the recovery rules of section 6.11 apply.
+
+A **release candidate** in this plan is the merged version-PR commit on `main` (amendment 3), once the full CI tier and a `dry-run` of `release.yml` have passed on exactly that commit. Runs on earlier commits are pipeline checks only. No RC is published (TD-31 D-6). Amended rationale (V-9): npm requires an explicit `--tag` for a prerelease version [N4], so an RC would need a separate dist-tag path. The Changesets guide also says a new package published in pre mode still gets `latest`; that statement is from Changesets, not npm, and is not relied on.
 
 ### 6.7 Workflow 4: protected publication (`release.yml`, job `publish`)
 
@@ -429,22 +461,35 @@ publish:
       with: { node-version: '24.x exact', package-manager-cache: false }
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with: { name: release-tarballs, path: release-tarballs }
-    - run: sha256sum -c SHA256SUMS # inside release-tarballs
+    # Amendment 3: compare each tarball's sha512 with needs.verify.outputs (passed through env),
+    # not only with SHA256SUMS from the artifact.
+    - run: sha512 comparison # inside release-tarballs
     - run: test npm version >= 11.15.0 # fail otherwise; npm is never self-upgraded from the registry
     # V-6: iterate the explicit seven names in dependency order (core, config, adapters, indexing,
     # runtime-browser, ui, yoursearch); map each to exactly one tarball; fail on a missing or extra file.
     # V-2: explicit provenance, so a missing attestation fails the publish instead of being skipped.
-    - run: npm stage publish --provenance --access public --tag latest <tarball> # x7; stage ids to the job summary
+    - run: npm stage publish --provenance --access public --tag latest <tarball> # x7; stage ids and transparency-log indexes to the job summary
 ```
 
 - **Why no checkout:** the job that can mint the OIDC token runs no repository code, no install scripts, and no build. It reads no cache. It handles only the checksummed artifact that `verify` produced from the tag.
 - **Dist-tag:** `latest` for a stable version. A prerelease version is refused unless an explicit `next` path is approved later (no RC in v0.1).
 - **No token** exists anywhere: there is no `NODE_AUTH_TOKEN` and no `registry-url` writing an `.npmrc` that expects one. The implementation follows npm's current trusted-publishing workflow example for the exact `setup-node` inputs.
-- **Trusted publisher config per package (M-11):** repository `Mahipkaushal/yoursearch`, workflow `release.yml`, environment `npm-publish`, allowed actions: stage only.
+- **Trusted publisher config per package (M-11):** repository `Mahipkaushal/yoursearch`, workflow `release.yml`, environment `npm-publish`, allowed actions: stage only (`--allow-stage-publish`). The configuration names no branch or tag, so the environment's `v*` rule supplies that restriction (section 6.10).
 - **Explicit provenance (V-2):** `--provenance` makes the client generate the Sigstore bundle or fail, instead of relying on the automatic enablement, which needs a successful visibility lookup and otherwise continues silently **[Source]** [S2]. `--access public` is required for provenance on a new or non-public package **[Source]** [S3]. This also removes any difference between the npm 12.2.3 source read for this plan and the npm 11.x bundled with the pinned Node 24 (>= 11.15.0 asserted; `--provenance` has existed since npm 9.5).
-- **Pre-approval check (V-12):** before approving on npmjs.com, the maintainer runs a local script (`scripts/verify-staged.ts`, new) with their 2FA session. It lists the staged versions of the seven packages (`npm stage list`), downloads each (`npm stage download`), and compares its sha512 with the values in the release run's job summary. OIDC tokens cannot run these subcommands [N4]; the maintainer's session can. Approve only if all seven match and no other staged version is pending.
-- **Provenance approval rule (amendment 2, maintainer decision):** a staged version is approved **only if its provenance attestation is visible before approval** (`npm stage view`, or the staged metadata). `verify-staged.ts` reports whether it is visible for each package. If it is not visible, the stagings are rejected and the next step is decided again. Whether `npm stage view` exposes provenance is undocumented (U-1). If it does not, the first staged release cannot be approved as is, and a new decision is needed.
-- **Fallback if U-1 fails** (the registry drops a staged version's provenance on approval): the first release checks provenance after approval (`release-verify.yml`) and, if `npm stage view` shows it, before. If it is missing, later releases switch: the trust config also allows direct publish, and `publish` runs `npm publish --provenance --access public` (documented to attach provenance [N1]). The GitHub environment approval then becomes the only human gate. **Amendment 2:** this fallback is not pre-authorized; it needs a separate maintainer approval when needed.
+- **Pre-approval check (V-12):** before approving on npmjs.com, the maintainer runs a local script (`scripts/verify-staged.ts`, new) with their 2FA session. It lists the staged versions of the seven packages (`npm stage list`), downloads each (`npm stage download`), and compares its sha512 with the values recorded by the release run, which the maintainer copies from the job summary into a file. OIDC tokens cannot run these subcommands [N4]; the maintainer's session can. Approve only if all seven match, no other staged version is pending, and the provenance check below passes.
+- **Provenance approval rule (amendment 3, maintainer decision; replaces the amendment 2 rule that npm itself must show the attestation).** Before approval, all seven staged packages must have a valid signed attestation in the Sigstore transparency log. npm documents no provenance among the fields shown for a staged version [N3], so the check does not rely on npm. For each package, `verify-staged.ts` must pass **every** step:
+  1. takes the log index that the `publish` job recorded, and fetches the entry;
+  2. verifies the log's **inclusion proof** for the entry against a checkpoint signed by the log, and the log's signed timestamp;
+  3. verifies the **certificate chain** up to Sigstore's trusted root, and that the certificate was valid **at the logged signing time**. These certificates live for about 10 minutes, so a check against today's date would reject every genuine one;
+  4. requires the **issuer** `https://token.actions.githubusercontent.com` and the exact **workflow identity** `https://github.com/Mahipkaushal/yoursearch/.github/workflows/release.yml@refs/tags/v<version>`, the commit the tag points to, a GitHub-hosted runner, and the approved release run. The expected values come from the release itself, never from the certificate;
+  5. rebuilds the provenance statement from the **downloaded staged tarball's** sha512, the package name and version, and the verified values, requires its hash to equal the logged one, and verifies the **signature** over it with the verified certificate. This binds the exact tarball digest.
+
+  Only the hash and signature comparison of step 5 has been tried so far, on a published package (section 5, item 19). **Approval stays blocked until the complete verifier is implemented and passes the tests of section 11.** U-14 and U-15 are open gates (section 14).
+
+  **Missing or invalid evidence for any package blocks approval of all seven.** The stagings are rejected and the next step is decided. An npm version that changes the statement's layout also fails this check: it fails closed.
+- **The first staged release is a verification-only gate (amendment 3, maintainer decision).** It stays unapproved until all seven packages pass the complete verification above. Successful staging, or an attestation that is merely visible (in npm, the job log, or the transparency log), is never sufficient for approval. If the verification cannot be completed, the stagings are rejected.
+- **After approval (amendment 3, maintainer decision):** `release-verify.yml` must confirm that the registry still associates the provenance with each package, by the **same complete cryptographic verification** as before approval (section 6.8). If it is missing or invalid, the **release verification has failed**. It is never waived silently: the finding is recorded, the affected versions are deprecated where appropriate, and a corrective release follows (section 6.11).
+- **Direct publishing is not pre-authorized (amendments 2 and 3).** If the registry turns out to drop provenance from staged versions in general (U-1), a corrective release through the same staged path would lose it too. The alternative, a trust configuration that allows direct publish with `npm publish --provenance --access public` (documented to attach provenance [N1]), leaves the GitHub environment approval as the only human gate. It needs a separate maintainer approval at that point.
 
 ### 6.8 Workflow 5: post-publication verification (`release-verify.yml`)
 
@@ -455,9 +500,11 @@ It is separate, because the versions go live only after the maintainer approves 
   - `npm view <pkg>@<version>` exists;
   - `dist.integrity` equals the recorded sha512, so the **published bytes are the checked bytes**;
   - internal dependencies are exactly `<version>` and internal peers `^<version>`, with no `workspace:` or `catalog:`;
-  - `dist.attestations` is present (provenance). **[Inferred]** that this is the right registry field. On the first release, `npm audit signatures` output is the authority, and the field check is adjusted if needed;
+  - **provenance (amendment 3):** the registry serves an SLSA provenance attestation for the version (`/-/npm/v1/attestations/<pkg>@<version>`; npm's own publish attestation does not count). It passes the complete verification of section 6.7 (inclusion proof, signature, certificate chain, issuer, workflow identity), and it names the registry tarball's sha512, repository `Mahipkaushal/yoursearch`, `.github/workflows/release.yml`, `refs/tags/v<version>`, the tag's commit, and the run `release_run_id`. **Required for all seven;** missing or invalid is a failure;
   - `dist-tags.latest` is `<version>`.
-- A fresh project installs the seven packages from the registry, runs `npm audit signatures` (registry signatures and attestations), and runs the CLI smoke (`--version`, `init`, `build --strict`, `query`) by reusing `check-packages` with registry specifiers.
+- A fresh project installs the seven packages from the registry, runs `npm audit signatures` (registry signatures, and the validity of the attestations that exist; it does not fail when one is missing, so it supplements the provenance check and never replaces it), and runs the CLI smoke (`--version`, `init`, `build --strict`, `query`) by reusing `check-packages` with registry specifiers.
+- **Release-age rule (amendment 3):** `check-packages` installs with `--before` 7 days ago, which would exclude a version published minutes earlier. Here the seven names, and only those, are exempted with npm's `min-release-age-exclude`. Third-party dependencies keep the 7-day rule.
+- Run it the same day: the versions are already live, and the artifact is kept for 30 days. A failure cannot be undone, only corrected (section 6.11).
 - No write permission. The maintainer creates the GitHub Release by hand from `v0.1.0` with the changelog text (M-14), so no workflow needs `contents: write`.
 
 ### 6.9 First publication: the bootstrap (S3-D6, amended by V-1, V-3, V-4, V-5, V-12; needs authorization under TD-31 D-6)
@@ -494,14 +541,14 @@ The bootstrap has two phases. Phase A creates the packages with **code-free plac
 
 Steps:
 
-1. `npm login` again (security key).
-2. For each package: `npm trust github <pkg> --file release.yml --repo Mahipkaushal/yoursearch --env npm-publish`, stage only (or the npmjs.com form). The exact flags are confirmed against `npm trust --help` at that time. **The 2-day window starts here (V-4).** The stage run and the approval must both finish within it, because it is not documented whether staging alone counts as the "first successful publish".
+1. Confirm that the `npm-publish` environment exists **with its protections** (M-5). GitHub would otherwise create it unprotected on first use, and its name alone would satisfy npm (amendment 3). Then `npm login` again (security key).
+2. For each package: `npm trust github <pkg> --file release.yml --repo Mahipkaushal/yoursearch --env npm-publish --allow-stage-publish`, never `--allow-publish` (or the npmjs.com form). npm does not check the configuration when it is saved; an error appears only in the stage run. The exact flags are confirmed against `npm trust --help` at that time. **The 2-day (48-hour) window starts here (V-4).** An expired configuration must be deleted and created again, which starts a new window. The stage run and the approval must both finish within it, because it is not documented whether staging alone counts as the "first successful publish".
 3. `npm stage reject <id>` (2FA) for each placeholder staging. Then confirm that `npm stage list` shows nothing pending for the seven packages.
 4. Dispatch `release.yml` `mode=stage` on `v0.1.0`, and approve the `npm-publish` environment.
-5. `node scripts/verify-staged.ts` (V-12): the seven OIDC stagings exist, nothing else is pending, each staged tarball's sha512 equals the value in the release run's **job summary** (V-5), and each staging's provenance attestation is visible (amendment 2).
-6. Approve the seven stagings on npmjs.com with 2FA (batch, or one by one), **only if step 5 passed in full**. Otherwise reject them and decide the next step (the direct-publish fallback needs a separate approval).
+5. `node scripts/verify-staged.ts` (V-12): the seven OIDC stagings exist, nothing else is pending, each staged tarball's sha512 equals the value recorded by the release run (V-5), and each passes the complete attestation verification for that exact digest, repository, workflow, tag, and commit (amendment 3, section 6.7). Without a complete, tested verifier this step cannot pass. The first staged release exists only to be verified here: successful staging or a visible attestation is not enough (section 6.7).
+6. Approve the seven stagings on npmjs.com with 2FA (batch, or one by one), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. Otherwise reject them and decide the next step (the direct-publish fallback needs a separate approval).
 7. `npm logout`; confirm `~/.npmrc` holds no token.
-8. `release-verify.yml` with `version` and `release_run_id`. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
+8. `release-verify.yml` with `version` and `release_run_id`, the same day. If it fails, follow section 6.11. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
 
 Alternatives (section 16, S3-D6):
 
@@ -515,20 +562,23 @@ Alternatives (section 16, S3-D6):
 ### 6.10 Why ordinary pushes, PRs, and version PRs cannot publish
 
 1. No workflow except `release.yml` has `id-token: write`, and in `release.yml` only the `publish` job has it.
-2. `release.yml` has no `push`, `pull_request`, or `schedule` trigger. Only a person with write access can dispatch it, and only from the default branch's workflow definition.
-3. `publish` runs only when `mode == stage` **and** the ref is a tag. The environment `npm-publish` accepts only `v*` tags. The tag ruleset lets only the owner create `v*` tags.
+2. `release.yml` has no `push`, `pull_request`, or `schedule` trigger. Only a person with write access can dispatch it. **Corrected (amendment 3):** a dispatch runs the workflow file of the branch or tag selected, so a modified `release.yml` on a branch could be dispatched, and npm's trust configuration checks the file name but no branch or tag. The barrier is the environment (items 3 and 4).
+3. `publish` runs only when `mode == stage` **and** the ref is a tag. The environment `npm-publish` accepts only `v*` tags. The tag ruleset lets only the owner create `v*` tags. The environment must exist with these protections **before** any trusted publisher is configured, because GitHub creates a missing environment without protection (amendment 3). The preflight checks it.
 4. Environment approval by the maintainer is required. Admin bypass is off.
 5. The npm trusted publisher accepts only `release.yml` in this repository with environment `npm-publish`, and only for staging. Going live needs the maintainer's 2FA on npmjs.com.
 6. There is no npm token in the repository, its environments, or its secrets. After 0.1.0, tokens are disallowed per package.
 7. The preflight refuses a tag that does not match the lockstep version or is not on `main`. The publish job publishes only the seven checksummed tarballs produced by `verify` in the same run, iterating an explicit list of the seven names and failing on a missing or extra file (V-6).
-8. A workflow test (V-7) fails if any workflow other than the `publish` job, or any package script, runs `changeset publish`, `changeset git-tag`, `pnpm publish`, or `npm publish` (other than `--dry-run` in the rehearsal).
+8. A workflow test (V-7) fails if any workflow other than the `publish` job, or any package script, runs `changeset publish`, `changeset git-tag`, `pnpm publish`, `npm publish`, `npm stage publish` (other than `--dry-run` in the rehearsal), `npm stage approve`, or `npm dist-tag` (the last three added by amendment 3; `npm stage publish` is the command that actually uploads).
 9. **Outside CI** (not a technical barrier): the maintainer's local session can still publish after 2FA, even with tokens disallowed. The runbook therefore keeps sessions short: log in for the bootstrap and approvals only, and `npm logout` afterwards (V-3).
 
 ### 6.11 Rollback (review C-10; in `RELEASING.md`)
 
 | When | Action |
 | --- | --- |
-| Before approval | `npm stage reject` each staging. Nothing went live |
+| Partial stage run (amendment 3) | Some packages were staged and the job failed. A plain re-run would collide with the versions already staged: `npm stage reject` those first, then re-run the job |
+| Before approval | `npm stage reject` each staging. Nothing went live. If the fix needs a new commit, the retag rule of section 6.3 applies |
+| Partial approval (amendment 3) | Some of the seven are live. Approve the rest. If one cannot be approved, fix forward: deprecate the live versions where appropriate and release a new version of all seven. The tag never moves |
+| Provenance missing or invalid after approval (amendment 3) | Release verification failure, never waived silently. Record it, `npm deprecate` the affected versions where appropriate, and publish a corrective release under a new version. If the cause is the staged path itself, the corrective path needs a separate approval (section 6.7) |
 | After approval | Never unpublish to "fix" a release. Run `npm deprecate <pkg>@<version> "<reason>"`, release a patch through the same path, and move `latest` with `npm dist-tag` only if needed |
 | GitHub Release or tag | Immutable once the release is published (M-8). Fix forward with a new version |
 
@@ -567,10 +617,13 @@ Alternatives (section 16, S3-D6):
 | Licence allowlist (`check-licenses`) | CI test job (Linux Node 24), `release.yml` verify | hard |
 | Packed contents (`check-packages --contents-only`) | CI `packages` job (amendment 2) | hard |
 | Packed contents and independent install (full `check-packages`) | `release.yml` verify, node-lanes | hard |
-| `pnpm audit --prod --audit-level high` | `release.yml` verify only | hard (re-run on registry errors). An advisory without a fix passes only as a documented exception (TD-31, with a reason and a review date), through pnpm's audit ignore configuration; the exact pnpm 11 setting is confirmed at implementation (amendment 2) |
-| Tarball checksums (SHA-256) across jobs, also recorded in the job summary (V-5); registry `dist.integrity` (sha512) after publication | `release.yml`, `release-verify.yml` | hard |
+| `pnpm audit --prod --audit-level high` | `release.yml` verify only | hard (re-run on registry errors). An advisory without a fix passes only as a documented exception that the maintainer has explicitly approved (TD-31, with a reason and a review date; amendment 3), through pnpm's audit ignore configuration; the exact pnpm 11 setting is confirmed at implementation (amendment 2) |
+| Tarball checksums (SHA-256, sha512) across jobs, compared with `verify`'s job outputs and also recorded in the log and job summary (V-5, amendment 3); registry `dist.integrity` (sha512) after publication | `release.yml`, `release-verify.yml` | hard |
 | Staged tarballs equal the recorded sha512 before approval (V-12) | maintainer's local `verify-staged.ts` | hard (by procedure) |
-| Provenance generated (`--provenance`, V-2); provenance visible before approval (amendment 2); provenance present; `npm audit signatures` | `release.yml` publish; `verify-staged.ts`; `release-verify.yml` | hard |
+| Provenance generated (`--provenance`, V-2) | `release.yml` publish | hard |
+| Before approval: complete attestation verification (inclusion proof, signature, certificate chain, issuer, workflow identity) for the exact digest, repository, workflow, tag, and commit (amendment 3) | maintainer's local `verify-staged.ts` | hard (by procedure); blocks approval. **Not implemented:** approval is blocked until it is complete and tested |
+| After approval: the registry serves valid provenance for all seven; `npm audit signatures` in addition (amendment 3) | `release-verify.yml` | hard; a failure needs deprecation where appropriate and a corrective release |
+| `npm-publish` environment protections present (amendment 3) | `release.yml` preflight | hard in `stage` mode |
 | No publish command outside the publish job (V-7) | workflow test in Vitest | hard |
 | SHA-pinned actions; "Require actions to be pinned" setting | workflows; repository setting (M-4) | hard (after M-4) |
 | Dependabot for GitHub Actions | `.github/dependabot.yml` (S3-D14) | PRs through normal CI |
@@ -620,15 +673,15 @@ Not adopted for v0.1. SHA pins plus the "Require actions to be pinned to a full-
 | `.github/workflows/release.yml` (new) | jobs verify, node-lanes, rehearsal, publish |
 | `.github/workflows/release-verify.yml` (new) | post-publication verification |
 | `.github/dependabot.yml` (new, if S3-D14) | section 7.3 |
-| `scripts/release-preflight.ts` (new) + `scripts/test/release-preflight.test.ts` | tag, version, lockstep, changelog, pre mode, pending changesets, ancestry, fixed group = published list |
+| `scripts/release-preflight.ts` (new) + `scripts/test/release-preflight.test.ts` | tag, version, lockstep, changelog, pre mode, pending changesets, ancestry, fixed group = published list, no prerelease, environment protections; pipeline check versus release candidate in `dry-run` mode (amendment 3) |
 | `scripts/check-packages.ts` + `scripts/test/check-packages.test.ts` | `--out <dir>` (keep tarballs, write `SHA256SUMS` and `integrity.json`), `--from <dir>` (check existing tarballs), `--cli-only` (node lanes) |
-| `scripts/verify-published.ts` (new) + `scripts/test/verify-published.test.ts` | registry checks of section 6.8, with the `release_run_id` input (registry responses mocked in tests) |
+| `scripts/verify-published.ts` (new) + `scripts/test/verify-published.test.ts` | registry checks of section 6.8, with the `release_run_id` input, required provenance with signer checks, and the release-age exemption for the seven names (amendment 3) (registry responses mocked in tests) |
 | `scripts/make-bootstrap-tarballs.ts` (new) + `scripts/test/make-bootstrap-tarballs.test.ts` | V-1: seven code-free placeholder tarballs at `0.0.0-bootstrap.0` (manifest and README only; no code, `bin`, `exports`, or scripts); tests assert the exact file list and manifest of each |
-| `scripts/verify-staged.ts` (new) + `scripts/test/verify-staged.test.ts` | V-12: local pre-approval check (`npm stage list` / `view` / `download` for the seven packages, sha512 against the recorded values, nothing else pending, provenance visible per amendment 2); npm calls mocked in tests |
+| `scripts/verify-staged.ts` (new) + `scripts/test/verify-staged.test.ts` | V-12: local pre-approval check (`npm stage list` / `view` / `download` for the seven packages, sha512 against the recorded values, nothing else pending, and the complete attestation verification of section 6.7 per amendment 3); npm and log calls mocked in tests, with a recorded public entry and a test trust root as fixtures, and the cases of section 11. How it does the Sigstore checks is open (U-15); no dependency is added without a separate maintainer approval |
 | `pnpm-workspace.yaml` (only if an audit exception is needed) | a documented audit exception through pnpm's audit ignore setting (amendment 2); none is needed today (`pnpm audit --prod --audit-level high` clean on 2026-12-25) |
-| `scripts/test/workflows.test.ts` (new) | section 11 criteria 4 and 5, plus V-7: full-SHA pins with version comments; `id-token: write` only in the publish job; no `pull_request_target`, `workflow_run`, or extra secrets; no cache in release jobs; timeouts everywhere; no `changeset publish`, `changeset git-tag`, `pnpm publish`, or non-dry-run `npm publish` outside the publish job or in any package script |
-| `RELEASING.md` (new) | runbook: account prerequisites (V-10), version PR, full CI, dry run, tag, bootstrap phases A and B (first release only) with session hygiene (V-3), stage, pre-approval check (V-12), approvals, verification, GitHub Release, rollback |
-| `SECURITY.md` | supported versions (latest `0.1.x` minor once released; until then `main`); how to verify provenance (`npm audit signatures`); reporting text unchanged (works once M-1 is done) |
+| `scripts/test/workflows.test.ts` (new) | section 11 criteria 4 and 5, plus V-7: full-SHA pins with version comments; `id-token: write` only in the publish job; no `pull_request_target`, `workflow_run`, or extra secrets; no cache in release jobs; timeouts everywhere; no `changeset publish`, `changeset git-tag`, `pnpm publish`, or non-dry-run `npm publish` or `npm stage publish`, `npm stage approve`, or `npm dist-tag` outside the publish job or in any package script (amendment 3) |
+| `RELEASING.md` (new) | runbook: account prerequisites (V-10), version PR, full CI, dry run, tag, bootstrap phases A and B (first release only) with session hygiene (V-3), stage, pre-approval check (V-12), approvals and their order, verification, GitHub Release, rollback; the merge freeze, the retag rule, partial staging and approval, an expired trust configuration, and provenance failures (amendment 3) |
+| `SECURITY.md` | supported versions (latest `0.1.x` minor once released; until then `main`); how to verify provenance (the package page on npmjs.com for source commit and workflow, and `npm audit signatures`, stating that it does not report missing provenance; amendment 3); reporting text unchanged (works once M-1 is done) |
 | `CONTRIBUTING.md` | changesets for user-facing changes; new scripts; link to `RELEASING.md` |
 | `docs/TECHNICAL_DECISIONS.md` | TD-19 implemented; TD-31 open items 2 and 3 answered; S3 decisions; dependency admission record for `@changesets/cli` |
 | `docs/SECURITY_AND_PERFORMANCE.md` | section 2.11 status table (licence check and packed contents in CI, audit in release, publishing path, Dependabot for actions) |
@@ -654,19 +707,19 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | M-1 | **Enable private vulnerability reporting** | Repository Settings > Security and quality > Advanced Security > Private vulnerability reporting > Enable. Check: `GET /repos/Mahipkaushal/yoursearch/private-vulnerability-reporting` returns `"enabled": true` | Now (release blocker C-2) | RC |
 | M-2 | npm account hygiene | 2FA enabled for authorization and writes; local npm >= 11.15.0 (`npm --version`; local 11.21.3 qualifies) | Before M-3 | M-3, M-10 |
 | M-3 | **Create the free npm org `yoursearch`** (needs S3-D7, which changes D-2's "no org yet") | npmjs.com > profile menu > Add Organization > name `yoursearch` > Free plan. If refused or taken: stop; a fallback needs a new decision (D-2) | When the maintainer is ready to claim the namespace, and **before `milestone/m5-release` merges to `main`** (amendment 2) | M-10, any publish |
-| M-4 | Actions settings | Settings > Actions > General: (a) Actions permissions: allow only actions by GitHub plus `pnpm/action-setup` (an allowlist), and tick **Require actions to be pinned to a full-length commit SHA**, *only after the SHA-pinned workflows are on `main`* and after a branch run confirms that the setting accepts the local reusable call `./.github/workflows/ci-matrix.yml` (V-11); (b) Fork PR approval: **Require approval for all external contributors**; (c) Workflow permissions: **Read repository contents and packages permissions**; (d) untick **Allow GitHub Actions to create and approve pull requests** | (a) after the S3 merge to `main`; (b) to (d) now | - |
-| M-5 | **Create environment `npm-publish`** | Settings > Environments > New environment `npm-publish`. Required reviewers: Mahipkaushal. **Prevent self-review: off** (sole maintainer). Wait timer: none. Deployment branches and tags: Selected branches and tags > Add deployment branch or tag rule > Tag > `v*`. **Deselect** "Allow administrators to bypass configured protection rules". No secrets, no variables | Before the first stage run | publish job |
-| M-6 | Tag ruleset | Settings > Rules > Rulesets > New ruleset > New tag ruleset: name `release-tags`, enforcement Active, target `v*`, restrict creations, updates, deletions, block force pushes; bypass: repository admin (the owner) | Before tagging `v0.1.0` | - |
+| M-4 | Actions settings | Settings > Actions > General: (a) Actions permissions: allow only actions by GitHub plus `pnpm/action-setup` (an allowlist), and tick **Require actions to be pinned to a full-length commit SHA**, *only after the SHA-pinned workflows are on `main`*. Whether it accepts the local reusable call `./.github/workflows/ci-matrix.yml` can only be seen with the setting on (V-11, amendment 3): enable it, run CI once, and turn it off again if the call is refused; (b) Fork PR approval: **Require approval for all external contributors**; (c) Workflow permissions: **Read repository contents and packages permissions**; (d) untick **Allow GitHub Actions to create and approve pull requests** | (a) after the S3 merge to `main`; (b) to (d) now | - |
+| M-5 | **Create environment `npm-publish`** | Settings > Environments > New environment `npm-publish`. Required reviewers: Mahipkaushal. **Prevent self-review: off** (sole maintainer). Wait timer: none. Deployment branches and tags: Selected branches and tags > Add deployment branch or tag rule > Tag > `v*`. **Deselect** "Allow administrators to bypass configured protection rules". No secrets, no variables | Before tagging, and always **before any trusted publisher is configured** (amendment 3): GitHub creates a missing environment without protection | M-11, publish job |
+| M-6 | Tag ruleset | Settings > Rules > Rulesets > New ruleset > New tag ruleset: name `release-tags`, enforcement Active, target `v*`, restrict creations, updates, deletions, block force pushes; bypass: repository admin (the owner). The bypass is also what permits a recreated tag under the retag rule (section 6.3) | Before tagging `v0.1.0` | - |
 | M-7 | Branch ruleset for `main` | New branch ruleset: target default branch; require a pull request (0 approvals); required checks `validate / test (ubuntu-latest, Node 22)`, `(ubuntu-latest, Node 24)`, `(windows-latest, Node 22)`, `(windows-latest, Node 24)`, `validate / browsers (ubuntu-latest, Node 24)`, `validate / packages (ubuntu-latest, Node 24)`; block force pushes; restrict deletions. Not macOS or determinism (TD-27) | After S3 merges (the `packages` check must exist) | - |
 | M-8 | Release immutability | Settings > General > Releases > Enable release immutability | Before the `v0.1.0` GitHub Release | - |
 | M-9 | Dependency graph | Settings > Security and quality > Advanced Security > Dependency graph: confirm enabled (Dependabot and any later dependency review rely on it) | With S3-D14 | - |
-| M-10 | **First-publication bootstrap** (needs S3-D6) | Section 6.9. Phase A: `make-bootstrap-tarballs.ts`, `npm stage publish --access public --tag bootstrap` x7 of the code-free placeholders, `npm stage list`, `npm logout`. Phase B: `npm trust github` x7, `npm stage reject` x7 of the placeholders, `npm stage list` empty | Phase A: after M-3, authorized separately, before the merge to `main` (amendment 2). Phase B: release day, before the stage run | first publish |
+| M-10 | **First-publication bootstrap** (needs S3-D6) | Section 6.9. Phase A: `make-bootstrap-tarballs.ts`, `npm stage publish --access public --tag bootstrap` x7 of the code-free placeholders, `npm stage list`, `npm logout`. Phase B: `npm trust github ... --allow-stage-publish` x7, `npm stage reject` x7 of the placeholders, `npm stage list` empty | Phase A: after M-3, authorized separately, before the merge to `main` (amendment 2). Phase B: release day, before the stage run | first publish |
 | M-11 | Trusted publishers | Part of M-10 phase B step 2: `release.yml`, `Mahipkaushal/yoursearch`, environment `npm-publish`, stage only. **The stage run and the approval must both finish within 2 days** (V-4) | Release day | publish |
-| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings on npmjs.com with 2FA only if all seven match, nothing else is pending, and each provenance attestation is visible (amendment 2); `npm logout` | Each release | going live |
+| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings on npmjs.com with 2FA, in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15); `npm logout` | Each release | going live |
 | M-13 | Disallow tokens | Each package > Settings > Publishing access > "Require two-factor authentication and disallow tokens" | After `0.1.0` is live | - |
 | M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | After `release-verify.yml` | - |
 | M-15 | Dispatches and merges | Full CI dispatch on the release commit (IST morning, TD-27); `release.yml` dry-run, then stage; `release-verify.yml`; merging the milestone PR and the version PR | Release sequence | - |
-| M-16 | Decisions | Approve or amend section 16; confirm F-5 (TD-31 open item 6); choose the S6 handling of open item 5 | Before S3 implementation (section 16) and before the RC (section 12) | S3, RC |
+| M-16 | Decisions | **Done 2026-12-25** (amendments 2 and 3, sections 16.1 and 16.2). What remains is the separate authorizations listed in section 16.2 | - | - |
 
 | Claude Code can implement (after approval) | Only the maintainer can do |
 | --- | --- |
@@ -682,8 +735,8 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
    - age: pnpm enforces 7 days.
 
    Then write `.changeset/config.json` and the root scripts, plus a test that the fixed group equals the published list. In a throwaway clone, run a trial `changeset` + `changeset status --verbose` (seven at `0.1.0`), then `version-packages`: the lockfile stays unchanged and the tests pass. Discard the clone.
-2. **Scripts.** `release-preflight.ts`, the `check-packages` options, `verify-published.ts` (with `release_run_id`), `make-bootstrap-tarballs.ts` (V-1), `verify-staged.ts` (V-12), and `scripts/test/workflows.test.ts` (V-7), each with unit tests.
-3. **CI hardening.** Read the release notes of each upgraded action first (V-11). Then SHA pins and majors, permissions, timeouts, `check-licenses`, the `packages` job, the preflight step. Push, and the partial CI run must be green. Compare the determinism reports with the previous run: the action upgrades must not change artifacts.
+2. **Scripts.** `release-preflight.ts`, the `check-packages` options, `verify-published.ts` (with `release_run_id`), `make-bootstrap-tarballs.ts` (V-1), `verify-staged.ts` (V-12), and `scripts/test/workflows.test.ts` (V-7), each with unit tests. U-15 is settled before the attestation verifier is written; if the answer is a dependency, stop for the maintainer's approval (amendment 3).
+3. **CI hardening.** Read the release notes of each upgraded action first (V-11). Then SHA pins and majors, permissions, timeouts, `check-licenses`, the `packages` job, the preflight step. Push, and the partial CI run must be green. Compare the determinism reports with the previous run: the action upgrades must not change artifacts. The partial tier skips the determinism job, so S3 acceptance also needs a full CI run on the S3 head (amendment 3).
 4. **Release workflows.** `release.yml` and `release-verify.yml`. GitHub validates workflow syntax on push. Invalid files show as failed runs. **[Inferred]** a dispatch-only file shows no run when valid.
 5. **Dependabot** file (if S3-D14).
 6. **Documentation.** `RELEASING.md`, `SECURITY.md`, CONTRIBUTING, TD-19 and TD-31, SECURITY_AND_PERFORMANCE section 2.11, roadmap, and this plan's implementation record.
@@ -697,22 +750,39 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 2. The new script tests pass. They cover:
    - the preflight rejecting a wrong tag, a non-lockstep manifest, a missing changelog entry, pre mode, a pending changeset, and a fixed group that differs from the published list;
    - `check-packages --out` writing seven tarballs with correct SHA-256 and sha512 values, and `--from` rejecting a modified tarball;
-   - `verify-published` rejecting a wrong integrity, missing attestations, an internal range that is not exact, a wrong `latest`, and a `release_run_id` that is not a successful `release.yml` run on `v<version>`;
+   - `verify-published` rejecting a wrong integrity, missing provenance, provenance that fails the complete verification or comes from another repository, workflow, tag, commit, or run (amendment 3), an internal range that is not exact, a wrong `latest`, and a `release_run_id` that is not a successful `release.yml` run on `v<version>`;
    - `make-bootstrap-tarballs` producing seven tarballs that contain only `package.json` and `README.md`, at `0.0.0-bootstrap.0`, with no `bin`, `exports`, `main`, or scripts (V-1);
-   - `verify-staged` rejecting a staged sha512 mismatch, a missing staged package, and an extra pending staged version (V-12).
+   - `verify-staged` rejecting a staged sha512 mismatch, a missing staged package, and an extra pending staged version (V-12), and the attestation verifier passing every case in the table below (amendment 3);
+   - the preflight reporting a pipeline check, not a release candidate, for an unversioned commit in `dry-run` mode, and failing in `stage` mode when the environment's protections are missing (amendment 3).
 3. Trial versioning in a throwaway clone: `changeset status --verbose` lists exactly the seven packages at `0.1.0`, the lockfile is unchanged after `version-packages`, and the packed manifests carry `0.1.0` and `^0.1.0` (ui peer). Recorded in the implementation record; not committed.
 4. Every `uses:` in every workflow is a 40-character commit SHA with a version comment. A test or script (`scripts/test/workflows.test.ts`) asserts it.
-5. Only `release.yml` `publish` declares `id-token: write`. No workflow uses `pull_request_target`, `workflow_run`, or secrets other than `github.token`. No release job uses a cache. Every job has `timeout-minutes`. The publish step passes `--provenance --access public` and iterates the explicit seven names (V-2, V-6). No workflow outside the publish job, and no package script, runs `changeset publish`, `changeset git-tag`, `pnpm publish`, or a non-dry-run `npm publish` (V-7). The workflow test asserts all of this.
-6. The CI push run is green with the new `packages` job and the licence step. Determinism reports match the previous run. No Node 20 deprecation annotation remains.
+5. Only `release.yml` `publish` declares `id-token: write`. No workflow uses `pull_request_target`, `workflow_run`, or secrets other than `github.token`. No release job uses a cache. Every job has `timeout-minutes`. The publish step passes `--provenance --access public` and iterates the explicit seven names (V-2, V-6). No workflow outside the publish job, and no package script, runs `changeset publish`, `changeset git-tag`, `pnpm publish`, a non-dry-run `npm publish` or `npm stage publish`, `npm stage approve`, or `npm dist-tag` (V-7, amendment 3). The workflow test asserts all of this.
+6. The CI push run is green with the new `packages` job and the licence step, and a full CI run on the S3 head is green (amendment 3). Determinism reports match the previous run. No Node 20 deprecation annotation remains.
 7. Nothing is published, and no npm org, trusted publisher, token, environment, or setting is changed by Claude Code.
+8. The complete attestation verifier of section 6.7 is implemented, and every case below is tested (amendment 3). Until then no staged package may be approved. Passing these tests does not close U-14, which needs real staged packages.
+
+| Verifier test case | Expected result |
+| --- | --- |
+| Valid evidence: genuine entry, matching tarball, and matching expected identity | Accepted |
+| Valid evidence whose short-lived certificate has expired since signing | Accepted: validity is judged at the logged signing time |
+| Altered tarball (one bit changed) | Rejected |
+| Invalid signature | Rejected |
+| Missing inclusion proof; inclusion proof or checkpoint that does not verify | Rejected |
+| Certificate expired or not yet valid at the logged signing time | Rejected |
+| Invalid certificate: broken chain or untrusted root | Rejected |
+| Wrong issuer | Rejected |
+| Wrong repository; wrong workflow file | Rejected |
+| Wrong tag, or a branch instead of a tag; wrong commit | Rejected |
+| Missing log entry; log unreachable | Rejected |
+| Any one of the seven packages rejected | Approval of all seven blocked |
 
 **Deferred to S7/S8:**
 
 | Criterion | Requires |
 | --- | --- |
-| `release.yml` dry-run green on `main` (verify, node-lanes, rehearsal) | the merge |
+| `release.yml` dry-run green on `main` (verify, node-lanes, rehearsal), first as a pipeline check after the merge, then as the release candidate on the version-PR commit (amendment 3) | the merge; the version PR |
 | Bootstrap phase A (any time after the org) | M-0, M-3, M-10 |
-| Bootstrap phase B, stage run, `verify-staged.ts` match, approvals, `release-verify.yml` green: integrity equal, provenance present, `npm audit signatures` clean | M-5, M-10, M-11, M-12 |
+| Bootstrap phase B, stage run, `verify-staged.ts` match, approvals, `release-verify.yml` green: integrity equal, valid provenance served for all seven, `npm audit signatures` clean | M-5, M-10, M-11, M-12 |
 | The GitHub Release | M-14 |
 
 ## 12. Outstanding Engineering Decisions
@@ -730,8 +800,8 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 
 | ID | Risk | Likelihood / impact | Mitigation |
 | --- | --- | --- | --- |
-| R-1 | The registry drops a staged version's provenance on approval (U-1, narrowed: the client attaches it, [Source]) | Unknown / medium (TD-19 wants provenance) | `--provenance` makes generation itself fail loudly (V-2). Check before approval if `npm stage view` shows it, and after approval in `release-verify.yml`. If it is missing: later releases use the S3-D5 fallback |
-| R-2 | Provenance silently skipped by npm's automatic detection | Closed by V-2 (was: tarball behaviour, now verified in the source [S1, S3]) | Explicit `--provenance --access public`. The rehearsal job exercises `npm publish --dry-run <tarball>` |
+| R-1 | The registry drops a staged version's provenance on approval (U-1, narrowed: the client attaches it, [Source]) | Unknown / medium (TD-19 wants provenance) | `--provenance` makes generation itself fail loudly (V-2). The complete verification before approval, once implemented, shows that it was generated for the exact bytes, but not that the registry keeps it (amendment 3). `release-verify.yml` checks that after approval. If it is missing, `0.1.0` lacks it permanently: deprecate where appropriate and release a correction. A corrective path outside staging needs a separate approval |
+| R-2 | Provenance silently skipped by npm's automatic detection | Closed by V-2 (was: tarball behaviour, now verified in the source [S1, S3]) | Explicit `--provenance --access public`. The rehearsal cannot exercise it, because a dry run stops before provenance (amendment 3); the first `stage` run does |
 | R-3 | `yoursearch` is rejected as too similar to an existing name | Low / high (a rename touches config file name, directory, handshake, CSS prefixes; review section 3.1) | Surfaces at bootstrap phase A, which can run right after the org exists, long before the release (V-1). Rename only by a new D-2 decision |
 | R-4 | `@yoursearch` cannot be created as an org | Low / high | Surfaces at M-3. Fallback scope needs a new decision |
 | R-5 | A trusted publisher config expires (2 days) before its first publish | Medium / low | Configure trust on release day after the dry run; finish the stage run **and** the approval within 2 days, since it is undocumented which one counts (V-4); re-create if expired |
@@ -746,28 +816,36 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | R-14 | Bundled npm in the pinned Node 24 is below 11.15.0 | Low / low | The job asserts the version and fails. npm is not upgraded from the registry inside the publish job |
 | R-15 | A product version ships from a laptop through a bootstrap slip (approving a local staging, or a session `npm publish`) | Low / high (permanent: npm versions cannot be reused) | V-1: the local stagings are code-free placeholders at `0.0.0-bootstrap.0` under `bootstrap`; short sessions with `npm logout` (V-3); `verify-staged.ts` before every approval (V-12) |
 | R-16 | Single maintainer: one compromised account defeats both human gates | Low / high | Security-key 2FA on GitHub and npm, offline recovery codes, org 2FA requirement (M-0, V-10) |
-| R-17 | Tampering with the `release-tarballs` artifact as a whole (tarballs and `SHA256SUMS` together) | Low / high | Checksums also recorded in the job summary and compared out of band (V-5, V-12); registry integrity compared afterwards |
+| R-17 | Tampering with the `release-tarballs` artifact as a whole (tarballs and `SHA256SUMS` together) | Low / high | Checksums passed as job outputs and recorded in the log and job summary, compared in `publish` and out of band (V-5, V-12, amendment 3); registry integrity compared afterwards |
+| R-18 | The first `stage` run fails, because OIDC, trust, provenance, and staging cannot be rehearsed (amendment 3) | Medium / low (nothing is live) | Reject what was staged, fix, and apply the retag rule (section 6.3). Watch the 2-day trust window |
+| R-19 | The transparency log is unavailable, or a new npm version changes the statement layout, so valid stagings cannot be verified (amendment 3) | Low / low | The check fails closed. Retry, or update the script and its tests; never approve without the evidence |
+| R-20 | The complete attestation verifier takes longer than expected, needs a dependency that is not approved, or does not work on staged packages (U-14, U-15; amendment 3) | Medium / medium (delays the release) | Settle U-15 first. Approval stays blocked; the check is never reduced to the partial test of section 5, item 19 |
 
 ## 14. Unresolved Questions
 
 | ID | Question | Settled by |
 | --- | --- | --- |
-| U-1 | *Narrowed (V-13):* the client attaches provenance to a staged OIDC publish ([Source] [S1, S3]). Open: does the registry keep it through approval and serve it afterwards, and does `npm stage view` show it before approval? | First release. Amendment 2: approval requires the attestation to be visible before approval; `release-verify.yml` confirms it after |
+| U-1 | *Narrowed again (amendment 3):* does the registry keep a staged version's provenance through approval and serve it afterwards? Whether npm shows it **before** approval no longer matters: the complete attestation verification (section 6.7, still to be implemented) replaces that rule | First release, `release-verify.yml`. If not: release verification failure (section 6.11) |
 | U-2 | *Closed for the client (V-13):* `npm stage publish` accepts a tarball path and uses the same provenance code ([Source] [S1]; [N4]). Remaining only: confirm the bundled npm 11.x CLI help at implementation | Implementation |
 | U-3 | After the bootstrap stagings are rejected, does the `0.0.0-stage` placeholder remain, and with which dist-tag until `0.1.0` is approved? (The phase B order does not depend on it) | Bootstrap phase B (M-10) |
 | U-4 | Is the `@yoursearch` scope free? | M-3 |
 | U-5 | Does `yoursearch` pass npm's similarity check? | M-10 |
-| U-6 | Are the SHA-pin policy, the event-policy section, and lockfile enforcement available on personal repositories? | M-4 (the setting is visible or not) |
-| U-7 | Does an owner bypass work in a personal repository's tag ruleset? | M-6 |
+| U-6 | Are the SHA-pin policy and the event-policy section available on personal repositories? (Lockfile enforcement: not needed, S3-D13 deferred) | M-4 (the setting is visible or not) |
+| U-7 | Does an owner bypass work in a personal repository's tag ruleset? The retag rule also depends on it (amendment 3) | M-6 |
 | U-8 | Can a job with only `id-token: write` download its run's artifacts? | `rehearsal` job (dry run on `main`) |
 | U-9 | How long does an unapproved staged version last? | npm docs or support; not needed for the plan |
 | U-10 | O-1 and O-5 decisions | *Resolved 2026-12-25 (amendment 2):* O-1 option B, O-5 confirmed (TD-31) |
 | U-11 | What counts as the "first successful publish" for the 2-day trust expiry: a staged publish, or its approval? (V-4) | npm docs or support; the plan assumes approval |
-| U-12 | Does the pin-enforcement setting accept the local reusable workflow call? (V-11) | A branch run before M-4 (a) |
+| U-12 | Does the pin-enforcement setting accept the local reusable workflow call? (V-11) GitHub documents that reusable workflows may be referenced by tag, but says nothing about local calls | A CI run with the setting on, during M-4 (a) (amendment 3) |
+| U-13 | Can the `verify` job's token (`contents: read`, `actions: read`) read the environment's protection rules? (amendment 3) | The first dry run after M-5. If not, the check is manual: section 6.9, phase B step 1 |
+| U-14 | **Gate, open (amendment 3).** Does the complete attestation verification work for these seven packages? So far only digest binding was tried, on one published, unscoped package released from a branch. Scoped names, a tag, staged tarballs, and the full verification are untested | The first `stage` run, with the complete verifier. No approval before it passes for all seven |
+| U-15 | **Gate, open (amendment 3).** How does the verifier check the inclusion proof, the certificate chain, and the identity? Candidates: the Sigstore code bundled with npm, a development dependency, or an own implementation. The bundled copy is internal to npm and must not be assumed reusable: its API, versioning, and supportability have to be verified first. TD-31 D-12 admits only `@changesets/cli` for S3 | Before the verifier is written in S3. **Any dependency needs a separate maintainer approval** and an admission record. No approval of a staged package while this is open |
 
 ## 15. Explicit Non-Goals
 
 - No package is published by S3, and no RC is published in v0.1 (TD-31 D-6). No npm token, secret, or credential is created at any point of this plan.
+- No direct `npm publish` of a release without a separate maintainer approval (amendments 2 and 3).
+- No new dependency for the attestation verifier without a separate maintainer approval, and no approval of a staged package on partial evidence (amendment 3).
 - No `changesets/action`, version-PR bot, or `changeset publish` / `changeset git-tag`.
 - No GitHub Pages workflow (S5), and no consumer-journey browser lanes or Vite dev-server test (S4). S3 adds only the Node-level `packages` job.
 - No Dependabot for npm, no Renovate, no workflow lockfile, no GitHub artifact attestations, no dependency-review action, no `CODEOWNERS`. No workflow linter dependency (actionlint, zizmor) under the admission policy for v0.1.
@@ -776,32 +854,32 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 
 ## 16. Decision Table
 
-| ID | Decision | Recommendation | Rationale | Evidence | Maintainer approval |
+| ID | Decision | Recommendation | Rationale | Evidence | Maintainer decision (amendments 2 and 3) |
 | --- | --- | --- | --- | --- | --- |
-| S3-D1 | Versioning tool and configuration | Changesets v3, `@changesets/cli` **3.2.0** exact; `fixed` group of the seven; `access: public`; `baseBranch: main`; default changelog; `privatePackages` off; local `version-packages` script that also runs `generate-versions.ts` | TD-19 and D-5; v3 avoids the peer-to-major trap; default changelog needs no token | [C1, C2, C4, C5, C7]; [Repo] section 3.2 | **Yes** (exact version under D-12) |
-| S3-D2 | Role of Changesets in publishing | Versioning and changelogs only. Never `changeset publish` or `git-tag` | `publish` publishes any unpublished version (0.0.0 risk), creates seven tags, and packs from source rather than the checked tarballs | [C1, C5] | **Yes** |
-| S3-D3 | Tagging | One annotated `v<version>` tag by the maintainer on the merged release commit; tag ruleset; GitHub Release by the maintainer | D-5 one tag; Changesets cannot produce it | [C1, C5]; [G11, G15] | No (implements D-5); confirm |
-| S3-D4 | Publishing mechanism | Pack once with pnpm in `verify`; check those tarballs; checksum them (artifact and job summary, V-5); publish them with the npm CLI as `npm stage publish --provenance --access public <tarball>`, iterating the explicit seven names (V-2, V-6); compare registry integrity afterwards | The published bytes are the tested bytes; npm CLI is the reference for trusted and staged publishing; tarball specs and integrity over the tarball bytes are verified in the source; explicit provenance fails loudly instead of silently | [P1 to P3, N1, N11]; [Source] [S1 to S3]; [Repo] `check-packages` | **Yes** |
-| S3-D5 | Staged publishing for every release | Trusted publishers allow staging only; CI stages; the maintainer runs `verify-staged.ts` (V-12) and approves on npmjs.com with 2FA. Fallback if the registry drops staged provenance (U-1): direct `npm publish --provenance` from the protected job | npm recommends staging-only configs; adds a 2FA human gate; survives the 2027 token change | [N1, N3, N4, N7, N10] | **Yes** (including the fallback) |
-| S3-D6 | First-publication path | Amended (V-1): the two-phase bootstrap of section 6.9. Phase A, right after the org: local `npm stage publish` of seven **code-free placeholders** at `0.0.0-bootstrap.0` under tag `bootstrap` (2FA session, no token), then `npm logout`. Phase B, release day: `npm trust` (stage only), reject the placeholders, OIDC stage run, `verify-staged.ts`, approval, all within 2 days (V-4), with session hygiene (V-3) | Trusted publishing cannot create packages; no product code is staged from a laptop, so no slip can ship `0.1.0` without provenance; names are claimed and a similarity rejection surfaces early; no token | [N2, N3, N4, N5, C3] | **Yes** (TD-31 D-6 requires separate authorization) |
-| S3-D7 | Namespace verification and reservation | The maintainer creates the free npm org `yoursearch` (2FA). The unscoped name is created by the bootstrap | The scope can only be verified and reserved by creating it; D-2 currently says no org yet | [N13, N14]; [Repo] 404s | **Yes** (amends D-2) |
-| S3-D8 | Release trigger and environment | `workflow_dispatch` only, `mode` dry-run (default) or stage; environment `npm-publish`: tag rule `v*`, maintainer as reviewer, Prevent self-review off, admin bypass off, no wait timer, no secrets | Deliberate dispatch plus approval; tags limit the publishable refs; self-review would lock out the sole maintainer | [G7, G8] | **Yes** |
-| S3-D9 | Release preconditions | Preflight (tag = version, on `main`, lockstep, changelog, no pre mode); successful full CI on the SHA; licence check; `pnpm audit --prod --audit-level high`; `check-packages`; Node 22.18.0 and 26 CLI lanes; no caches | TD-27 G-1, G-6; C-4, C-5; D-13 | [Repo]; review section 12 | **Yes** (audit threshold) |
-| S3-D10 | Post-publication verification | Separate `release-verify.yml` with inputs `version` and `release_run_id` (V-8): integrity against that run's recorded values, exact ranges, provenance, `latest`, `npm audit signatures`, registry CLI smoke; GitHub Release by hand | Versions go live only after the npm approval; no workflow needs write access | [N1, N11] | **Yes** |
-| S3-D11 | CI hardening | SHA pins at current majors (section 7.1) with comments, after reading each upgraded action's release notes; explicit job permissions; timeouts; no `pull_request_target`; release jobs cacheless; pin enforcement enabled only after a branch run confirms the local reusable call is accepted (V-11) | C-11 and A-10; removes the Node 20 warnings; cache-poisoning guidance | [G1, G3, G16]; [Repo] annotation | **Yes** (C-11 deferred the CI part) |
-| S3-D12 | CI integration of the S2 checks | `check-licenses` in the Linux Node 24 test job; new `packages (ubuntu-latest, Node 24)` job with `build:publish` + `check-packages`, both tiers | Catches packaging regressions on every PR; S2 placed the packed check in S4, and S3 moves it earlier because the release depends on it | [Repo] section 3.4 | **Yes** (moves an S4 item) |
-| S3-D13 | Workflow lockfile | Not in v0.1; SHA pins + the pin-enforcement setting | Needs the `gh` extension, personal coverage unclear, reusable calls unlocked | [G4] | No; confirm |
-| S3-D14 | Automated updates | Dependabot for `github-actions` only (weekly, grouped, 7-day cooldown); npm ecosystem deferred | SHA pins need maintenance; npm updates conflict with the age rule and the TS hold | [G12]; review C-12 | **Yes** (C-12 was deferred) |
-| S3-D15 | Dependency review and artifact attestations | Not in v0.1 | Licence and audit checks plus npm provenance cover the release; fewer moving parts | [G13, G14] | No |
-| S3-D16 | Release candidates | RC = commit on `main` with the full CI tier and a `release.yml` dry run; nothing published; no `v*-rc` tags | D-6; npm requires an explicit `--tag` for prereleases (V-9; the "first publication takes `latest`" remark is from the Changesets guide, not npm) | [N4]; [C6]; TD-31 | No (implements D-6); confirm |
-| S3-D17 | Version PR | Local procedure on `release/v<version>`, PR to `main`, CI preflight; no bot | D-5 local versioning; avoids write-permission workflows | [C6]; [G2] | No (implements D-5) |
-| S3-D18 | Documentation | `RELEASING.md` (runbook with account prerequisites V-10 and session hygiene V-3, rollback C-10); `SECURITY.md` supported versions and provenance check (C-3); TD-19, TD-31, SECURITY 2.11 updates | Review C-3 and C-10; TD-31 open items 2 and 3 answered | review section 5.C | No |
-| S3-D19 | Account security and repository protections before the first release | M-0, M-1, M-4 to M-9 as in section 9 | Private reporting is a blocker; tag, branch, and release protections make the controls of section 6.10 effective | [G2, G7, G10, G11, G15]; [Repo] | **Yes** (maintainer performs) |
-| S3-D20 | Outstanding engineering items | O-1 and O-5 decided before the RC; O-2 and O-3 documented limitations in the S5 guide; O-4 change freeze within unchanged budgets | Section 12 | [Repo]; SECURITY section 2.4, 3.4 | **Yes** |
+| S3-D1 | Versioning tool and configuration | Changesets v3, `@changesets/cli` **3.2.0** exact; `fixed` group of the seven; `access: public`; `baseBranch: main`; default changelog; `privatePackages` off; local `version-packages` script that also runs `generate-versions.ts` | TD-19 and D-5; v3 avoids the peer-to-major trap; default changelog needs no token | [C1, C2, C4, C5, C7]; [Repo] section 3.2 | **Approved** (amendment 3) |
+| S3-D2 | Role of Changesets in publishing | Versioning and changelogs only. Never `changeset publish` or `git-tag` | `publish` publishes any unpublished version (0.0.0 risk), creates seven tags, and packs from source rather than the checked tarballs | [C1, C5] | **Approved** (amendment 3), with the wider command test (V-7) |
+| S3-D3 | Tagging | One annotated `v<version>` tag by the maintainer on the merged release commit; tag ruleset; GitHub Release by the maintainer; the tag may be recreated only under the retag rule (section 6.3) | D-5 one tag; Changesets cannot produce it | [C1, C5]; [G11, G15] | **Approved** (amendment 3), with the retag rule |
+| S3-D4 | Publishing mechanism | Pack once with pnpm in `verify`; check those tarballs; checksum them (job outputs, log, job summary, and artifact; V-5, amendment 3); publish them with the npm CLI as `npm stage publish --provenance --access public <tarball>`, iterating the explicit seven names (V-2, V-6); compare registry integrity afterwards | The published bytes are the tested bytes; npm CLI is the reference for trusted and staged publishing; tarball specs and integrity over the tarball bytes are verified in the source; explicit provenance fails loudly instead of silently | [P1 to P3, N1, N11]; [Source] [S1 to S3]; [Repo] `check-packages` | **Approved** (amendment 3), with the amended digest, rehearsal, and recovery rules |
+| S3-D5 | Staged publishing for every release | Trusted publishers allow staging only; CI stages; the maintainer runs `verify-staged.ts` (V-12) and approves on npmjs.com with 2FA. Fallback if the registry drops staged provenance (U-1): direct `npm publish --provenance` from the protected job | npm recommends staging-only configs; adds a 2FA human gate; survives the 2027 token change | [N1, N3, N4, N7, N10] | **Approved** (amendment 2) as the standard method, **without** the fallback, which needs a separate approval. Pre-approval provenance rule: amendment 3; approval is blocked until the complete verifier is implemented and tested |
+| S3-D6 | First-publication path | Amended (V-1): the two-phase bootstrap of section 6.9. Phase A, right after the org: local `npm stage publish` of seven **code-free placeholders** at `0.0.0-bootstrap.0` under tag `bootstrap` (2FA session, no token), then `npm logout`. Phase B, release day: `npm trust` (stage only), reject the placeholders, OIDC stage run, `verify-staged.ts`, approval, all within 2 days (V-4), with session hygiene (V-3) | Trusted publishing cannot create packages; no product code is staged from a laptop, so no slip can ship `0.1.0` without provenance; names are claimed and a similarity rejection surfaces early; no token | [N2, N3, N4, N5, C3] | Phase A approved in principle (amendment 2). **Not authorized:** phase A and the trusted-publisher setup each need a separate authorization |
+| S3-D7 | Namespace verification and reservation | The maintainer creates the free npm org `yoursearch` (2FA). The unscoped name is created by the bootstrap | The scope can only be verified and reserved by creating it; D-2 currently says no org yet | [N13, N14]; [Repo] 404s | Decided in timing only (amendment 2): before the merge to `main`. **Not authorized** |
+| S3-D8 | Release trigger and environment | `workflow_dispatch` only, `mode` dry-run (default) or stage; environment `npm-publish`: tag rule `v*`, maintainer as reviewer, Prevent self-review off, admin bypass off, no wait timer, no secrets | Deliberate dispatch plus approval; tags limit the publishable refs; self-review would lock out the sole maintainer | [G7, G8] | **Approved** (amendment 3); the environment must be protected before any trust configuration |
+| S3-D9 | Release preconditions | Preflight (tag = version, on `main`, lockstep, changelog, no pre mode); successful full CI on the exact release commit; licence check; `pnpm audit --prod --audit-level high`; `check-packages`; Node 22.18.0 and 26 CLI lanes; no caches in release jobs | TD-27 G-1, G-6; C-4, C-5; D-13 | [Repo]; review section 12 | **Confirmed in full** (amendment 3); audit policy since amendment 2 |
+| S3-D10 | Post-publication verification | Separate `release-verify.yml` with inputs `version` and `release_run_id` (V-8): integrity against that run's recorded values, exact ranges, valid provenance for all seven (digest, repository, workflow, tag, commit; amendment 3), `latest`, `npm audit signatures`, registry CLI smoke; GitHub Release by hand | Versions go live only after the npm approval; no workflow needs write access | [N1, N11] | **Approved** (amendment 3), with required provenance and the release-age exemption |
+| S3-D11 | CI hardening | SHA pins at current majors (section 7.1) with comments, after reading each upgraded action's release notes; explicit job permissions; timeouts; no `pull_request_target`; release jobs cacheless; pin enforcement enabled after the merge, with a CI run to confirm that the local reusable call is accepted (V-11, amendment 3) | C-11 and A-10; removes the Node 20 warnings; cache-poisoning guidance | [G1, G3, G16]; [Repo] annotation | **Approved** (amendment 3); a full CI run on the S3 head is required |
+| S3-D12 | CI integration of the S2 checks | `check-licenses` in the Linux Node 24 test job; new `packages (ubuntu-latest, Node 24)` job with `build:publish` + `check-packages`, both tiers | Catches packaging regressions on every PR; S2 placed the packed check in S4, and S3 moves it earlier because the release depends on it | [Repo] section 3.4 | **Approved, changed** (amendment 2): `--contents-only` in CI, the full check in release validation |
+| S3-D13 | Workflow lockfile | Not in v0.1; SHA pins + the pin-enforcement setting | Needs the `gh` extension, personal coverage unclear, reusable calls unlocked | [G4] | **Approved** (amendment 3): deferred past v0.1 |
+| S3-D14 | Automated updates | Dependabot for `github-actions` only (weekly, grouped, 7-day cooldown); npm ecosystem deferred | SHA pins need maintenance; npm updates conflict with the age rule and the TS hold | [G12]; review C-12 | **Approved** (amendment 2) |
+| S3-D15 | Dependency review and artifact attestations | Not in v0.1 | Licence and audit checks plus npm provenance cover the release; fewer moving parts. An attestation made in `verify` would also give `id-token: write` to a job that runs repository code | [G13, G14] | **Approved** (amendment 3): deferred past v0.1. A report-only audit of development dependencies may be added at implementation; it never blocks |
+| S3-D16 | Release candidates | RC = the merged version-PR commit on `main` with the full CI tier and a `release.yml` dry run on that commit (amendment 3); nothing published; no `v*-rc` tags | D-6; npm requires an explicit `--tag` for prereleases (V-9; the "first publication takes `latest`" remark is from the Changesets guide, not npm) | [N4]; [C6]; TD-31 | **Approved** (amendment 3) |
+| S3-D17 | Version PR | Local procedure on `release/v<version>`, PR to `main`, CI preflight; no bot; merges to `main` frozen from the version PR until the tag is pushed (amendment 3) | D-5 local versioning; avoids write-permission workflows | [C6]; [G2] | **Approved** (amendment 3), with the merge freeze |
+| S3-D18 | Documentation | `RELEASING.md` (runbook with account prerequisites V-10 and session hygiene V-3, rollback C-10); `SECURITY.md` supported versions and provenance check (C-3); TD-19, TD-31, SECURITY 2.11 updates | Review C-3 and C-10; TD-31 open items 2 and 3 answered | review section 5.C | **Approved** (amendment 3), with the additions of section 8 |
+| S3-D19 | Account security and repository protections before the first release | M-0, M-1, M-4 to M-9 as in section 9 | Private reporting is a blocker; tag, branch, and release protections make the controls of section 6.10 effective | [G2, G7, G10, G11, G15]; [Repo] | **Approved** (amendment 3); the maintainer performs them in the order of section 16.2 |
+| S3-D20 | Outstanding engineering items | O-1 and O-5 decided before the RC; O-2 and O-3 documented limitations in the S5 guide; O-4 change freeze within unchanged budgets | Section 12 | [Repo]; SECURITY section 2.4, 3.4 | O-1 and O-5 decided (amendment 2). O-2 to O-4 stand as recorded in section 12, with no separate decision |
 
 ### 16.1 Maintainer Decisions (2026-12-25, amendment 2)
 
-Recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the review's section 8.1. The table above is kept as proposed; where a decision differs, the text of the affected sections was amended (section 18, amendment 2).
+Recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the review's section 8.1. Where a decision differs from the proposal, the text of the affected sections was amended (section 18, amendment 2). The table above now shows the outcome of each decision.
 
 | Decision | Outcome |
 | --- | --- |
@@ -809,7 +887,7 @@ Recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the revie
 | S3-D7 (organization) | Deferred until the maintainer is ready, but created before `milestone/m5-release` merges to `main` |
 | S3-D6 (bootstrap) | Phase A approved in principle; authorized separately after the organization exists, before the merge to `main` |
 | S3-D5 (staged publishing) | Adopted as the standard release method. **The direct-publish fallback is not pre-authorized** and needs a separate approval |
-| V-2 (provenance) | Mandatory; fail if missing. A staged version is approved only if its provenance attestation is visible before approval |
+| V-2 (provenance) | Mandatory; fail if missing. *The approval rule of this amendment (attestation visible in npm before approval) is replaced by section 16.2, item 1* |
 | S3-D9 (audit) | Block high and critical; an advisory without a fix passes only as a documented exception (reason, review date) |
 | S3-D12 (CI package checks) | **Changed:** `--contents-only` on PRs and pushes; the full consumer installation only in release validation |
 | Merge to `main` | After S6, at RC readiness |
@@ -817,7 +895,37 @@ Recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the revie
 | S3-D20, O-1 | Option B: capacity in index bytes; the existing 10,000-document corpus as a diagnostic (TD-31 D-9 amended) |
 | S3-D20, O-5 | F-5 confirmed: functional failures block; performance is reported separately |
 
-Not decided in this round, and still governed by the table above: S3-D1 to S3-D4, S3-D8, S3-D10, S3-D11, S3-D13, and S3-D15 to S3-D19. They are part of the final decision review before S3 implementation.
+Not decided in that round: S3-D1 to S3-D4, S3-D8, S3-D10, S3-D11, S3-D13, and S3-D15 to S3-D19, and S3-D9 beyond its audit policy. All were decided in the final decision review (section 16.2).
+
+### 16.2 Final Maintainer Decisions (2026-12-25, amendment 3)
+
+Recorded in TD-31 ("M5 S3 final decisions") and the review's section 8.2.
+
+1. **Provenance (S3-D4, S3-D5, S3-D10).** Before approval, all seven staged packages need a valid signed attestation in the Sigstore transparency log, verified for the exact tarball digest, repository, release workflow, tag, and commit. This needs successful cryptographic verification of the inclusion proof, signature, certificate chain, issuer, and expected workflow identity. Missing or invalid evidence blocks approval, and approval stays blocked until the complete verifier is implemented and tested. What exists today is partial evidence of digest binding (section 5, item 19). **The first staged release is a verification-only gate:** it stays unapproved until all seven packages pass, and neither successful staging nor a visible attestation is sufficient. After approval, the registry must still associate the provenance with each package, and it must pass the same complete cryptographic verification. If it does not, that is a release verification failure, never waived silently: deprecation where appropriate, and a corrective release (sections 6.7, 6.8, 6.11).
+2. **Retag rule (S3-D3).** Section 6.3.
+3. **S3-D1, D2, D4, D8, D10, D11, D13, D15 to D19** approved with the amendments and safeguards of the final decision brief, folded into the sections above.
+4. **S3-D9 confirmed in full:** the preflight checks the release prerequisites; full CI passes on the exact release commit; Node 22.18.0 and Node 26 are validated; release jobs use no caches; high and critical advisories in production dependencies block the release unless an explicitly documented exception is approved.
+5. **Preserved:** Changesets never publishes or creates tags. Direct publishing is not pre-authorized.
+
+**Order of the protections (S3-D19):**
+
+| When | Actions |
+| --- | --- |
+| Now | M-0 account security, M-1 private vulnerability reporting, M-4 (b) to (d) |
+| With Dependabot | M-9 dependency graph |
+| After the merge to `main` | M-4 (a) pin enforcement, M-7 branch ruleset |
+| Before tagging | M-5 environment, M-6 tag ruleset |
+| Before the GitHub Release | M-8 release immutability |
+
+**Dependencies between the decisions:**
+
+- S3-D1 -> D17 -> D16 -> D3 -> D4 -> D10: each step relies on evidence from the exact commit of the step before.
+- S3-D8 and M-5 -> trusted publishers (M-11) -> D4: the environment is protected before trust exists.
+- S3-D11 -> M-4 (a): the pinned workflows reach `main` first, or CI there fails.
+- U-15 -> the complete verifier and its tests -> U-14 on the first `stage` run -> the approval (M-12): each is a gate for the next.
+- S3-D10 -> S3-D5: if the registry drops staged provenance, a corrective release through staging would lose it too, and the direct-publish alternative needs its own approval.
+
+**Still separately unauthorized:** S3 implementation; the npm organization (M-3); bootstrap phase A (M-10); the trusted-publisher setup (M-11). Publication needs the release-day approvals (M-12).
 
 ## 17. Sources (all accessed 2026-12-25)
 
@@ -885,6 +993,9 @@ Not decided in this round, and still governed by the table above: S3-D1 to S3-D4
 - [S1] `lib/commands/stage/publish.js` (`class StagePublish extends Publish`) and `lib/commands/publish.js` (tarball specs, scripts only for directory specs, the stage branch): https://github.com/npm/cli/blob/latest/lib/commands/publish.js
 - [S2] `lib/utils/oidc.js` (automatic provenance enablement: `repository_visibility === 'public'` and `libaccess.getVisibility`; errors logged as "Failed to set provenance"): https://github.com/npm/cli/blob/latest/lib/utils/oidc.js
 - [S3] `workspaces/libnpmpublish/lib/publish.js` (integrity over the tarball bytes, the provenance bundle, the stage route, `access: public` for provenance on new packages) and `workspaces/libnpmpack/lib/index.js`: https://github.com/npm/cli/blob/latest/workspaces/libnpmpublish/lib/publish.js
+- [S4] `lib/trust-cmd.js` and `lib/commands/trust/github.js` (permission flags, checked claims; amendment 3): https://github.com/npm/cli/blob/latest/lib/trust-cmd.js
+- [S5] `lib/utils/verify-signatures.js` (`npm audit signatures`; amendment 3): https://github.com/npm/cli/blob/latest/lib/utils/verify-signatures.js
+- [S6] `workspaces/libnpmpublish/lib/provenance.js` (statement layout; the same file at tag `v11.21.3` is identical; amendment 3): https://github.com/npm/cli/blob/latest/workspaces/libnpmpublish/lib/provenance.js ; the log entry read for the partial test of section 5, item 19 (its inclusion proof and certificate chain were not verified): https://rekor.sigstore.dev/api/v1/log/entries?logIndex=4424130414
 - [N4] also covers the `npm-stage` documentation source: https://github.com/npm/cli/blob/latest/docs/lib/content/commands/npm-stage.md
 
 ## 18. Amendment Log (2026-12-25)
@@ -924,3 +1035,27 @@ The maintainer decided items 2 to 12 of the review's section 8. They are recorde
 | Organization and phase A before the merge to `main` | Timing of M-3 and M-10 phase A | 6.9, 9 (M-3, M-10), 16.1 |
 | O-1 option B; O-5 confirmed | Section 12 rows decided; U-10 resolved | 1 (item 8), 12, 14, 16.1 |
 | Staged publishing standard; Dependabot weekly; merge after S6; S3 implementation after a final review | Confirmations of the existing recommendations | 16.1 |
+
+### Amendment 3: final maintainer decisions (2026-12-25)
+
+The maintainer decided all remaining S3 items after the final decision review, which also found the contradictions corrected here. Recorded in TD-31 ("M5 S3 final decisions"), the review's section 8.2, and section 16.2. **S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup each remain separately unauthorized.**
+
+| Decision or correction | Change in this plan | Sections changed |
+| --- | --- | --- |
+| Provenance before approval | Complete cryptographic verification against the transparency log (inclusion proof, signature, certificate chain, issuer, workflow identity, tag, commit, digest) replaces "visible in npm" (amendment 2) | 1 (item 2), 5 (18, 19), 6.1, 6.7, 6.9, 7.2, 8, 9 (M-12), 11, 13 (R-1, R-19), 14 (U-1, U-14, U-15), 16 |
+| First staged release | A verification-only gate until all seven packages pass the complete verification; the same standard applies before and after approval | 6.7, 6.8, 6.9, 16.2 |
+| Status of the evidence | The experiment is recorded as partial evidence of digest binding on a published package, not as provenance verification. Approval is blocked until the complete verifier is implemented and tested; explicit test cases; U-14 and U-15 are open gates; no dependency without a separate approval | 1 (item 2), 5 (18, 19), 6.7, 6.9, 7.2, 8, 9 (M-12), 10, 11 (item 8), 13 (R-20), 14, 15, 16, 17 ([S6]) |
+| Provenance after approval | Required for all seven, with signer checks; a failure needs deprecation where appropriate and a corrective release. `npm audit signatures` is no longer the authority, because it does not report missing provenance | 4.1 (row 9), 6.7, 6.8, 6.11, 7.2, 8, 11, 16 |
+| Retag rule (S3-D3) | Conditions and repeated validation; "live" means at the version being released | 6.3, 6.11, 9 (M-6), 13 (R-18), 14 (U-7), 16 |
+| Digest source (S3-D4) | `verify` job outputs are the reference inside `release.yml`; resolves the conflict between 6.6 and 6.8 | 6.1, 6.6, 6.7, 7.2, 13 (R-17), 16 |
+| Rehearsal (S3-D4) | `npm stage publish --dry-run`; its limits stated | 5 (22), 6.6, 13 (R-2, R-18) |
+| Partial staging and approval (S3-D4) | Recovery steps; approval order; batches are not atomic | 5 (21), 6.9, 6.11 |
+| Dispatch and environment (S3-D8) | Corrected: a dispatch uses the selected ref's workflow file. The environment is protected before trust, and the preflight checks it | 5 (20, inferred 8), 6.6, 6.7, 6.9, 6.10, 7.2, 9 (M-5), 14 (U-13) |
+| Release-age rule (S3-D10) | The seven names are exempt in `release-verify.yml`; a new release would otherwise fail its own check | 6.8, 8 |
+| Release candidate (S3-D16) | The merged version-PR commit; earlier dry runs are pipeline checks | 1 (item 6), 6.1, 6.6, 11, 16 |
+| Merge freeze (S3-D17) | From the version PR until the tag is pushed | 6.1, 6.5, 16 |
+| Forbidden commands (V-7) | `npm stage publish`, `npm stage approve`, and `npm dist-tag` added | 6.10, 8, 11 |
+| Trust command | `--allow-stage-publish` added; the command fails without it | 4.1 (row 3), 6.7, 6.9, 9 (M-10) |
+| CI hardening (S3-D11) | Pin enforcement is tested with the setting on; full CI run on the S3 head | 5 (inferred 7), 9 (M-4), 10, 11, 14 (U-12), 16 |
+| S3-D9 confirmed in full; the remaining decisions approved | Outcome column of the decision table | 16, 16.2 |
+| Stale status | TD-31 open items 5 and 6 shown as decided; M-16 done | 3.6, 9 (M-16) |

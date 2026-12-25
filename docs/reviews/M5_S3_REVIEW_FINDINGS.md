@@ -2,6 +2,7 @@
 
 > Status: **review only.** It reviews [M5_S3_RELEASE_READINESS_PLAN.md](./M5_S3_RELEASE_READINESS_PLAN.md) (`c3e3f99`) and the full-validation state of `milestone/m5-release` at `c3e3f99`. Written 2026-12-25. S3 implementation is **not authorized**. This review changed no code, workflow, manifest, setting, or npm configuration, and published, tagged, or dispatched nothing. The S3 plan itself is not edited: proposed changes are listed in section 7.
 > Updated 2026-12-25: the full CI tier, dispatched by the maintainer, passed on `c3e3f99` (run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195), section 2.6). Only the validation status changed in this update; the S3 decisions, recommendations, and implementation status are unchanged, and S3 implementation remains unauthorized.
+> Updated 2026-12-25 (final decisions): the maintainer decided all remaining S3 items (section 8.2). New evidence E-11 to E-17 (section 3) corrects some earlier statements here. Sections 4 to 7 keep the assessment as written; where they differ, section 8.2 applies. The transparency-log experiment (E-13) is partial evidence only; complete verification is a gate that is still open. S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup remain separately unauthorized.
 
 **Evidence tags.**
 
@@ -144,17 +145,24 @@ The full run therefore validates all M5 code through S2 on Linux, macOS, and Win
 | E-8 | npm's own best practice: delete bypass-2FA granular tokens; set "Require two-factor authentication and disallow tokens"; "only enable `npm stage publish` on your trust relationships and disable `npm publish`" | **[Doc]** npm-stage, Best Practices |
 | E-9 | Creating a package by staging: "This lets you create packages from your automated workflows without a manual first publish." "After package creation, you can manage its settings and configure trusted publishing." | **[Doc]** GitHub Changelog 2026-10-02 (re-read) |
 | E-10 | The dispatch API accepts "a branch or tag name" only | **[Doc]** REST API, workflows |
+| E-11 | npm documents the fields reviewed for a staged package as "package names, versions, dist-tags, publishers, and SHASUMs". Provenance is not among them. `npm stage view` prints whatever the registry returns | **[Doc]** Staged publishing; **[Source]** `lib/commands/stage/view.js` |
+| E-12 | `npm audit signatures` fails on an invalid attestation, but only counts the ones present: missing provenance is **not** a failure. It checks the package name and digest, not an expected repository or workflow. The npm documentation's "missing or invalid signatures or attestations" does not match this source | **[Source]** `lib/utils/verify-signatures.js`, `pacote/lib/registry.js` |
+| E-13 | The Sigstore log entry of an npm provenance attestation holds a hash of the statement, the signature, and the certificate (repository, workflow, ref, commit, run), not the tarball digest. **Partial evidence of digest binding:** for the published package `sigstore@5.0.3` (log index 4424130414), the statement was rebuilt from the tarball and the certificate values; the hash and signature matched, and one changed bit in the tarball broke both. **Not verified:** the log's inclusion proof, the certificate chain, and the issuer and workflow identity against expected values. No staged package was used. npm 11.21.3 and 12.2.3 use the same statement code | **[Repo]** partial test on public data; **[Source]** `libnpmpublish/lib/provenance.js` |
+| E-14 | `npm trust github` fails without `--allow-publish` or `--allow-stage-publish`. The configuration names a repository, a workflow file, and an optional environment, but no branch or tag | **[Source]** `lib/trust-cmd.js`, `lib/commands/trust/github.js` |
+| E-15 | A workflow that names a missing environment creates it, and "the newly created environment will not have any protection rules or secrets configured" | **[Doc]** GitHub, Managing environments |
+| E-16 | Batch approval is not atomic: "If one version fails, other versions can still succeed" | **[Doc]** Staged publishing |
+| E-17 | A `--dry-run` publish or stage stops before provenance and upload | **[Source]** `lib/commands/publish.js` |
 
 **What remains unverified** (registry side, not visible in client code):
 
-- whether the registry keeps the provenance bundle of a staged version and serves it after approval;
+- whether the registry keeps the provenance bundle of a staged version and serves it after approval (a missing bundle is a release verification failure, section 8.2);
 - whether approval re-signs or changes anything;
 - what counts as the "first successful publish" for the 2-day expiry;
 - whether the `0.0.0-stage` placeholder survives the rejection of every staged version.
 
 ## 4. Decision-by-Decision Assessment
 
-Classifications: **AP** approved in principle; **CR** needs clarification or revision; **MD** requires an explicit maintainer decision; **EX** blocked by external verification or account settings. Where two apply, the first is the gating one.
+Classifications: **AP** approved in principle; **CR** needs clarification or revision; **MD** requires an explicit maintainer decision; **EX** blocked by external verification or account settings. Where two apply, the first is the gating one. This is the assessment **before** the decisions; the outcomes are in sections 8.1 and 8.2 and in the plan's section 16.
 
 | ID | Plan decision (short) | Class | Assessment |
 | --- | --- | --- | --- |
@@ -361,13 +369,14 @@ None of these blocks S3 itself.
 | K-2 | Private vulnerability reporting disabled while `SECURITY.md` points to it | High (release blocker C-2) | Maintainer, M-1, can be done now |
 | K-3 | Namespace unverified: org, user name, similarity | High (a rename is expensive) | Account actions M-3 and the bootstrap; revised bootstrap brings this forward |
 | K-4 | Provenance could be silently skipped by automatic detection | Medium | V-2: explicit `--provenance --access public` |
-| K-5 | Registry retention of staged provenance after approval | Medium | Verified at the first release; S3-D5 fallback decision |
+| K-5 | Registry retention of staged provenance after approval | Medium | Verified at the first release. If missing: release verification failure, deprecation where appropriate, corrective release; direct publishing needs a separate approval (section 8.2) |
 | K-6 | 2-day trusted-publisher expiry: whether staging or approval counts as the "first successful publish" | Medium | V-4: same-day sequence, approval included |
 | K-7 | Release-day bootstrap with real tarballs can ship `0.1.0` without provenance through one slip | Medium | V-1 |
 | K-8 | `release.yml` cannot be dispatched until the milestone is on `main` | Medium (sequencing) | Decision on when to merge (section 8, item 9) |
 | K-9 | Major upgrades of the artifact actions may change download semantics used by the determinism job | Medium | Release-note review; the full run after S3 (V-11) |
 | K-10 | Single maintainer: account compromise defeats both human gates | Medium | V-10 |
 | K-11 | Unverified on personal repositories: pin enforcement, tag-ruleset bypass, self-approval | Low to medium | Observed when M-4 to M-6 are configured |
+| K-12 | The attestation check that approval depends on is only partly demonstrated (E-13), and no complete verifier exists | High (blocks approval) | Gates U-14 and U-15; the verifier and its tests (section 8.2, item 1) |
 
 ## 7. Proposed Revisions to the S3 Plan
 
@@ -427,7 +436,7 @@ The maintainer decided items 2 to 12 on 2026-12-25 (item 1 was done earlier, sec
 | 3. npm organization (S3-D7) | Deferred until the maintainer is ready to claim the namespace, but created **before `milestone/m5-release` merges to `main`** | Timing added: a latest point instead of "now" |
 | 4. Placeholder bootstrap (S3-D6, V-1) | Phase A approved in principle, authorized separately after the organization exists, before the merge to `main` | - |
 | 5. Staged publishing (S3-D5) | The standard release method. The direct-publish fallback is **not** pre-authorized; it needs a separate approval | Yes: the plan proposed approving the fallback with S3-D5 |
-| 6. Provenance (V-2) | Mandatory; fail if missing. Approval rule: **a staged version is approved only if its provenance attestation is visible before approval**; otherwise reject the stagings and decide again | Stricter: it closes the U-1 gap at the approval step |
+| 6. Provenance (V-2) | Mandatory; fail if missing. Approval rule: a staged version is approved only if its provenance attestation is visible before approval; otherwise reject the stagings and decide again. *Approval rule replaced by section 8.2, item 1* | Stricter: it closes the U-1 gap at the approval step |
 | 7. Audit (S3-D9) | Block high and critical advisories; an advisory without a fix passes only as a documented exception (TECHNICAL_DECISIONS, with a reason and a review date) | - |
 | 8. CI scope (S3-D12) | `check-packages --contents-only` on PRs and pushes; the full consumer installation runs in release validation | Yes: the plan proposed the full check on every PR |
 | 9. Merge timing | After S6, at RC readiness | - |
@@ -438,7 +447,40 @@ The maintainer decided items 2 to 12 on 2026-12-25 (item 1 was done earlier, sec
 **Implementation notes for these decisions** (recorded, not decisions):
 
 - **Audit exceptions:** S3 uses pnpm's audit ignore configuration for a documented exception, with the exact pnpm 11 setting confirmed at implementation (**[Assumption]** until then).
-- **Provenance visibility:** whether `npm stage view` shows provenance is not documented. If it does not, the rule means the first staged release cannot be approved as is, and the next step needs a new decision (for example, the separately approved direct-publish fallback). The runbook says so explicitly.
+- **Provenance visibility** (*superseded by section 8.2, item 1*): whether `npm stage view` shows provenance is not documented. If it does not, the rule means the first staged release cannot be approved as is, and the next step needs a new decision (for example, the separately approved direct-publish fallback). The runbook says so explicitly.
+
+### 8.2 Final Maintainer Decisions (2026-12-25)
+
+Made after the final decision review of S3-D1 to D4, D8, D10, D11, D13, and D15 to D19. Recorded in TD-31 ("M5 S3 final decisions") and the S3 plan (amendment 3, its section 16.2).
+
+| Item | Decision |
+| --- | --- |
+| 1. Provenance | **Before approval:** valid signed attestations in the Sigstore transparency log for all seven staged packages, verified for the exact tarball digest, repository, approved release workflow, tag, and commit. This needs successful cryptographic verification of the inclusion proof, signature, certificate chain, issuer, and expected workflow identity. Missing or invalid evidence blocks approval, and **approval stays blocked until the complete verifier is implemented and tested**. **After approval:** the registry must still associate the provenance with each package, and that provenance must pass the same complete cryptographic verification. If not, it is a release verification failure, never waived silently, with deprecation where appropriate and a corrective release |
+| 2. Retag rule (S3-D3) | The tag may be recreated only while no package is live at its version, all staged versions of it have been rejected, and no GitHub Release exists. Full CI and the release preflight are repeated on the corrected commit. Once anything is live, a new version is used and the tag never moves |
+| 3. S3-D1, D2, D4, D8, D10, D11, D13, D15 to D19 | Approved with the amendments and safeguards of the final decision brief |
+| 4. S3-D9 | Confirmed in full: preflight, full CI on the exact release commit, Node 22.18.0 and Node 26, no caches in release jobs, and the audit policy with explicitly approved, documented exceptions |
+| 5. Preserved | Changesets never publishes or creates tags. Direct publishing is not pre-authorized. S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup remain separately unauthorized |
+
+**Corrections found in the final decision review** (all folded into the plan):
+
+| Earlier statement | Correction |
+| --- | --- |
+| Provenance must be visible in npm before approval (section 8.1) | npm documents no such display (E-11). The transparency log is to be checked instead. E-13 supports the digest part only; the complete check is still to be built |
+| `npm audit signatures` can be the authority for provenance (S3-D10, section 4) | It does not report missing provenance (E-12). `release-verify.yml` requires and checks it explicitly |
+| `release-verify.yml` reuses `check-packages` unchanged (plan 6.8) | Its 7-day release-age filter would exclude the new version. The seven names are exempted |
+| `release.yml` can only be dispatched from the default branch's definition (plan 6.10) | A dispatch uses the selected ref's file (sections 2.1 and 5.5 here). The protected environment is the barrier, and it must exist before any trust configuration (E-14, E-15) |
+| The recorded digests are compared with the job summary by every check (V-5) | `verify`'s job outputs serve the workflow, the summary serves the maintainer's local check, and the artifact and the attestation serve `release-verify.yml` |
+| The first dry run after the milestone merge validates the RC (section 9, item 7) | It is a pipeline check. The RC is the merged version-PR commit |
+| The V-7 test covers every publish command | It omitted `npm stage publish`, `npm stage approve`, and `npm dist-tag` |
+| `npm trust github` without a permission flag (plan 6.9) | `--allow-stage-publish` is required (E-14) |
+| The rehearsal exercises provenance (plan R-2) | A dry run stops earlier (E-17). The first `stage` run is the first real test |
+| A branch run confirms pin enforcement before the setting is enabled (V-11) | It can only be observed with the setting on |
+
+**The first staged release is a verification-only gate (item 1).** It stays unapproved until all seven packages pass the complete provenance verification. Successful staging, or an attestation that is merely visible (in npm, the job log, or the transparency log), is never sufficient for approval. E-13 tested digest binding on a published package; the verification of actual staged packages has not been tried (U-14).
+
+**Interpretation recorded with item 2:** "live" means live at the version being released. After bootstrap phase A, npm's public `0.0.0-stage` placeholders exist for every package, so a literal reading would never permit a retag.
+
+**Still unresolved:** the plan's section 14. The items that matter most to these decisions are U-1 (does the registry keep staged provenance), U-7 (owner bypass of the tag ruleset, which retagging needs), and U-13 to U-15 (the environment check, the verifier on real stagings, and how the verifier does its Sigstore checks). **U-14 and U-15 are gates:** no staged package is approved while either is open. npm's bundled Sigstore code is not assumed to be reusable, and a new dependency needs a separate maintainer approval.
 
 ## 9. Recommended Next Sequence
 
@@ -447,20 +489,21 @@ The maintainer decided items 2 to 12 on 2026-12-25 (item 1 was done earlier, sec
    - enable private vulnerability reporting (M-1);
    - check GitHub and npm 2FA (V-10);
    - set the Actions settings M-4 (b) to (d).
-2. **Maintainer decisions:** section 8, items 2 to 12.
-3. **Plan revision (Claude Code, when asked):** fold the accepted revisions into the S3 plan as a dated amendment.
+2. ~~**Maintainer decisions:** section 8, items 2 to 12~~ done: sections 8.1 and 8.2.
+3. ~~**Plan revision (Claude Code, when asked):** fold the accepted revisions into the S3 plan as a dated amendment~~ done: amendments 1 to 3.
 4. **S3 implementation (Claude Code, when authorized):** in the plan's section 10 order, with V-2, V-5 to V-8, and V-12. Push; partial CI; then a full CI dispatch on the S3 head; S3 acceptance.
 5. **Namespace (maintainer, when authorized, independent of S3):**
    - create the org (M-3);
    - run the placeholder bootstrap (V-1) with the S3 script, to claim the names and surface a similarity rejection early;
    - log out.
-6. **S4, S5, S6:** consumer journey, documentation and Pages, performance sanity; O-1 and O-5 decided before S6 results are judged.
-7. **Merge `milestone/m5-release` to `main`** (maintainer, PR). Then a full CI run on `main` and a `release.yml` dry run (RC validation, S7). Create the environment (M-5) and rulesets (M-6, M-7) before that.
+6. **S4, S5, S6:** consumer journey, documentation and Pages, performance sanity (O-1 and O-5 are decided, section 8.1).
+7. **Merge `milestone/m5-release` to `main`** (maintainer, PR). Then a full CI run on `main` and a first `release.yml` dry run (S7), which is a pipeline check. Then set the branch ruleset (M-7), and, before tagging, the environment (M-5) and the tag ruleset (M-6).
 8. **Version PR, tag, stage, approve, verify (S8):**
-   - create the trust relationships on release day (V-4);
+   - merge the version PR and freeze merges to `main`; run full CI and a dry run on that commit (the RC); then tag it;
+   - confirm the environment's protections, then create the trust relationships on release day (V-4);
    - reject the placeholders;
-   - run the OIDC stage, then the local sha512 check (V-12) and the npm approval;
-   - run `release-verify.yml`;
+   - run the OIDC stage, then the local sha512 check and the complete attestation verification (V-12, section 8.2), and only then the npm approval;
+   - run `release-verify.yml` the same day; missing provenance is a failure (section 8.2);
    - set "disallow tokens" (M-13), then publish the GitHub Release with release immutability on (M-8, M-14).
 
 ## 10. Sources (accessed 2026-12-25)
@@ -479,5 +522,12 @@ The maintainer decided items 2 to 12 on 2026-12-25 (item 1 was done earlier, sec
 - the `ci.yml` contents on `main`;
 - `git diff origin/main...HEAD -- .github`;
 - local `pnpm audit --prod --audit-level high`.
+
+**Added for the final decisions (E-11 to E-17)**
+
+- npm Docs, Staged publishing: https://docs.npmjs.com/staged-publishing ; Trusted publishing: https://docs.npmjs.com/trusted-publishers
+- npm CLI source, branch `latest` (12.2.3): `lib/commands/stage/view.js`, `lib/utils/verify-signatures.js`, `lib/trust-cmd.js`, `lib/commands/trust/github.js`, `node_modules/pacote/lib/registry.js`; and `workspaces/libnpmpublish/lib/provenance.js` at `latest` and at tag `v11.21.3`
+- GitHub Docs, Managing environments for deployment: https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
+- Sigstore transparency log entry (read for the partial test E-13; its inclusion proof and certificate chain were not verified): https://rekor.sigstore.dev/api/v1/log/entries?logIndex=4424130414 ; npm attestations of `sigstore@5.0.3`: https://registry.npmjs.org/-/npm/v1/attestations/sigstore@5.0.3
 
 All other sources are as listed in the S3 plan, section 17.
