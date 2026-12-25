@@ -417,6 +417,29 @@ These are proposals. The plan is not edited until the maintainer decides.
 | M-8 release immutability | before the GitHub Release |
 | M-9 dependency graph | with Dependabot |
 
+### 8.1 Maintainer Decisions (2026-12-25)
+
+The maintainer decided items 2 to 12 on 2026-12-25 (item 1 was done earlier, section 2.6). They are recorded in [TECHNICAL_DECISIONS TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and reflected in the S3 plan (amendment 2, its section 18). **S3 implementation, the npm organization, and the bootstrap remain unauthorized.**
+
+| Item | Decision | Differs from this review's recommendation |
+| --- | --- | --- |
+| 2. S3 implementation | Authorize after a final decision review; not authorized yet | - |
+| 3. npm organization (S3-D7) | Deferred until the maintainer is ready to claim the namespace, but created **before `milestone/m5-release` merges to `main`** | Timing added: a latest point instead of "now" |
+| 4. Placeholder bootstrap (S3-D6, V-1) | Phase A approved in principle, authorized separately after the organization exists, before the merge to `main` | - |
+| 5. Staged publishing (S3-D5) | The standard release method. The direct-publish fallback is **not** pre-authorized; it needs a separate approval | Yes: the plan proposed approving the fallback with S3-D5 |
+| 6. Provenance (V-2) | Mandatory; fail if missing. Approval rule: **a staged version is approved only if its provenance attestation is visible before approval**; otherwise reject the stagings and decide again | Stricter: it closes the U-1 gap at the approval step |
+| 7. Audit (S3-D9) | Block high and critical advisories; an advisory without a fix passes only as a documented exception (TECHNICAL_DECISIONS, with a reason and a review date) | - |
+| 8. CI scope (S3-D12) | `check-packages --contents-only` on PRs and pushes; the full consumer installation runs in release validation | Yes: the plan proposed the full check on every PR |
+| 9. Merge timing | After S6, at RC readiness | - |
+| 10. Dependabot (S3-D14) | Weekly GitHub Actions updates; npm ecosystem deferred | - |
+| 11. O-1, 10,000-document corpus | Option (b): capacity reported in index bytes; the existing corpus runs as a diagnostic with raised limits (TD-31 D-9 amended) | - |
+| 12. O-5, F-5 criteria | Functional failures block the release; performance measurements are reported separately | - |
+
+**Implementation notes for these decisions** (recorded, not decisions):
+
+- **Audit exceptions:** S3 uses pnpm's audit ignore configuration for a documented exception, with the exact pnpm 11 setting confirmed at implementation (**[Assumption]** until then).
+- **Provenance visibility:** whether `npm stage view` shows provenance is not documented. If it does not, the rule means the first staged release cannot be approved as is, and the next step needs a new decision (for example, the separately approved direct-publish fallback). The runbook says so explicitly.
+
 ## 9. Recommended Next Sequence
 
 1. **Now (maintainer):**
