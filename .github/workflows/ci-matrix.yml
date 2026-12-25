@@ -1,8 +1,8 @@
 name: CI matrix
 
 # The validation matrix, called by ci.yml (the only caller). Check names on a commit are
-# "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)", and
-# "validate / cross-platform determinism".
+# "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)",
+# "validate / packages (ubuntu-latest, Node 24)", and "validate / cross-platform determinism".
 #
 # Two tiers (TECHNICAL_DECISIONS TD-27):
 # - partial (default; ordinary pushes and pull requests): Linux and Windows x Node 22, 24.
@@ -16,6 +16,12 @@ name: CI matrix
 # test job, the authoritative measurement; every other test job records its own report for
 # comparison. "browsers (ubuntu-latest, Node 24)" runs the Playwright suites in Chromium,
 # Firefox, and WebKit, on Linux only.
+#
+# Also in both tiers (TD-31, M5 S3): the licence allowlist runs in the Linux Node 24 test job,
+# and "packages (ubuntu-latest, Node 24)" checks the contents of the seven tarballs. Installing
+# them as a consumer happens only in release validation (release.yml).
+#
+# Actions are pinned to full commit SHAs; Dependabot updates the SHA and its version comment.
 on:
   workflow_call:
     inputs:
@@ -36,14 +42,17 @@ jobs:
         os: ${{ fromJSON(inputs.full && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         node: [22, 24]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -75,7 +84,7 @@ jobs:
           [ -f packages/runtime-browser/dist/bundle-size-report.json ] && node -e "const r = require('./packages/runtime-browser/dist/bundle-size-report.json'); console.log('::notice title=Bundle sizes (ubuntu-latest Node 24 gzip 9)::' + r.groups.filter((g) => g.budget !== undefined).map((g) => g.name + ' ' + g.gzip + ' of ' + g.budget).join('; '))"
           exit "$status"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: bundle-size-${{ matrix.os }}-node${{ matrix.node }}
@@ -90,13 +99,18 @@ jobs:
       - name: Dependency boundaries
         run: pnpm check-deps
 
+      # Reads the installed manifests only (TD-31 licence allowlist).
+      - name: Licences
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: pnpm check-licenses
+
       - name: Test
         run: pnpm test
 
       - name: Determinism report
         run: node scripts/determinism-report.ts determinism-${{ matrix.os }}-node${{ matrix.node }}.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: determinism-${{ matrix.os }}-node${{ matrix.node }}
           path: determinism-${{ matrix.os }}-node${{ matrix.node }}.json
@@ -108,15 +122,17 @@ jobs:
   browsers:
     name: browsers (ubuntu-latest, Node 24)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -129,7 +145,7 @@ jobs:
         shell: bash
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browser-cache
         with:
           path: ~/.cache/ms-playwright
@@ -152,7 +168,7 @@ jobs:
       - name: Playwright suites
         run: pnpm test:e2e
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-test-results
@@ -161,6 +177,41 @@ jobs:
             examples/basic/test-results
           retention-days: 7
 
+  # What would be published (TD-31, S3-D12): the publishing build, then the exact file list and
+  # manifest of every tarball. Its own job, because the build replaces the development `dist`
+  # folders. Contents only: no package is installed from its tarball here.
+  packages:
+    name: packages (ubuntu-latest, Node 24)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # A version pull request must already be releasable, apart from its tag.
+      - name: Release preflight
+        if: startsWith(github.head_ref || github.ref_name, 'release/')
+        run: pnpm release:preflight --no-tag
+
+      - name: Publishing build
+        run: pnpm build:publish
+
+      - name: Package contents
+        run: pnpm check-packages --contents-only
+
   # Runs only in a full run, and only after every test job succeeded. In a partial run it is
   # reported as skipped: Linux and Windows alone are not cross-platform validation.
   determinism:
@@ -168,16 +219,19 @@ jobs:
     needs: test
     if: inputs.full
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: determinism-*
           merge-multiple: true

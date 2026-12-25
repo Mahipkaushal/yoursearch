@@ -33,6 +33,7 @@ jobs:
   gate:
     name: skip if covered by a pull request
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -85,13 +86,15 @@ jobs:
           fi
 
   # Check names: "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)",
-  # and "validate / cross-platform determinism".
+  # "validate / packages (ubuntu-latest, Node 24)", and "validate / cross-platform determinism".
   # When skipped, only "validate" is reported as skipped; the matrix check names never
   # appear, so a skipped run cannot satisfy a required check that names them.
   # full is true only for a manual run with the full input set (inputs is empty otherwise).
   validate:
     needs: gate
     if: needs.gate.outputs.run == 'true'
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci-matrix.yml
     with:
       full: ${{ inputs.full == true }}

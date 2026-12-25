@@ -1,0 +1,15 @@
+# Weekly updates of the SHA-pinned GitHub Actions only (TECHNICAL_DECISIONS TD-31, S3-D14).
+# npm dependencies are updated by hand: exact pins, the 7-day release-age rule, and the
+# TypeScript hold (TD-02, TD-18) would make automated updates noisy and often unmergeable.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # The repository's release-age rule (TD-02).
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
