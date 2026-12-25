@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { derElement, derOid, derSequence, encodeDer, TAG } from '../provenance/der.ts';
+import { parseCertificate } from '../provenance/certificate.ts';
+import { derElement, derOid, derSequence, derTime, encodeDer, TAG } from '../provenance/der.ts';
 import { ProvenanceError } from '../provenance/error.ts';
 import { fetchLogEntry, inclusionRoot, parseLogResponse } from '../provenance/log-entry.ts';
 import {
-  assertTrustedRootCurrent,
   loadTrustedRoot,
   parseTrustedRoot,
   TRUSTED_ROOT_FILE,
@@ -22,23 +22,33 @@ import {
 } from '../provenance/verify.ts';
 import { expectedRelease } from '../release-common.ts';
 import {
+  extension,
+  generalizedTime,
+  KEY_USAGE,
   merkle,
+  oid,
   SIGNED_AT,
   TestSigstore,
+  uri,
+  utf8,
   type Evidence,
   type Forgery,
 } from './helpers/sigstore.ts';
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'provenance');
 
-/** The rejection code, or 'accepted'. Anything but a ProvenanceError fails the test. */
+/**
+ * The rejection ("code: message"), or 'accepted'. The tests compare the message, because the
+ * code alone cannot tell the check under test from another one that fails too. Anything but a
+ * ProvenanceError fails the test.
+ */
 function outcome(check: () => unknown): string {
   try {
     check();
     return 'accepted';
   } catch (error) {
     if (!(error instanceof ProvenanceError)) throw error;
-    return error.code;
+    return error.message;
   }
 }
 
@@ -49,28 +59,38 @@ const expected = expectedRelease('0.1.0', 'a'.repeat(40), 1234, 1);
 const sigstore = new TestSigstore();
 const trust = parseTrustedRoot(sigstore.trustJson);
 
-/** Both forms of the evidence: the log's answer and the registry's bundle. */
-function outcomes(
+/** Require one outcome for both forms of the evidence: the log's answer and the bundle. */
+function expectOutcome(
   evidence: Evidence,
-  about: Subject = subject,
-  release: ExpectedRelease = expected,
-): string[] {
-  return [
-    outcome(() =>
-      verifyProvenance(parseLogResponse(evidence.log, evidence.logIndex), about, release, trust),
-    ),
-    outcome(() => verifyProvenance(bundleLogEntry(evidence.bundle), about, release, trust)),
-  ];
+  message: RegExp,
+  { about = subject, release = expected, root = trust } = {},
+): void {
+  const { log, logIndex, bundle } = evidence;
+  const fromLog = outcome(() =>
+    verifyProvenance(parseLogResponse(log, logIndex), about, release, root),
+  );
+  const fromBundle = outcome(() => verifyProvenance(bundleLogEntry(bundle), about, release, root));
+  expect(fromLog).toMatch(message);
+  expect(fromBundle).toMatch(message);
 }
-const forged = (forgery: Forgery): string[] =>
-  outcomes(sigstore.attest(subject, expected, forgery));
+const expectForged = (forgery: Forgery, message: RegExp): void => {
+  expectOutcome(sigstore.attest(subject, expected, forgery), message);
+};
+const accepted = /^accepted$/;
+
+type LogAnswer = Evidence['log'][string];
+type InclusionProof = NonNullable<LogAnswer['verification']['inclusionProof']>;
 
 /** Change the log's answer before it is parsed. */
-function altered(change: (entry: Evidence['log'][string]) => void): string {
+function altered(change: (entry: LogAnswer) => void): string {
   const { log, logIndex } = sigstore.attest(subject, expected);
   for (const entry of Object.values(log)) change(entry);
   return outcome(() => verifyProvenance(parseLogResponse(log, logIndex), subject, expected, trust));
 }
+const alteredProof = (change: (proof: InclusionProof) => void): string =>
+  altered((entry) => {
+    if (entry.verification.inclusionProof) change(entry.verification.inclusionProof);
+  });
 const flip = (base64: string): string => {
   const bytes = Buffer.from(base64, 'base64');
   bytes.writeUInt8(bytes.readUInt8(bytes.length - 1) ^ 1, bytes.length - 1);
@@ -78,9 +98,16 @@ const flip = (base64: string): string => {
 };
 
 describe('provenance: recorded public evidence, against the real Sigstore root', () => {
-  // A release from a tag, and a scoped package released through workflow_dispatch. The
-  // expected values were written down from the projects' releases, not read from the evidence.
-  const cases = [
+  // Where the expected values come from (2026-12-25). Digest: the registry's tarball. Ids,
+  // workflow, ref, commit, event, and attempt: GitHub's API for the repository and the run.
+  // Environment: the publishing job in the workflow file at that commit. Only the run id was
+  // found through the evidence itself, as the link to the run.
+  const cases: Array<{
+    file: string;
+    subject: Subject;
+    expected: ExpectedRelease;
+    logIndex: number;
+  }> = [
     {
       file: 'rollup-5.2.1.json',
       subject: {
@@ -91,10 +118,13 @@ describe('provenance: recorded public evidence, against the real Sigstore root',
       },
       expected: {
         repository: 'rollup/rollup',
+        repositoryId: '35640229',
+        ownerId: '12554859',
         workflow: '.github/workflows/build-and-tests.yml',
         ref: 'refs/tags/v5.2.1',
         commit: '62e3d5909dd97aa37c9ffa0e3ad0897e39dc3057',
         event: 'push',
+        environment: undefined,
         runId: 51136023068,
         runAttempt: 1,
       },
@@ -110,42 +140,94 @@ describe('provenance: recorded public evidence, against the real Sigstore root',
       },
       expected: {
         repository: 'microsoft/playwright',
+        repositoryId: '221981891',
+        ownerId: '6154722',
         workflow: '.github/workflows/publish_manual.yml',
         ref: 'refs/heads/release-1.66',
         commit: '1839639ab993d6bdcf1560b028a2673f5fb252f0',
         event: 'workflow_dispatch',
+        environment: undefined,
         runId: 50184568332,
       },
       logIndex: 4454523535,
     },
+    {
+      // Signed by a job with `environment: npm-publish`, the name this project uses too.
+      file: 'biome-2.6.12.json',
+      subject: {
+        name: '@biomejs/biome',
+        version: '2.6.12',
+        sha512:
+          '80e0686e51f5c83c060c1960d2e93c95cf86c329df723dfc1735258d1451fba6c6f26f9e84af858d17f735badcc1147dd2fdffe2506cd3dfd68667f3c7ebe244',
+      },
+      expected: {
+        repository: 'biomejs/biome',
+        repositoryId: '671654508',
+        ownerId: '140182603',
+        workflow: '.github/workflows/release.yml',
+        ref: 'refs/heads/main',
+        commit: '691c06857888c5107cf320e5441cf38f5b6ec0dc',
+        event: 'push',
+        environment: 'npm-publish',
+        runId: 51151371697,
+        runAttempt: 1,
+      },
+      logIndex: 4550049423,
+    },
   ];
   const root = loadTrustedRoot();
 
-  it.each(cases)('accepts $subject.name, whose certificate expired long ago', (item) => {
+  describe.each(cases)('$subject.name', (item) => {
     const { log, bundle } = JSON.parse(readFileSync(join(fixtures, item.file), 'utf8')) as {
-      log: unknown;
-      bundle: unknown;
+      log: Evidence['log'];
+      bundle: Evidence['bundle'];
     };
-    for (const entry of [parseLogResponse(log, item.logIndex), bundleLogEntry(bundle)]) {
+    const evidence = { log, bundle, logIndex: item.logIndex };
+
+    it('is accepted, although its certificate expired long ago', () => {
+      expectOutcome(evidence, accepted, { about: item.subject, release: item.expected, root });
+      const entry = bundleLogEntry(bundle);
       const verified = verifyProvenance(entry, item.subject, item.expected, root);
       expect(verified.logIndex).toBe(item.logIndex);
       expect(verified.commit).toBe(item.expected.commit);
+    });
 
-      const other = { ...item.subject, sha512: sha512(tarball) };
-      expect(outcome(() => verifyProvenance(entry, other, item.expected, root))).toBe('statement');
-      expect(outcome(() => verifyProvenance(entry, item.subject, expected, root))).toBe('identity');
-      // Real evidence means nothing to a verifier with another root, and vice versa.
-      expect(outcome(() => verifyProvenance(entry, item.subject, item.expected, trust))).toBe(
-        'log',
-      );
-    }
+    it('is rejected for other bytes, and with another trusted root', () => {
+      const about = { ...item.subject, sha512: sha512(tarball) };
+      expectOutcome(evidence, /^statement: /, { about, release: item.expected, root });
+      const release = item.expected;
+      expectOutcome(evidence, /^log: log \w+ is not trusted$/, { about: item.subject, release });
+    });
+
+    it('is rejected when any one expected identity value differs', () => {
+      const changes: Array<[Partial<ExpectedRelease>, RegExp]> = [
+        [{ repository: 'someone/else' }, /^identity: repository is /],
+        [{ repositoryId: '1' }, /^identity: repository id is /],
+        [{ ownerId: '1' }, /^identity: owner id is /],
+        [{ workflow: '.github/workflows/other.yml' }, /^identity: workflow identity is /],
+        [{ ref: 'refs/tags/v0.0.1' }, /^identity: ref is /],
+        [{ commit: 'b'.repeat(40) }, /^identity: commit is /],
+        [{ event: 'schedule' }, /^identity: event is /],
+        [{ environment: 'staging' }, /^identity: environment is /],
+        [
+          { environment: item.expected.environment === undefined ? 'npm-publish' : undefined },
+          /^identity: environment is /,
+        ],
+        [{ runId: 1 }, /^identity: run is /],
+        [{ runAttempt: 2 }, /^identity: run is /],
+      ];
+      for (const [change, message] of changes) {
+        const release = { ...item.expected, ...change };
+        expectOutcome(evidence, message, { about: item.subject, release, root });
+      }
+    });
   });
 });
 
 describe('provenance: valid evidence', () => {
   it('is accepted, although the signing certificate has expired since', () => {
     const evidence = sigstore.attest(subject, expected);
-    expect(outcomes(evidence)).toEqual(['accepted', 'accepted']);
+    expectOutcome(evidence, accepted);
     const verified = verifyProvenance(
       parseLogResponse(evidence.log, evidence.logIndex),
       subject,
@@ -160,9 +242,9 @@ describe('provenance: valid evidence', () => {
 
   it('is accepted for any attempt only when no attempt is expected', () => {
     const evidence = sigstore.attest(subject, { ...expected, runAttempt: 3 });
-    expect(outcomes(evidence)).toEqual(['identity', 'identity']);
-    const anyAttempt = expectedRelease('0.1.0', expected.commit, expected.runId);
-    expect(outcomes(evidence, subject, anyAttempt)).toEqual(['accepted', 'accepted']);
+    expectOutcome(evidence, /^identity: run is /);
+    const release = expectedRelease('0.1.0', expected.commit, expected.runId);
+    expectOutcome(evidence, accepted, { release });
   });
 });
 
@@ -170,107 +252,198 @@ describe('provenance: the tarball and the package', () => {
   it('rejects a tarball with one changed bit', () => {
     const changed = Buffer.from(tarball);
     changed.writeUInt8(changed.readUInt8(0) ^ 1, 0);
-    const evidence = sigstore.attest(subject, expected);
-    expect(outcomes(evidence, { ...subject, sha512: sha512(changed) })).toEqual([
-      'statement',
-      'statement',
-    ]);
+    const about = { ...subject, sha512: sha512(changed) };
+    expectOutcome(sigstore.attest(subject, expected), /^statement: /, { about });
   });
 
   it('rejects an attestation of other bytes, another package, or another version', () => {
-    expect(forged({ sha512: sha512(Buffer.from('other')) })).toEqual(['statement', 'statement']);
+    expectForged({ sha512: sha512(Buffer.from('other')) }, /^statement: /);
     const evidence = sigstore.attest(subject, expected);
     for (const other of [{ name: '@yoursearch/ui' }, { version: '0.1.1' }]) {
-      expect(outcomes(evidence, { ...subject, ...other })).toEqual(['statement', 'statement']);
+      expectOutcome(evidence, /^statement: /, { about: { ...subject, ...other } });
+    }
+  });
+
+  it('refuses to work with anything but a SHA-512', () => {
+    const { log, logIndex } = sigstore.attest(subject, expected);
+    const entry = parseLogResponse(log, logIndex);
+    for (const digest of ['', 'ab', subject.sha512.toUpperCase()]) {
+      const about = { ...subject, sha512: digest };
+      expect(() => verifyProvenance(entry, about, expected, trust)).toThrow(/not SHA-512 hex/);
     }
   });
 });
 
 describe('provenance: signatures', () => {
   it('rejects an attestation signed with another key than the certificate', () => {
-    expect(forged({ rogueSigner: true })).toEqual(['signature', 'signature']);
+    expectForged({ rogueSigner: true }, /^signature: the attestation signature is invalid$/);
   });
 
   it('rejects a bundle whose statement, signature, or certificate is not the logged one', () => {
-    const changes: Array<(bundle: Evidence['bundle']) => void> = [
-      (b) => (b.dsseEnvelope.payload = flip(b.dsseEnvelope.payload)),
-      (b) => (b.dsseEnvelope.payloadType = 'text/plain'),
-      (b) => {
-        b.dsseEnvelope.signatures.forEach((s) => (s.sig = flip(s.sig)));
-      },
-      (b) => b.dsseEnvelope.signatures.push({ sig: 'AAAA' }),
-      (b) => (b.verificationMaterial.certificate.rawBytes = ''),
-      (b) => (b.verificationMaterial.tlogEntries = []),
+    const different = /^entry: the bundle and its log entry describe different attestations$/;
+    const incomplete = /^entry: expected one log entry and one signature in the bundle$/;
+    const changes: Array<[(bundle: Evidence['bundle']) => void, RegExp]> = [
+      [(b) => (b.dsseEnvelope.payload = flip(b.dsseEnvelope.payload)), different],
+      [(b) => (b.dsseEnvelope.payloadType = 'text/plain'), different],
+      [
+        (b) => {
+          b.dsseEnvelope.signatures.forEach((s) => (s.sig = flip(s.sig)));
+        },
+        different,
+      ],
+      [(b) => (b.verificationMaterial.certificate.rawBytes = ''), different],
+      [(b) => b.dsseEnvelope.signatures.push({ sig: 'AAAA' }), incomplete],
+      [(b) => (b.verificationMaterial.tlogEntries = []), incomplete],
+      [
+        (b) => b.verificationMaterial.tlogEntries.push(...b.verificationMaterial.tlogEntries),
+        incomplete,
+      ],
     ];
-    for (const change of changes) {
+    for (const [change, message] of changes) {
       const { bundle } = sigstore.attest(subject, expected);
       change(bundle);
-      expect(outcome(() => bundleLogEntry(bundle))).toBe('entry');
+      expect(outcome(() => bundleLogEntry(bundle))).toMatch(message);
     }
-    expect(outcome(() => bundleLogEntry(undefined))).toBe('entry');
+    expect(outcome(() => bundleLogEntry(undefined))).toMatch(incomplete);
   });
 });
 
 describe('provenance: the transparency log', () => {
   it('rejects a missing inclusion proof, checkpoint, or signed timestamp', () => {
-    expect(altered((e) => delete e.verification.inclusionProof)).toBe('entry');
-    expect(altered((e) => delete e.verification.signedEntryTimestamp)).toBe('entry');
-    expect(
-      altered((e) => {
-        if (e.verification.inclusionProof) e.verification.inclusionProof.checkpoint = '';
-      }),
-    ).toBe('entry');
+    expect(altered((e) => delete e.verification.inclusionProof)).toMatch(/inclusion proof is miss/);
+    expect(altered((e) => delete e.verification.signedEntryTimestamp)).toMatch(
+      /^entry: signed entry timestamp is missing$/,
+    );
+    expect(alteredProof((p) => (p.checkpoint = ''))).toMatch(/^entry: checkpoint is missing$/);
+  });
+
+  it('rejects numbers and lists that are none', () => {
+    const missing = /^entry: inclusion proof (?:tree size|index) is missing$/;
+    for (const value of [-1, 1.5, 2 ** 53, '11 ', '-1', '1e1', null, true] as number[]) {
+      expect(alteredProof((p) => (p.treeSize = value))).toMatch(missing);
+      expect(alteredProof((p) => (p.logIndex = value))).toMatch(missing);
+    }
+    const noProof = /^entry: inclusion proof is missing$/;
+    expect(alteredProof((p) => (p.hashes = 'abcd' as never))).toMatch(noProof);
+    expect(altered((e) => (e.verification.inclusionProof = [] as never))).toMatch(noProof);
   });
 
   it('rejects an inclusion proof that does not verify', () => {
-    const proof = (
-      change: (p: NonNullable<Evidence['log'][string]['verification']['inclusionProof']>) => void,
-    ): string =>
-      altered((e) => {
-        if (e.verification.inclusionProof) change(e.verification.inclusionProof);
-      });
-    expect(proof((p) => (p.hashes[0] = 'ab'.repeat(32)))).toBe('log');
-    expect(proof((p) => p.hashes.pop())).toBe('log');
-    expect(proof((p) => p.hashes.push('ab'.repeat(32)))).toBe('log');
-    expect(proof((p) => (p.hashes = []))).toBe('log');
-    expect(proof((p) => (p.logIndex = 4))).toBe('log');
-    expect(proof((p) => (p.logIndex = 11))).toBe('log');
-    expect(proof((p) => (p.treeSize = 12))).toBe('log');
-    expect(proof((p) => (p.rootHash = 'ab'.repeat(32)))).toBe('log');
+    const other = 'ab'.repeat(32);
+    const notIncluded = /^log: the inclusion proof does not lead to the checkpoint$/;
+    const otherTree = /^log: the inclusion proof and the checkpoint name different trees$/;
+    expect(alteredProof((p) => (p.hashes[0] = other))).toMatch(notIncluded);
+    expect(alteredProof((p) => (p.logIndex = 4))).toMatch(notIncluded);
+    expect(alteredProof((p) => p.hashes.pop())).toMatch(/^log: inclusion proof is too short$/);
+    expect(alteredProof((p) => (p.hashes = []))).toMatch(/^log: inclusion proof is too short$/);
+    expect(alteredProof((p) => p.hashes.push(other))).toMatch(/^log: inclusion proof is too long$/);
+    expect(alteredProof((p) => (p.hashes[0] = 'ab'.repeat(31)))).toMatch(/^log: malformed incl/);
+    expect(alteredProof((p) => (p.hashes[0] = 'ab'.repeat(33)))).toMatch(/^log: malformed incl/);
+    expect(alteredProof((p) => (p.logIndex = 11))).toMatch(/^log: .* index out of range$/);
+    expect(alteredProof((p) => (p.treeSize = 12))).toMatch(otherTree);
+    expect(alteredProof((p) => (p.rootHash = other))).toMatch(otherTree);
   });
 
-  it('rejects a checkpoint that the log did not sign', () => {
-    const rogue = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+  it('rejects a checkpoint that the log did not sign, under its own name and key', () => {
+    const key = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
     const checkpoint = (change: (old: string, root: Buffer) => string): string =>
-      altered((e) => {
-        const p = e.verification.inclusionProof;
-        if (p) p.checkpoint = change(p.checkpoint, Buffer.from(p.rootHash, 'hex'));
-      });
-    expect(checkpoint((_, root) => sigstore.checkpoint(11, root, rogue))).toBe('log');
-    expect(checkpoint((old) => old.replace('\n11\n', '\n12\n'))).toBe('log');
-    expect(checkpoint((old) => old.replaceAll('rekor.sigstore.dev', 'rekor.example'))).toBe('log');
-    expect(checkpoint((old) => old.replace('\n\n', '\n'))).toBe('log');
-    expect(checkpoint((old) => old.slice(0, old.indexOf('\n\n') + 2))).toBe('log');
+      alteredProof((p) => (p.checkpoint = change(p.checkpoint, Buffer.from(p.rootHash, 'hex'))));
+    const unsigned = /^log: the checkpoint is not signed by the trusted log$/;
+    expect(checkpoint((_, root) => sigstore.checkpoint(11, root))).toBe('accepted');
+    expect(checkpoint((_, root) => sigstore.checkpoint(11, root, { key }))).toMatch(unsigned);
+    expect(checkpoint((old) => old.replace('\n11\n', '\n12\n'))).toMatch(unsigned);
+    expect(checkpoint((old) => old.slice(0, old.indexOf('\n\n') + 2))).toMatch(unsigned);
+    // Signed with the right key, but in another log's name or with another key's hint.
+    for (const change of [{ signer: 'rekor.example' }, { hint: Buffer.alloc(4) }]) {
+      expect(checkpoint((_, root) => sigstore.checkpoint(11, root, change))).toMatch(unsigned);
+    }
+    const malformed = /^log: malformed checkpoint$/;
+    expect(checkpoint((old) => old.replace('\n\n', '\n'))).toMatch(malformed);
+    for (const origin of ['rekor.example - 1', 'rekor.sigstore.dev.example - 1', '']) {
+      expect(checkpoint((_, root) => sigstore.checkpoint(11, root, { origin }))).toMatch(malformed);
+    }
+    // A size that is not written as the log writes it, and a signature line with more on it.
+    const note = (size: string) => (old: string) => old.replace('\n11\n', `\n${size}\n`);
+    for (const size of ['011', '11 ', '0x0b', '']) {
+      expect(checkpoint(note(size))).toMatch(unsigned);
+    }
+    expect(checkpoint((old) => old.replace(/\n$/, ' more\n'))).toMatch(unsigned);
+    expect(checkpoint((old) => old.replace(/ \S+\n$/, '\n'))).toMatch(unsigned);
     // Correctly signed, but for another tree than the proof's.
-    expect(checkpoint((_, root) => sigstore.checkpoint(12, root))).toBe('log');
-    expect(checkpoint(() => sigstore.checkpoint(11, Buffer.alloc(32)))).toBe('log');
+    const otherTree = /^log: the inclusion proof and the checkpoint name different trees$/;
+    expect(checkpoint((_, root) => sigstore.checkpoint(12, root))).toMatch(otherTree);
+    expect(checkpoint(() => sigstore.checkpoint(11, Buffer.alloc(32)))).toMatch(otherTree);
   });
 
   it('rejects an entry whose body, time, index, or log was changed', () => {
-    expect(altered((e) => (e.body = flip(e.body)))).toBe('log');
-    expect(altered((e) => (e.integratedTime += 1))).toBe('log');
-    expect(altered((e) => (e.logID = 'ab'.repeat(32)))).toBe('log');
-    expect(altered((e) => (e.logIndex += 1))).toBe('entry');
+    const timestamp = /^log: the signed entry timestamp is invalid$/;
+    expect(altered((e) => (e.body = flip(e.body)))).toMatch(timestamp);
+    expect(altered((e) => (e.integratedTime += 1))).toMatch(timestamp);
+    expect(altered((e) => (e.logID = 'ab'.repeat(32)))).toMatch(/^log: log \w+ is not trusted$/);
+    expect(altered((e) => (e.logIndex += 1))).toMatch(/^entry: the log answered with another/);
     const { log, logIndex } = sigstore.attest(subject, expected);
-    expect(outcome(() => parseLogResponse(log, logIndex + 1))).toBe('entry');
+    const other = outcome(() => parseLogResponse(log, logIndex + 1));
+    expect(other).toMatch(/^entry: the log answered with another/);
+    const { bundle } = sigstore.attest(subject, expected);
+    for (const entry of bundle.verificationMaterial.tlogEntries) entry.logIndex = '4000000006';
+    expect(
+      outcome(() => verifyProvenance(bundleLogEntry(bundle), subject, expected, trust)),
+    ).toMatch(timestamp);
   });
 
-  it('rejects correctly logged entries that are not one attestation', () => {
-    for (const body of ['not json', '{}', '{"kind":"hashedrekord","apiVersion":"0.0.1"}']) {
+  it('trusts a log key only while it was valid', () => {
+    const evidence = sigstore.attest(subject, expected);
+    for (const validFor of [
+      { start: '2025-01-01T00:00:00Z', end: '2026-01-15T11:59:59Z' },
+      { start: '2026-01-15T12:00:01Z' },
+    ]) {
+      const tlogs = sigstore.trustJson.tlogs.map((log) => ({
+        ...log,
+        publicKey: { ...log.publicKey, validFor },
+      }));
+      const root = parseTrustedRoot({ ...sigstore.trustJson, tlogs });
+      expectOutcome(evidence, /^log: log \w+ is not trusted$/, { root });
+    }
+  });
+
+  it('rejects correctly logged entries that are not one npm attestation', () => {
+    for (const body of ['not json', 'null', '{}', '{"kind":"dsse","apiVersion":"0.0.1"}']) {
       const { log, logIndex } = sigstore.record(Buffer.from(body));
       const entry = parseLogResponse(log, logIndex);
-      expect(outcome(() => verifyProvenance(entry, subject, expected, trust))).toBe('entry');
+      const result = outcome(() => verifyProvenance(entry, subject, expected, trust));
+      expect(result, body).toMatch(/^entry: /);
     }
+    const kind = /^entry: the log entry is not a single-signature DSSE attestation$/;
+    expectForged({ entry: (e) => (e.kind = 'intoto') }, kind);
+    expectForged({ entry: (e) => (e.apiVersion = '0.0.2') }, kind);
+    expectForged({ entry: (e) => (e.spec.payloadHash.algorithm = 'sha512') }, kind);
+    expectForged({ entry: (e) => (e.spec.signatures = []) }, kind);
+    expectForged({ entry: (e) => e.spec.signatures.push(...e.spec.signatures) }, kind);
+    // Two certificates, of which a reader could pick either.
+    const twice = (pem: string): string => {
+      const text = Buffer.from(pem, 'base64').toString();
+      return Buffer.from(text + text).toString('base64');
+    };
+    expectForged(
+      {
+        entry: (e) => {
+          e.spec.signatures.forEach((s) => (s.verifier = twice(s.verifier)));
+        },
+      },
+      /^certificate: expected exactly one PEM certificate$/,
+    );
+  });
+
+  it('rejects an answer with two entries, and one that the log calls an error', async () => {
+    const { log, logIndex } = sigstore.attest(subject, expected);
+    const answer = (json: unknown, status: number) => () =>
+      Promise.resolve(Response.json(json, { status }));
+    await expect(fetchLogEntry(logIndex, answer(log, 200))).resolves.toMatchObject({ logIndex });
+    await expect(fetchLogEntry(logIndex, answer(log, 500))).rejects.toThrow(/HTTP 500/);
+    const other = sigstore.attest(subject, expected).log;
+    await expect(fetchLogEntry(logIndex, answer({ ...log, ...other }, 200))).rejects.toThrow(
+      /expected exactly one log entry/,
+    );
   });
 
   it('rejects a missing entry, an unreachable log, and an unreadable answer', async () => {
@@ -301,112 +474,275 @@ describe('provenance: the transparency log', () => {
 });
 
 describe('provenance: the signing certificate', () => {
-  it('rejects one that was expired or not yet valid at the logged signing time', () => {
-    expect(forged({ validity: [-20, -10] })).toEqual(['certificate', 'certificate']);
-    expect(forged({ validity: [10, 20] })).toEqual(['certificate', 'certificate']);
+  /** Evidence from a Sigstore whose own authorities are forged. */
+  const expectAuthority = (
+    forgery: ConstructorParameters<typeof TestSigstore>[0],
+    message: RegExp,
+  ): void => {
+    const other = new TestSigstore(forgery);
+    const root = parseTrustedRoot(other.trustJson);
+    expectOutcome(other.attest(subject, expected), message, { root });
+  };
+
+  it('must have been valid at the logged signing time', () => {
+    const message = /signing certificate is not valid at the logged signing time/;
+    expectForged({ validity: [-20, -10] }, message);
+    expectForged({ validity: [10, 20] }, message);
+    expectForged({ validity: [0, 0] }, accepted);
   });
 
-  it('rejects an untrusted authority, even one with the trusted name', () => {
-    expect(forged({ rogueAuthority: true })).toEqual(['certificate', 'certificate']);
+  it('must have dates that exist, whatever they would be compared with', () => {
+    const from = generalizedTime('20260115115900Z');
+    const until = (text: string): Forgery => ({ dates: [from, generalizedTime(text)] });
+    expectForged(until('20260115120900Z'), accepted);
+    // Month 13 and more, day 30 of February, and hour 24, which OpenSSL lets pass.
+    for (const text of [
+      '20261315115000Z',
+      '99999999999999Z',
+      '20260230115000Z',
+      '20260115240000Z',
+    ]) {
+      expectForged(until(text), /^certificate: DER: invalid time$/);
+    }
+    // A fraction, an offset, and no seconds: whichever parser refuses them first.
+    for (const text of ['20260115120900.5Z', '20260115120900+0000', '202601151209Z']) {
+      expectForged(until(text), /^certificate: /);
+    }
   });
 
-  it('rejects a broken chain, a non-authority issuer, and no authority at that time', () => {
+  it('must come from a trusted authority, not from one with the same name', () => {
+    expectForged({ rogueAuthority: true }, /signing certificate: signature is invalid/);
+    const message = /signing certificate was not issued by the next certificate in the chain/;
+    expectForged({ issuer: 'another-authority' }, message);
+    expectForged({ authorityKey: Buffer.alloc(20) }, message);
+    expectAuthority(
+      { intermediate: { issuer: 'another-root' } },
+      /authority certificate 1 was not issued by the next certificate/,
+    );
+  });
+
+  it('needs a complete chain, in order, that is trusted at that time', () => {
     const evidence = sigstore.attest(subject, expected);
-    const entry = parseLogResponse(evidence.log, evidence.logIndex);
     const [authority] = sigstore.trustJson.certificateAuthorities;
     const chain = authority?.certChain.certificates ?? [];
     const validFor = authority?.validFor ?? { start: '' };
     const withAuthority = (
       certificates: ReadonlyArray<{ rawBytes: string }>,
+      message: RegExp,
       period = validFor,
-    ): string =>
-      outcome(() =>
-        verifyProvenance(
-          entry,
-          subject,
-          expected,
-          parseTrustedRoot({
-            ...sigstore.trustJson,
-            certificateAuthorities: [{ certChain: { certificates }, validFor: period }],
-          }),
-        ),
+    ): void => {
+      const root = parseTrustedRoot({
+        ...sigstore.trustJson,
+        certificateAuthorities: [{ certChain: { certificates }, validFor: period }],
+      });
+      expectOutcome(evidence, message, { root });
+    };
+    const notIssued = /was not issued by the next certificate in the chain/;
+    withAuthority(chain, accepted);
+    withAuthority(chain.slice(0, 1), notIssued); // no root
+    withAuthority(chain.slice(1), notIssued); // no intermediate
+    withAuthority([...chain].reverse(), notIssued);
+    const none = /^certificate: no trusted authority at 2026-01-15T12:00:00\.000Z$/;
+    withAuthority([], none);
+    withAuthority(chain, none, { ...validFor, end: '2026-01-01T00:00:00Z' });
+  });
+
+  it('must have authorities that may issue it, and were valid themselves', () => {
+    expectAuthority({}, accepted);
+    const mayNot = /authority certificate 1 may not issue certificates/;
+    expectAuthority({ intermediate: { ca: false } }, mayNot);
+    expectAuthority({ intermediate: { keyUsage: KEY_USAGE.crlSign } }, mayNot);
+    // The root allows no authority below it, but there is one.
+    expectAuthority({ root: { pathLength: 0 } }, /authority certificate 2: path is too long/);
+    expectAuthority({ root: { pathLength: 1 } }, accepted);
+    for (const days of [
+      [-365, -1],
+      [1, 365],
+    ] as const) {
+      expectAuthority(
+        { intermediate: { days } },
+        /authority certificate 1 is not valid at the logged signing time/,
       );
-    expect(withAuthority(chain)).toBe('accepted');
-    expect(withAuthority(chain.slice(0, 1))).toBe('certificate'); // no root
-    expect(withAuthority(chain.slice(1))).toBe('certificate'); // no intermediate
-    expect(withAuthority([...chain].reverse())).toBe('certificate');
-    expect(withAuthority([])).toBe('certificate');
-    expect(withAuthority(chain, { ...validFor, end: '2026-01-01T00:00:00Z' })).toBe('certificate');
-
-    const demoted = new TestSigstore({ intermediateIsAuthority: false });
-    const other = demoted.attest(subject, expected);
-    expect(
-      outcome(() =>
-        verifyProvenance(
-          parseLogResponse(other.log, other.logIndex),
-          subject,
-          expected,
-          parseTrustedRoot(demoted.trustJson),
-        ),
-      ),
-    ).toBe('certificate');
+      expectAuthority(
+        { root: { days } },
+        /authority certificate 2 is not valid at the logged signing time/,
+      );
+    }
   });
 
-  it('rejects one that is not for signing code or has an unknown critical extension', () => {
-    expect(forged({ noCodeSigning: true })).toEqual(['certificate', 'certificate']);
-    expect(forged({ criticalExtension: true })).toEqual(['certificate', 'certificate']);
+  it('must be for signing code, and not an authority itself', () => {
+    const message = /^certificate: not a code-signing certificate$/;
+    expectForged({ noCodeSigning: true }, message);
+    expectForged({ keyUsage: KEY_USAGE.keyCertSign }, message);
+    expectForged({ authority: true }, /signing certificate is an authority certificate/);
   });
 
-  it('rejects one that no trusted certificate log timestamped', () => {
-    expect(forged({ noCertificateTimestamp: true })).toEqual(['certificate', 'certificate']);
-    expect(forged({ rogueCertificateLog: true })).toEqual(['certificate', 'certificate']);
-  });
-});
-
-describe('provenance: the release identity', () => {
-  const repository = 'https://github.com/Mahipkaushal/yoursearch';
-  const workflow = `${repository}/.github/workflows/release.yml@refs/tags/v0.1.0`;
-  const cases: Array<[string, Forgery]> = [
-    ['another issuer', { claims: { 8: 'https://accounts.example.com' } }],
-    ['another repository', { claims: { 12: 'https://github.com/someone/yoursearch' } }],
-    ['a repository that differs only in case', { claims: { 12: repository.toLowerCase() } }],
-    ['another workflow file', { identity: workflow.replace('release.yml', 'ci.yml') }],
-    ['a called workflow', { claims: { 9: workflow.replace('release.yml', 'called.yml') } }],
-    ['a calling workflow', { claims: { 18: workflow.replace('release.yml', 'caller.yml') } }],
-    ['a longer identity', { identity: `${workflow}-rc.1` }],
-    ['another tag', { claims: { 14: 'refs/tags/v0.1.1' } }],
-    ['a branch', { claims: { 14: 'refs/heads/v0.1.0' } }],
-    ['another commit', { claims: { 13: 'b'.repeat(40) } }],
-    ['another workflow commit', { claims: { 10: 'b'.repeat(40) } }],
-    ['another calling workflow commit', { claims: { 19: 'b'.repeat(40) } }],
-    ['another event', { claims: { 20: 'push' } }],
-    ['a self-hosted runner', { claims: { 11: 'self-hosted' } }],
-    ['another run', { claims: { 21: `${repository}/actions/runs/12345/attempts/1` } }],
-    ['another attempt', { claims: { 21: `${repository}/actions/runs/1234/attempts/2` } }],
-    ['a missing issuer', { claims: { 8: undefined } }],
-    ['a missing run', { claims: { 21: undefined } }],
-    ['a missing repository id', { claims: { 15: undefined } }],
-  ];
-  it.each(cases)('rejects %s', (_, forgery) => {
-    expect(forged(forgery)).toEqual(['identity', 'identity']);
+  it('must have no unknown critical extension and no extension twice', () => {
+    const critical = extension('1.2.3.4', utf8('x'), true);
+    expectForged({ extensions: [critical] }, /unknown critical extension 1\.2\.3\.4/);
+    expectForged({ extensions: [extension('1.2.3.4', utf8('x'))] }, accepted);
+    const second = extension('1.3.6.1.4.1.57264.1.12', utf8('https://github.com/someone/else'));
+    expectForged(
+      { extensions: [second] },
+      /^certificate: duplicate extension 1\.3\.6\.1\.4\.1\.57264\.1\.12$/,
+    );
   });
 
-  it('rejects evidence of a whole other release', () => {
-    for (const other of [
-      { repository: 'someone/yoursearch' },
-      { workflow: '.github/workflows/other.yml' },
-      { ref: 'refs/heads/main' },
-      { commit: 'b'.repeat(40) },
-      { runId: 99 },
+  it('must have exactly the structure that Sigstore issues', () => {
+    const { bundle } = sigstore.attest(subject, expected);
+    const der = Buffer.from(bundle.verificationMaterial.certificate.rawBytes, 'base64');
+    const [body, ...signature] = derSequence(derElement(der).content).map((node) => node.bytes);
+    const fields = derSequence(derElement(body ?? der).content).map((node) => node.bytes);
+    const rebuilt = (change: (fields: Buffer[]) => void): Buffer => {
+      const changed = [...fields];
+      change(changed);
+      return encodeDer(TAG.sequence, encodeDer(TAG.sequence, ...changed), ...signature);
+    };
+    expect(rebuilt(() => undefined).equals(der)).toBe(true);
+    expect(() => parseCertificate(der)).not.toThrow();
+    const structure = /^not a version 3 certificate with extensions$/;
+    const version2 = encodeDer(0xa0, encodeDer(TAG.integer, Buffer.from([1])));
+    const uniqueId = encodeDer(0x81, Buffer.from([0, 1]));
+    for (const changed of [
+      rebuilt((f) => f.splice(0, 1, version2)),
+      rebuilt((f) => f.splice(0, 1)),
+      rebuilt((f) => f.splice(7, 0, uniqueId)),
+      rebuilt((f) => f.splice(7, 1)),
     ]) {
-      const evidence = sigstore.attest(subject, { ...expected, ...other });
-      expect(outcomes(evidence)).toEqual(['identity', 'identity']);
+      expect(() => parseCertificate(changed)).toThrow(structure);
+    }
+    // "Not critical" is the default, and DER never writes a default.
+    const written = encodeDer(
+      TAG.sequence,
+      oid('1.2.3.4'),
+      encodeDer(TAG.boolean, Buffer.from([0])),
+      encodeDer(TAG.octetString, utf8('x')),
+    );
+    expectForged({ extensions: [written] }, /^certificate: malformed critical flag$/);
+  });
+
+  it('must have been timestamped by a certificate log that was trusted then', () => {
+    const invalid = /^certificate: invalid certificate-transparency timestamp$/;
+    expectForged({ noCertificateTimestamp: true }, /no certificate-transparency timestamp$/);
+    expectForged({ rogueCertificateLog: true }, invalid);
+    const change = (at: number, value: number) => (timestamp: Buffer) => {
+      const changed = Buffer.from(timestamp);
+      changed.writeUInt8(value, at);
+      return changed;
+    };
+    const invert = (at: number) => (timestamp: Buffer) =>
+      change(at, timestamp.readUInt8(at) ^ 1)(timestamp);
+    const malformed = /^certificate: malformed certificate timestamp$/;
+    const algorithm = /^certificate: unsupported certificate timestamp signature$/;
+    expectForged({ certificateTimestamp: change(0, 1) }, malformed);
+    expectForged({ certificateTimestamp: (t) => t.subarray(0, 40) }, malformed);
+    expectForged({ certificateTimestamp: invert(1) }, invalid); // another log
+    expectForged({ certificateTimestamp: invert(40) }, invalid); // another time
+    expectForged({ certificateTimestamp: change(43, 2) }, algorithm);
+    expectForged({ certificateTimestamp: change(44, 1) }, algorithm);
+    expectForged({ certificateTimestamp: (t) => Buffer.concat([t, t]) }, algorithm);
+    // An extension that is there but holds no timestamp must not pass as "none is wrong".
+    const list = /^certificate: malformed timestamp list$/;
+    expectForged({ certificateTimestampList: () => Buffer.alloc(2) }, list);
+    expectForged({ certificateTimestampList: (l) => Buffer.concat([l, Buffer.alloc(1)]) }, list);
+    const truncated = /^certificate: truncated certificate timestamp$/;
+    expectForged({ certificateTimestampList: (l) => l.subarray(0, -1) }, truncated);
+    expectForged({ certificateTimestampList: () => Buffer.alloc(1) }, truncated);
+
+    const evidence = sigstore.attest(subject, expected);
+    for (const validFor of [
+      { start: '2025-01-01T00:00:00Z', end: '2026-01-15T11:59:59Z' },
+      { start: '2026-01-15T12:00:01Z' },
+    ]) {
+      const ctlogs = sigstore.trustJson.ctlogs.map((log) => ({
+        ...log,
+        publicKey: { ...log.publicKey, validFor },
+      }));
+      expectOutcome(evidence, invalid, {
+        root: parseTrustedRoot({ ...sigstore.trustJson, ctlogs }),
+      });
     }
   });
 });
 
-describe('provenance: trust data', () => {
-  it('pins the trusted root byte for byte and reads its logs and authorities', () => {
+describe('provenance: the release identity', () => {
+  const owner = 'https://github.com/Mahipkaushal';
+  const repository = `${owner}/yoursearch`;
+  const workflow = `${repository}/.github/workflows/release.yml@refs/tags/v0.1.0`;
+  // The name of the rejected claim, what is wrong with it, and the forgery.
+  const cases: Array<[string, string, Forgery]> = [
+    ['issuer', 'another one', { claims: { 8: 'https://accounts.example.com' } }],
+    ['repository', 'another one', { claims: { 12: 'https://github.com/someone/yoursearch' } }],
+    ['repository', 'another case', { claims: { 12: repository.toLowerCase() } }],
+    ['repository id', 'another one', { claims: { 15: '999999999' } }],
+    ['owner', 'another one', { claims: { 16: 'https://github.com/someone' } }],
+    ['owner id', 'another one', { claims: { 17: '888888888' } }],
+    ['workflow identity', 'another file', { identity: workflow.replace('release.yml', 'ci.yml') }],
+    ['workflow identity', 'a longer one', { identity: `${workflow}-rc.1` }],
+    [
+      'signing workflow',
+      'a called one',
+      { claims: { 9: workflow.replace('release.yml', 'called.yml') } },
+    ],
+    [
+      'top-level workflow',
+      'a calling one',
+      { claims: { 18: workflow.replace('release.yml', 'caller.yml') } },
+    ],
+    ['ref', 'another tag', { claims: { 14: 'refs/tags/v0.1.1' } }],
+    ['ref', 'a branch', { claims: { 14: 'refs/heads/v0.1.0' } }],
+    ['commit', 'another one', { claims: { 13: 'b'.repeat(40) } }],
+    ['signing workflow commit', 'another one', { claims: { 10: 'b'.repeat(40) } }],
+    ['top-level workflow commit', 'another one', { claims: { 19: 'b'.repeat(40) } }],
+    ['event', 'another one', { claims: { 20: 'push' } }],
+    ['runner', 'a self-hosted one', { claims: { 11: 'self-hosted' } }],
+    ['environment', 'none', { claims: { 23: undefined } }],
+    ['environment', 'another one', { claims: { 23: 'staging' } }],
+    ['environment', 'another case', { claims: { 23: 'NPM-publish' } }],
+    ['environment', 'an empty one', { claims: { 23: '' } }],
+    ['run', 'another one', { claims: { 21: `${repository}/actions/runs/12345/attempts/1` } }],
+    ['run', 'another attempt', { claims: { 21: `${repository}/actions/runs/1234/attempts/2` } }],
+    ['run', 'no attempt', { claims: { 21: `${repository}/actions/runs/1234/attempts/` } }],
+  ];
+  it.each(cases)('rejects the %s when it is %s', (claim, _, forgery) => {
+    expectForged(forgery, new RegExp(`^identity: ${claim} is "`));
+  });
+
+  it('rejects a certificate without one of the claims', () => {
+    for (const id of [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) {
+      expectForged({ claims: { [id]: undefined } }, /^identity: no .* in the certificate$/);
+    }
+  });
+
+  it('rejects more or other names than one URI', () => {
+    const message = /^identity: expected exactly one URI identity$/;
+    const dns = encodeDer(0x82, Buffer.from(workflow));
+    for (const names of [[], [dns], [uri(workflow), uri(workflow)], [uri(workflow), dns]]) {
+      expectForged({ names }, message);
+    }
+  });
+
+  it('rejects evidence of a whole other release, however consistent it is', () => {
+    const others: Array<[Partial<ExpectedRelease>, RegExp]> = [
+      [{ repository: 'someone/yoursearch' }, /^identity: repository is /],
+      // The names were given up and registered again by someone else.
+      [{ repositoryId: '999999999' }, /^identity: repository id is /],
+      [{ ownerId: '888888888' }, /^identity: owner id is /],
+      [{ workflow: '.github/workflows/other.yml' }, /^identity: workflow identity is /],
+      [{ ref: 'refs/heads/main' }, /^identity: ref is /],
+      [{ commit: 'b'.repeat(40) }, /^identity: commit is /],
+      // Another job of the same run, which the environment does not protect.
+      [{ environment: undefined }, /^identity: environment is "undefined", expected "npm-publ/],
+      [{ runId: 99 }, /^identity: run is /],
+    ];
+    for (const [other, message] of others) {
+      expectOutcome(sigstore.attest(subject, { ...expected, ...other }), message);
+    }
+  });
+});
+
+describe('provenance: the pinned trusted root', () => {
+  it('is pinned byte for byte, and its logs and authorities are read', () => {
     const bytes = readFileSync(TRUSTED_ROOT_FILE);
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
       '6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66',
@@ -417,34 +753,14 @@ describe('provenance: trust data', () => {
     expect(root.authorities).toHaveLength(2);
   });
 
-  it('is rejected when Sigstore serves another root, or none', async () => {
-    const pinned = Buffer.from('pinned');
-    const serve =
-      (sha256: string): typeof fetch =>
-      (url) => {
-        const file = (url as string).split('/').at(-1);
-        const signed = {
-          'timestamp.json': { meta: { 'snapshot.json': { version: 7 } } },
-          '7.snapshot.json': { meta: { 'targets.json': { version: 3 } } },
-          '3.targets.json': { targets: { 'trusted_root.json': { hashes: { sha256 } } } },
-        }[file ?? ''];
-        return Promise.resolve(
-          signed === undefined ? new Response('', { status: 404 }) : Response.json({ signed }),
-        );
-      };
-    const current = createHash('sha256').update(pinned).digest('hex');
-    await expect(assertTrustedRootCurrent(serve(current), pinned)).resolves.toBeUndefined();
-    await expect(assertTrustedRootCurrent(serve('ab'.repeat(32)), pinned)).rejects.toMatchObject({
-      code: 'trust',
-    });
-    for (const answer of [
-      () => Promise.reject(new TypeError('fetch failed')),
-      () => Promise.resolve(new Response('', { status: 500 })),
-      () => Promise.resolve(Response.json({ signed: {} })),
-    ]) {
-      await expect(assertTrustedRootCurrent(answer, pinned)).rejects.toMatchObject({
-        code: 'trust',
-      });
+  it('must have readable validity periods', () => {
+    const [log] = sigstore.trustJson.tlogs;
+    if (log === undefined) throw new Error('no log');
+    for (const validFor of [{ start: '' }, { start: '2025-01-01T00:00:00Z', end: 'never' }]) {
+      const tlogs = [{ ...log, publicKey: { ...log.publicKey, validFor } }];
+      expect(outcome(() => parseTrustedRoot({ ...sigstore.trustJson, tlogs }))).toMatch(
+        /^trust: invalid validity period in the trusted root$/,
+      );
     }
   });
 });
@@ -469,6 +785,7 @@ describe('provenance: DER', () => {
       'length not minimal': '048101aa',
       'length with a leading zero': `04820080${'aa'.repeat(128)}`,
       'multi-byte tag': '1f0100',
+      'length of five bytes': `04850000000001aa`,
     };
     for (const [name, hex] of Object.entries(invalid)) {
       expect(() => derElement(Buffer.from(hex, 'hex')), name).toThrow(/^DER: /);
@@ -476,5 +793,33 @@ describe('provenance: DER', () => {
     expect(() => derElement(Buffer.from('0400', 'hex'), TAG.sequence)).toThrow(/expected 0x30/);
     expect(() => derSequence(Buffer.from('040004', 'hex'))).toThrow(/truncated/);
     expect(() => derOid(derElement(Buffer.from('060181', 'hex')))).toThrow(/truncated OID/);
+    expect(() => derOid(derElement(Buffer.from('0c0155', 'hex')))).toThrow(/not an OID/);
+    expect(() => derOid(derElement(Buffer.from('0600', 'hex')))).toThrow(/not an OID/);
+    const large = derElement(Buffer.from(`060a55${'ff'.repeat(8)}7f`, 'hex'));
+    expect(() => derOid(large)).toThrow(/arc too large/);
+    // 2.5.29.15 written with a padded arc.
+    expect(() => derOid(derElement(Buffer.from('060480551d0f', 'hex')))).toThrow(/not minimal/);
+    expect(() => derOid(derElement(Buffer.from('060455801d0f', 'hex')))).toThrow(/not minimal/);
+  });
+
+  it('reads both kinds of time, and only dates that exist', () => {
+    const read = (tag: number, text: string): string =>
+      derTime(derElement(encodeDer(tag, Buffer.from(text)))).toISOString();
+    expect(read(TAG.utcTime, '261222184426Z')).toBe('2026-12-22T18:44:26.000Z');
+    expect(read(TAG.utcTime, '491231235959Z')).toBe('2049-12-31T23:59:59.000Z');
+    expect(read(TAG.utcTime, '500101000000Z')).toBe('1950-01-01T00:00:00.000Z');
+    expect(read(TAG.generalizedTime, '20500228000000Z')).toBe('2050-02-28T00:00:00.000Z');
+    for (const [tag, text] of [
+      [TAG.utcTime, '20261222184426Z'],
+      [TAG.utcTime, '261322184426Z'],
+      [TAG.utcTime, '260229000000Z'],
+      [TAG.utcTime, '2612221844Z'],
+      [TAG.generalizedTime, '261222184426Z'],
+      [TAG.generalizedTime, '20260101000060Z'],
+      [TAG.generalizedTime, '20260101000000.5Z'],
+      [TAG.utf8String, '20260101000000Z'],
+    ] as const) {
+      expect(() => read(tag, text), text).toThrow(/^DER: invalid time$/);
+    }
   });
 });

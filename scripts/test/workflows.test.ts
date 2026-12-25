@@ -201,6 +201,19 @@ describe('workflows: security rules', () => {
     );
   });
 
+  it('verify a published release against the commit that the maintainer states', () => {
+    const { inputs } = (
+      workflows.get('release-verify.yml')?.on as {
+        workflow_dispatch: { inputs: Record<string, { required?: boolean }> };
+      }
+    ).workflow_dispatch;
+    for (const name of ['version', 'release_commit', 'release_run_id']) {
+      expect(inputs[name]?.required, name).toBe(true);
+    }
+    const id = 'release-verify.yml verify-published';
+    expect(script(id, 'Verify the published packages')).toContain('--commit "$COMMIT"');
+  });
+
   it('update actions weekly, and nothing else automatically', () => {
     const { updates } = parse(readFileSync(join(root, '.github', 'dependabot.yml'), 'utf8')) as {
       updates: ReadonlyArray<Record<string, unknown>>;

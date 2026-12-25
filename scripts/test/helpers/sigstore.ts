@@ -2,6 +2,9 @@
  * A miniature Sigstore for tests: its own certificate authority, certificate log, and
  * transparency log, so that every part of the evidence can be forged one at a time and signed
  * correctly otherwise. Nothing here is trusted outside the tests.
+ *
+ * It shares two things with the verifier: the DER encoder and the provenance statement. An
+ * error in those would not show here, only in the tests with recorded public evidence.
  */
 import {
   createHash,
@@ -12,15 +15,9 @@ import {
   type KeyPairKeyObjectResult,
 } from 'node:crypto';
 
-import {
-  certificateTimestampPayload,
-  parseCertificate,
-  type Certificate,
-} from '../../provenance/certificate.ts';
 import { encodeDer, TAG } from '../../provenance/der.ts';
 import type { TrustedRootJson } from '../../provenance/trusted-root.ts';
 import {
-  dssePayload,
   npmProvenanceStatement,
   type ExpectedRelease,
   type Subject,
@@ -38,7 +35,7 @@ const sha256 = (...parts: Uint8Array[]): Buffer =>
 const uint = (value: number | bigint, bytes: number): Buffer =>
   Buffer.from(value.toString(16).padStart(bytes * 2, '0'), 'hex');
 
-function oid(dotted: string): Buffer {
+export function oid(dotted: string): Buffer {
   const [first = 0, second = 0, ...rest] = dotted.split('.').map(Number);
   const bytes = [first * 40 + second, ...rest].flatMap((arc) => {
     const digits = [arc & 0x7f];
@@ -49,59 +46,78 @@ function oid(dotted: string): Buffer {
   });
   return encodeDer(TAG.oid, Buffer.from(bytes));
 }
-const utf8 = (text: string): Buffer => encodeDer(TAG.utf8String, Buffer.from(text));
+export const utf8 = (text: string): Buffer => encodeDer(TAG.utf8String, Buffer.from(text));
+/** A URI in a subject alternative name. */
+export const uri = (text: string): Buffer => encodeDer(0x86, Buffer.from(text));
 const sequence = (...parts: Buffer[]): Buffer => encodeDer(TAG.sequence, ...parts);
 const name = (cn: string): Buffer => sequence(encodeDer(0x31, sequence(oid('2.5.4.3'), utf8(cn))));
+export const generalizedTime = (text: string): Buffer => encodeDer(0x18, Buffer.from(text));
 const time = (date: Date): Buffer =>
-  encodeDer(0x18, Buffer.from(`${date.toISOString().replace(/[-:T]/g, '').slice(0, 14)}Z`));
-const extension = (id: string, value: Buffer, critical = false): Buffer =>
+  generalizedTime(`${date.toISOString().replace(/[-:T]/g, '').slice(0, 14)}Z`);
+export const extension = (id: string, value: Buffer, critical = false): Buffer =>
   sequence(
     oid(id),
     ...(critical ? [encodeDer(TAG.boolean, Buffer.from([0xff]))] : []),
     encodeDer(TAG.octetString, value),
   );
+/** Bits of the KeyUsage extension. */
+export const KEY_USAGE = { digitalSignature: 0x80, keyCertSign: 0x04, crlSign: 0x02 } as const;
 const keyUsage = (bits: number): Buffer =>
   extension('2.5.29.15', encodeDer(TAG.bitString, Buffer.from([0, bits])), true);
+const basicConstraints = (ca: boolean, pathLength?: number): Buffer =>
+  extension(
+    '2.5.29.19',
+    sequence(
+      ...(ca ? [encodeDer(TAG.boolean, Buffer.from([0xff]))] : []),
+      ...(pathLength === undefined ? [] : [encodeDer(TAG.integer, Buffer.from([pathLength]))]),
+    ),
+    true,
+  );
+const keyId = (key: KeyObject): Buffer => sha256(spki(key)).subarray(0, 20);
+const subjectKey = (id: Buffer): Buffer => extension('2.5.29.14', encodeDer(TAG.octetString, id));
+const authorityKey = (id: Buffer): Buffer => extension('2.5.29.35', sequence(encodeDer(0x80, id)));
 
 interface CertificateInput {
   readonly subject: string;
   readonly issuer: string;
   readonly publicKey: KeyObject;
-  readonly signer: KeyObject;
-  readonly notBefore: Date;
-  readonly notAfter: Date;
-  readonly extensions: readonly Buffer[];
+  readonly validity: readonly [Buffer, Buffer];
 }
 
-function issue(input: CertificateInput): Buffer {
-  const algorithm = sequence(oid('1.2.840.10045.4.3.2')); // ecdsa-with-SHA256
-  const body = sequence(
-    encodeDer(0xa0, encodeDer(TAG.integer, Buffer.from([2]))),
-    encodeDer(TAG.integer, Buffer.concat([Buffer.from([1]), randomBytes(8)])),
-    algorithm,
-    name(input.issuer),
-    sequence(time(input.notBefore), time(input.notAfter)),
-    name(input.subject),
-    spki(input.publicKey),
-    encodeDer(0xa3, sequence(...input.extensions)),
-  );
-  const signature = sign('sha256', body, input.signer);
-  return sequence(body, algorithm, encodeDer(TAG.bitString, Buffer.from([0]), signature));
-}
+const ECDSA_SHA256 = sequence(oid('1.2.840.10045.4.3.2'));
 
-const authorityExtensions = (options: { ca?: boolean; pathLength?: number } = {}): Buffer[] => [
-  keyUsage(0x06), // keyCertSign, cRLSign
-  extension(
-    '2.5.29.19',
+/** The part of a certificate that is signed, for any list of extensions. */
+function certificateBody(input: CertificateInput): (extensions: readonly Buffer[]) => Buffer {
+  const serial = encodeDer(TAG.integer, Buffer.concat([Buffer.from([1]), randomBytes(8)]));
+  return (extensions) =>
     sequence(
-      ...(options.ca === false ? [] : [encodeDer(TAG.boolean, Buffer.from([0xff]))]),
-      ...(options.pathLength === undefined
-        ? []
-        : [encodeDer(TAG.integer, Buffer.from([options.pathLength]))]),
-    ),
-    true,
-  ),
-];
+      encodeDer(0xa0, encodeDer(TAG.integer, Buffer.from([2]))),
+      serial,
+      ECDSA_SHA256,
+      name(input.issuer),
+      sequence(...input.validity),
+      name(input.subject),
+      spki(input.publicKey),
+      encodeDer(0xa3, sequence(...extensions)),
+    );
+}
+const signed = (body: Buffer, signer: KeyObject): Buffer =>
+  sequence(
+    body,
+    ECDSA_SHA256,
+    encodeDer(TAG.bitString, Buffer.from([0]), sign('sha256', body, signer)),
+  );
+
+/** What to change in a certificate authority's own certificate. */
+export interface AuthorityForgery {
+  readonly ca?: boolean;
+  readonly pathLength?: number;
+  readonly keyUsage?: number;
+  /** The issuer's name, for a certificate that its issuer signed nevertheless. */
+  readonly issuer?: string;
+  /** Validity, in days from the signing time. */
+  readonly days?: readonly [number, number];
+}
 
 /** The Merkle root of `leaves`, and the inclusion proof of `index` (RFC 6962 section 2.1). */
 export function merkle(
@@ -132,16 +148,44 @@ export interface Forgery {
   readonly identity?: string;
   /** Validity of the signing certificate, in minutes from the signing time. */
   readonly validity?: readonly [number, number];
+  /** The same dates as DER, to write ones that do not exist. */
+  readonly dates?: readonly [Buffer, Buffer];
   /** Sign the certificate with an authority of the same name that is not trusted. */
   readonly rogueAuthority?: boolean;
+  readonly issuer?: string;
+  /** The authority key identifier. */
+  readonly authorityKey?: Buffer;
   readonly rogueCertificateLog?: boolean;
   readonly noCertificateTimestamp?: boolean;
+  /** Change the certificate timestamp after it was signed. */
+  readonly certificateTimestamp?: (timestamp: Buffer) => Buffer;
+  /** Change the list that holds the certificate timestamp. */
+  readonly certificateTimestampList?: (list: Buffer) => Buffer;
   readonly noCodeSigning?: boolean;
-  readonly criticalExtension?: boolean;
+  readonly keyUsage?: number;
+  /** Make the signing certificate an authority itself. */
+  readonly authority?: boolean;
+  /** Every name in the subject alternative name, instead of the identity. */
+  readonly names?: readonly Buffer[];
+  /** Extensions to add. */
+  readonly extensions?: readonly Buffer[];
+  /** Change the entry before it is logged. */
+  readonly entry?: (entry: DsseEntry) => void;
+  readonly logIndex?: number;
   /** Sign the attestation with another key than the certificate's. */
   readonly rogueSigner?: boolean;
   /** Attest these bytes instead of the subject's. */
   readonly sha512?: string;
+}
+
+/** The log entry that npm's attestations get. */
+export interface DsseEntry {
+  apiVersion: string;
+  kind: string;
+  spec: {
+    payloadHash: { algorithm: string; value: string };
+    signatures: Array<{ signature: string; verifier: string }>;
+  };
 }
 
 export interface Evidence {
@@ -173,36 +217,47 @@ export class TestSigstore {
   readonly #intermediate = ec();
   readonly #log = ec();
   readonly #certificateLog = ec();
-  readonly #intermediateDer: Buffer;
-  readonly #issuer: Certificate;
+  readonly #issuer: { readonly key: KeyObject; readonly id: Buffer };
   readonly trustJson: TrustedRootJson;
 
-  constructor(options: { intermediateIsAuthority?: boolean } = {}) {
-    const period = {
-      notBefore: new Date(SIGNED_AT.getTime() - 365 * DAY),
-      notAfter: new Date(SIGNED_AT.getTime() + 365 * DAY),
+  constructor(forgery: { root?: AuthorityForgery; intermediate?: AuthorityForgery } = {}) {
+    const authority = (
+      subject: string,
+      issuer: string,
+      publicKey: KeyObject,
+      change: AuthorityForgery = {},
+      pathLength?: number,
+    ): Buffer => {
+      const [from, to] = (change.days ?? [-365, 365]).map((days) =>
+        time(new Date(SIGNED_AT.getTime() + days * DAY)),
+      ) as [Buffer, Buffer];
+      const body = certificateBody({
+        subject,
+        issuer: change.issuer ?? issuer,
+        publicKey,
+        validity: [from, to],
+      });
+      const extensions = [
+        keyUsage(change.keyUsage ?? KEY_USAGE.keyCertSign | KEY_USAGE.crlSign),
+        basicConstraints(change.ca ?? true, change.pathLength ?? pathLength),
+        subjectKey(keyId(publicKey)),
+        authorityKey(keyId(this.#root.publicKey)),
+      ];
+      return signed(body(extensions), this.#root.privateKey);
     };
-    const rootDer = issue({
-      subject: 'test-root',
-      issuer: 'test-root',
-      publicKey: this.#root.publicKey,
-      signer: this.#root.privateKey,
-      ...period,
-      extensions: authorityExtensions(),
-    });
-    this.#intermediateDer = issue({
-      subject: 'test-intermediate',
-      issuer: 'test-root',
-      publicKey: this.#intermediate.publicKey,
-      signer: this.#root.privateKey,
-      ...period,
-      extensions: authorityExtensions({
-        ca: options.intermediateIsAuthority ?? true,
-        ...(options.intermediateIsAuthority === false ? {} : { pathLength: 0 }),
-      }),
-    });
-    this.#issuer = parseCertificate(this.#intermediateDer);
-    const validFor = { start: period.notBefore.toISOString() };
+    const rootDer = authority('test-root', 'test-root', this.#root.publicKey, forgery.root);
+    const intermediateDer = authority(
+      'test-intermediate',
+      'test-root',
+      this.#intermediate.publicKey,
+      forgery.intermediate,
+      0,
+    );
+    this.#issuer = {
+      key: this.#intermediate.publicKey,
+      id: keyId(this.#intermediate.publicKey),
+    };
+    const validFor = { start: new Date(SIGNED_AT.getTime() - 365 * DAY).toISOString() };
     const logJson = (host: string, key: KeyObject): TrustedRootJson['tlogs'][number] => ({
       baseUrl: `https://${host}`,
       publicKey: {
@@ -217,7 +272,7 @@ export class TestSigstore {
       certificateAuthorities: [
         {
           certChain: {
-            certificates: [this.#intermediateDer, rootDer].map((der) => ({
+            certificates: [intermediateDer, rootDer].map((der) => ({
               rawBytes: der.toString('base64'),
             })),
           },
@@ -238,83 +293,74 @@ export class TestSigstore {
       12: repository,
       13: expected.commit,
       14: expected.ref,
-      15: '123456',
-      17: '654321',
+      15: expected.repositoryId,
+      16: repository.slice(0, repository.lastIndexOf('/')),
+      17: expected.ownerId,
       18: workflow,
       19: expected.commit,
       20: expected.event,
       21: `${repository}/actions/runs/${String(expected.runId)}/attempts/${String(expected.runAttempt ?? 1)}`,
+      23: expected.environment,
       ...forgery.claims,
     };
     const minutes = (value: number): Date => new Date(SIGNED_AT.getTime() + value * 60_000);
     const [from, to] = forgery.validity ?? [-1, 9];
     const signer =
       forgery.rogueAuthority === true ? ec().privateKey : this.#intermediate.privateKey;
-    const build = (extra: readonly Buffer[]): Buffer =>
-      issue({
-        subject: '',
-        issuer: 'test-intermediate',
-        publicKey: key,
-        signer,
-        notBefore: minutes(from),
-        notAfter: minutes(to),
-        extensions: [
-          keyUsage(0x80), // digitalSignature
-          ...(forgery.noCodeSigning === true
-            ? []
-            : [extension('2.5.29.37', sequence(oid('1.3.6.1.5.5.7.3.3')))]),
-          ...(forgery.criticalExtension === true ? [extension('1.2.3.4', utf8('x'), true)] : []),
-          extension(
-            '2.5.29.17',
-            sequence(encodeDer(0x86, Buffer.from(forgery.identity ?? workflow))),
-            true,
-          ),
-          ...Object.entries(claims).flatMap(([id, value]) =>
-            value === undefined ? [] : [extension(`1.3.6.1.4.1.57264.1.${id}`, utf8(value))],
-          ),
-          ...extra,
-        ],
-      });
-    if (forgery.noCertificateTimestamp === true) return build([]);
+    const body = certificateBody({
+      subject: '',
+      issuer: forgery.issuer ?? 'test-intermediate',
+      publicKey: key,
+      validity: forgery.dates ?? [time(minutes(from)), time(minutes(to))],
+    });
+    const extensions = [
+      keyUsage(forgery.keyUsage ?? KEY_USAGE.digitalSignature),
+      ...(forgery.noCodeSigning === true
+        ? []
+        : [extension('2.5.29.37', sequence(oid('1.3.6.1.5.5.7.3.3')))]),
+      ...(forgery.authority === true ? [basicConstraints(true)] : []),
+      authorityKey(forgery.authorityKey ?? this.#issuer.id),
+      extension(
+        '2.5.29.17',
+        sequence(...(forgery.names ?? [uri(forgery.identity ?? workflow)])),
+        true,
+      ),
+      ...Object.entries(claims).flatMap(([id, value]) =>
+        value === undefined ? [] : [extension(`1.3.6.1.4.1.57264.1.${id}`, utf8(value))],
+      ),
+      ...(forgery.extensions ?? []),
+    ];
+    if (forgery.noCertificateTimestamp === true) return signed(body(extensions), signer);
 
-    // The log signs the certificate body without the timestamp extension. The serial number is
-    // random, so sign a body that already holds a placeholder and then replace the placeholder.
-    const placeholder = Buffer.alloc(72, 0xaa);
+    // RFC 6962 section 3.2: the certificate log signs the body without this extension.
+    const logged = body(extensions);
     const timestamp = uint(BigInt(SIGNED_AT.getTime()), 8);
-    const list = (signature: Buffer): Buffer => {
-      const sct = Buffer.concat([
-        Buffer.from([0]),
-        sha256(spki(this.#certificateLog.publicKey)),
-        timestamp,
-        uint(0, 2),
-        Buffer.from([4, 3]),
-        uint(signature.length, 2),
-        signature,
-      ]);
-      const listed = Buffer.concat([uint(sct.length + 2, 2), uint(sct.length, 2), sct]);
-      return extension(SCT_OID, encodeDer(TAG.octetString, listed));
-    };
-    const draft = parseCertificate(build([list(placeholder)]));
-    const payload = certificateTimestampPayload(draft, this.#issuer, timestamp, Buffer.alloc(0));
+    const payload = Buffer.concat([
+      Buffer.from([0, 0]),
+      timestamp,
+      Buffer.from([0, 1]),
+      sha256(spki(this.#issuer.key)),
+      uint(logged.length, 3),
+      logged,
+      uint(0, 2),
+    ]);
     const logKey =
       forgery.rogueCertificateLog === true ? ec().privateKey : this.#certificateLog.privateKey;
-    const body = sequence(
-      ...draft.fields.slice(0, -1).map((field) => field.bytes),
-      encodeDer(
-        0xa3,
-        sequence(
-          ...[...draft.extensions.values()]
-            .filter((item) => item.oid !== SCT_OID)
-            .map((item) => item.bytes),
-          list(sign('sha256', payload, logKey)),
-        ),
-      ),
-    );
-    return sequence(
-      body,
-      sequence(oid('1.2.840.10045.4.3.2')),
-      encodeDer(TAG.bitString, Buffer.from([0]), sign('sha256', body, signer)),
-    );
+    const signature = sign('sha256', payload, logKey);
+    const plain = Buffer.concat([
+      Buffer.from([0]),
+      sha256(spki(this.#certificateLog.publicKey)),
+      timestamp,
+      uint(0, 2),
+      Buffer.from([4, 3]),
+      uint(signature.length, 2),
+      signature,
+    ]);
+    const sct = forgery.certificateTimestamp?.(plain) ?? plain;
+    const one = Buffer.concat([uint(sct.length + 2, 2), uint(sct.length, 2), sct]);
+    const list = forgery.certificateTimestampList?.(one) ?? one;
+    const stamp = extension(SCT_OID, encodeDer(TAG.octetString, list));
+    return signed(body([...extensions, stamp]), signer);
   }
 
   /** Sign and log provenance for `subject`, forging what `forgery` names. */
@@ -324,29 +370,32 @@ export class TestSigstore {
     const statement = npmProvenanceStatement(
       { ...subject, sha512: forgery.sha512 ?? subject.sha512 },
       expected,
-      {
-        repositoryId: '123456',
-        ownerId: '654321',
-        run: `https://github.com/${expected.repository}/actions/runs/${String(expected.runId)}/attempts/${String(expected.runAttempt ?? 1)}`,
-      },
+      `https://github.com/${expected.repository}/actions/runs/${String(expected.runId)}/attempts/${String(expected.runAttempt ?? 1)}`,
+    );
+    const type = 'application/vnd.in-toto+json';
+    const envelope = Buffer.from(
+      `DSSEv1 ${String(type.length)} ${type} ${String(Buffer.byteLength(statement))} ${statement}`,
     );
     const signer = forgery.rogueSigner === true ? ec().privateKey : key.privateKey;
-    const signature = sign('sha256', dssePayload(statement), signer).toString('base64');
+    const signature = sign('sha256', envelope, signer).toString('base64');
     const pem = `-----BEGIN CERTIFICATE-----\n${(certificate.toString('base64').match(/.{1,64}/g) ?? []).join('\n')}\n-----END CERTIFICATE-----\n`;
-    const body = Buffer.from(
-      JSON.stringify({
-        apiVersion: '0.0.1',
-        kind: 'dsse',
-        spec: {
-          payloadHash: {
-            algorithm: 'sha256',
-            value: sha256(Buffer.from(statement)).toString('hex'),
-          },
-          signatures: [{ signature, verifier: Buffer.from(pem).toString('base64') }],
+    const entry: DsseEntry = {
+      apiVersion: '0.0.1',
+      kind: 'dsse',
+      spec: {
+        payloadHash: {
+          algorithm: 'sha256',
+          value: sha256(Buffer.from(statement)).toString('hex'),
         },
-      }),
+        signatures: [{ signature, verifier: Buffer.from(pem).toString('base64') }],
+      },
+    };
+    forgery.entry?.(entry);
+    return this.record(
+      Buffer.from(JSON.stringify(entry)),
+      { statement, signature, certificate },
+      forgery.logIndex,
     );
-    return this.record(body, { statement, signature, certificate });
   }
 
   /** Log `body`, correctly signed by this log, between other entries. */
@@ -357,8 +406,8 @@ export class TestSigstore {
       signature: '',
       certificate: Buffer.alloc(0),
     },
+    logIndex = 4_000_000_005,
   ) {
-    const logIndex = 4_000_000_005;
     const integratedTime = SIGNED_AT.getTime() / 1000;
     const logId = sha256(spki(this.#log.publicKey));
     const leaves: Buffer[] = Array.from({ length: 11 }, (_, i) =>
@@ -424,11 +473,17 @@ export class TestSigstore {
     return { log, bundle, logIndex };
   }
 
-  /** A checkpoint signed by this log, or by `key`. */
-  checkpoint(size: number, root: Buffer, key: KeyObject = this.#log.privateKey): string {
-    const note = `${HOST} - 1234567890\n${String(size)}\n${root.toString('base64')}\n`;
-    const hint = sha256(spki(this.#log.publicKey)).subarray(0, 4);
-    const signature = Buffer.concat([hint, sign('sha256', Buffer.from(note), key)]);
-    return `${note}\n${EM_DASH} ${HOST} ${signature.toString('base64')}\n`;
+  /** A checkpoint signed by this log, unless a part of it is replaced. */
+  checkpoint(
+    size: number,
+    root: Buffer,
+    change: { key?: KeyObject; origin?: string; signer?: string; hint?: Buffer } = {},
+  ): string {
+    const note = `${change.origin ?? `${HOST} - 1234567890`}\n${String(size)}\n${root.toString('base64')}\n`;
+    const signature = Buffer.concat([
+      change.hint ?? sha256(spki(this.#log.publicKey)).subarray(0, 4),
+      sign('sha256', Buffer.from(note), change.key ?? this.#log.privateKey),
+    ]);
+    return `${note}\n${EM_DASH} ${change.signer ?? HOST} ${signature.toString('base64')}\n`;
   }
 }
