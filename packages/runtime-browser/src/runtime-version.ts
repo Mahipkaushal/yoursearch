@@ -1,4 +1,4 @@
-// Generated from package.json by scripts/generate-runtime-version.ts during `pnpm build`.
+// Generated from package.json by scripts/generate-versions.ts during `pnpm build`.
 // Do not edit by hand.
 
 /** The runtime build reported in the Worker `hello` and checked by the client. */

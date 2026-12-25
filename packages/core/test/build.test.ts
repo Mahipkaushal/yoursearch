@@ -149,6 +149,16 @@ describe('buildIndex: manifest draft', () => {
     expect(pkg.version).toBe(ENGINE_VERSION);
   });
 
+  // TD-04 (amended in M5 S2): the dependency is pinned exactly, so every consumer installs the
+  // version that manifests record as `engine.version`.
+  it('ENGINE_VERSION equals the exact MiniSearch version pinned in package.json', () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(manifest.dependencies.minisearch).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(manifest.dependencies.minisearch).toBe(ENGINE_VERSION);
+  });
+
   it('produces a manifest that parseManifest accepts', () => {
     expect(() =>
       publish([doc({ id: 'a' })], { filters: ['type', 'tags', 'metadata.category'] }),

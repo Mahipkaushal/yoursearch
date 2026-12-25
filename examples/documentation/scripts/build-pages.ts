@@ -583,6 +583,40 @@ type LinkResolver = (url: string, from: string) => { href: string; internal: boo
 /** The overview of the error reference (a page of the site, not a document of the index). */
 export const ERRORS_ROUTE = '/reference/errors';
 
+/** The repository on GitHub, as the package READMEs link to it (absolute, for npm; M5 S2). */
+const REPOSITORY = 'https://github.com/Mahipkaushal/yoursearch/';
+
+/**
+ * The site route of a link to this repository's `main` branch on GitHub, when it names a
+ * prepared file: `blob/main/<file>` keeps its anchor; `tree/main/<folder>` (with `#readme`,
+ * as the READMEs link to other packages) is the page of that folder's README. Anything
+ * else stays an external link.
+ */
+function repositoryLink(url: string, byOriginal: ReadonlyMap<string, string>): string | undefined {
+  if (!url.startsWith(REPOSITORY)) return undefined;
+  const rest = url.slice(REPOSITORY.length);
+  const hashAt = rest.indexOf('#');
+  const path = hashAt === -1 ? rest : rest.slice(0, hashAt);
+  const fragment = hashAt === -1 ? '' : rest.slice(hashAt);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  if (decoded.startsWith('blob/main/')) {
+    const route = byOriginal.get(posix.normalize(decoded.slice('blob/main/'.length)));
+    return route === undefined ? undefined : `${route}${fragment}`;
+  }
+  if (decoded.startsWith('tree/main/')) {
+    const folder = posix.normalize(decoded.slice('tree/main/'.length)).replace(/\/$/, '');
+    const route = byOriginal.get(`${folder}/README.md`);
+    if (route === undefined) return undefined;
+    return fragment === '#readme' || fragment === '' ? route : `${route}${fragment}`;
+  }
+  return undefined;
+}
+
 /**
  * A link target: an anchor on the same page; a page of this site (a relative link to a
  * prepared file, resolved from the file's original location, or a site route); or a safe
@@ -595,6 +629,8 @@ export function resolveLink(
   routes: ReadonlySet<string>,
 ): { href: string; internal: boolean } | undefined {
   if (url.startsWith('#')) return url.length > 1 ? { href: url, internal: true } : undefined;
+  const repositoryRoute = repositoryLink(url, byOriginal);
+  if (repositoryRoute !== undefined) return { href: repositoryRoute, internal: true };
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url) || url.startsWith('//')) {
     const safe = /^https?:/i.test(url) ? safeHref(url) : undefined;
     return safe === undefined ? undefined : { href: safe, internal: false };

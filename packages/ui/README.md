@@ -2,7 +2,15 @@
 
 The search UI of YourSearch: a framework-free controller over the browser runtime's `SearchClient`, with React bindings and an optional CSS theme on top of it. The UI never indexes, ranks, or schedules anything itself; search execution stays in `@yoursearch/runtime-browser`.
 
-> **Milestone M4: accepted (2026-12-23).** Not published yet (v0.1, milestone M5). The manual screen-reader validation is deferred (TECHNICAL_DECISIONS TD-30); the automated accessibility checks are required. Decisions: TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md); report: [docs/reviews/M4_IMPLEMENTATION_REPORT.md](../../docs/reviews/M4_IMPLEMENTATION_REPORT.md).
+## Install
+
+```sh
+npm install @yoursearch/ui @yoursearch/runtime-browser
+```
+
+`@yoursearch/runtime-browser` is a peer dependency: the application creates the search client and owns the runtime's version. For `@yoursearch/ui/react`, also install React 18.3 or 19 (an optional peer dependency); TypeScript users need `@types/react` as usual. `@yoursearch/ui/controller` needs no React.
+
+**Accessibility.** Automated accessibility checks (axe, WCAG 2.0, 2.1, and 2.2 A and AA) run in Chromium, Firefox, and WebKit for every state. Zero axe violations are not WCAG conformance, and a manual screen-reader pass has not been done yet.
 
 ## `@yoursearch/ui/controller`
 
@@ -201,33 +209,23 @@ import '@yoursearch/ui/styles.css';
 - `@yoursearch/runtime-browser`: a peer dependency, for types only. The application creates the search client itself (`createSearchClient`) and therefore owns the runtime's version.
 - `react` (`^18.3 || ^19`): an optional peer dependency, used by `./react` only.
 
-## Build and size
+## Exports and size
 
 - **Exports:** `./controller`, `./react`, `./styles.css`, `./base.css`, and `./package.json`. There is no root export, so every import says whether it brings React.
 - **Side effects:** the JavaScript has none (`sideEffects` lists only `**/*.css`, so bundlers keep stylesheet imports).
-- **Build:** `pnpm build` runs tsc for the JavaScript and declarations, then `scripts/build-ui.ts`, which:
-  - writes `dist/base.css` and `dist/styles.css` (base.css followed by theme.css);
-  - scans `dist/` and its bundles for `eval`, `new Function`, `dangerouslySetInnerHTML`, HTML-string DOM APIs, and imports outside the allowed graph (the controller imports nothing; the bindings import only `react`, `react/jsx-runtime`, and the controller);
-  - writes `dist/bundle-size-report.json`.
-- **Sizes** are measured with the M3 settings (esbuild bundle and minify, ESM, ES2022, browser; gzip level 9). No size budget is approved (TD-29 M4-D20): `pnpm bundle-size` reports the sizes and fails only on a scan finding. Measured at the end of M4, in gzip bytes:
+- **Safety:** the built code contains no `eval`, `new Function`, `dangerouslySetInnerHTML`, or HTML-string DOM APIs; the controller imports nothing, and the React bindings import only `react`, `react/jsx-runtime`, and the controller.
+- **Sizes,** in gzip bytes (esbuild bundle and minify, ESM, ES2022, browser; gzip level 9), measured before the first release:
 
-  | Bundle                                                                         | gzip   |
-  | ------------------------------------------------------------------------------ | ------ |
-  | `ui/controller`                                                                | 5,235  |
-  | `ui/react` (with the controller; React external)                               | 9,409  |
-  | First load: `ui/react` plus the runtime client's initial load (React external) | 15,374 |
-  | `styles.css`                                                                   | 3,797  |
-  | `base.css`                                                                     | 1,258  |
+| Bundle                                                                         | gzip   |
+| ------------------------------------------------------------------------------ | ------ |
+| `ui/controller`                                                                | 5,235  |
+| `ui/react` (with the controller; React external)                               | 9,573  |
+| First load: `ui/react` plus the runtime client's initial load (React external) | 15,541 |
+| `styles.css`                                                                   | 4,015  |
+| `base.css`                                                                     | 1,466  |
 
-## Tests
+See the [architecture](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/ARCHITECTURE.md), section 3.8.
 
-- **`test/`** (Vitest, Node; part of `pnpm test`): the controller; server rendering of the React bindings, with no browser globals read; importing the built entries without DOM globals.
-  - **Built package** (`test/built-artifacts.test.ts`, after `pnpm build`): exports and published files, the import graph and content scan, the stylesheets' layers, the size report, and a consumer project (`test/consumer/`) type-checked against the built declarations with `moduleResolution` bundler and nodenext, `exactOptionalPropertyTypes`, and no `skipLibCheck`.
-- **`e2e/`** (Playwright): the bindings in Chromium, Firefox, and WebKit with React 19, plus a React 18.3 lane in Chromium for the tests tagged `@react-18`. The pages use the default styles.
-  - **Accessibility:** `e2e/styles.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.0, 2.1, and 2.2 A and AA) in every state in both schemes. It also takes ARIA snapshots and checks target sizes, reduced motion, forced colors, focus indicators, and the base.css layout.
-  - **Not conformance:** zero axe violations are not WCAG conformance. The manual screen-reader checklist (NVDA, VoiceOver) remains required.
-  - **React 18.3:** comes from the test-only workspace project `e2e/react-18`.
-  - **Diagnostics** (`e2e/diagnostics.spec.ts`, Chromium, non-gating): the largest list, 550 options with highlights; it records load-more timings and option renders, and asserts behaviour only.
-  - **Run:** `pnpm test:e2e` runs this suite after the runtime and example suites. To run only this one, use `pnpm build`, then `pnpm exec playwright test -c packages/ui/playwright.config.ts`.
+## License
 
-See [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) section 3.8.
+MIT. Source and issues: [github.com/Mahipkaushal/yoursearch](https://github.com/Mahipkaushal/yoursearch).

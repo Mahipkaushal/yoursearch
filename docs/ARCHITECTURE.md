@@ -75,7 +75,8 @@ yoursearch/
 |- benchmarks/            corpora generators, benchmark harness, results schema
 |- docs/                  these documents, then user documentation
 |- scripts/               repo maintenance scripts (runtime and ui builds with size checks, dependency
-|                         boundaries, determinism reports; a license check is planned for M5, TD-31)
+|                         boundaries, determinism reports, the licence and packed-package
+|                         checks of M5 S2)
 |- fixtures/              shared test corpora (self-authored or CC0)
 |- pnpm-workspace.yaml
 |- tsconfig.base.json
@@ -263,13 +264,13 @@ export async function loadConfig(options: {
   beforeExecute?: (file: string) => void; // called before a code config runs (the CLI prints a warning)
 }): Promise<LoadedConfig>;             // ResolvedConfig & { configFile: { path, kind: 'json' | 'code' } }
 export function resolveConfig(raw: unknown, ctx: { projectRoot: string; allowUnsafeLimits?: boolean; allowHttp?: boolean }): ResolvedConfig;
-export const configJsonSchema: Record<string, unknown>;  // also packages/config/schema/yoursearch.config.schema.json
+export const configJsonSchema: Record<string, unknown>;  // also packages/config/schema/yoursearch.config.schema.json and its copy in packages/cli/schema/
 export class ConfigError extends Error { code; issues: { path; message }[] }
 ```
 
 - Discovery: exactly one of `yoursearch.config.json` or a code config in `cwd`, or `--config <file>`. Several files are `CONFIG_AMBIGUOUS`. A code file without the opt-in is `CONFIG_CODE_NOT_ALLOWED` and is not executed. A broken JSON file never falls back to a code file.
 - `ResolvedConfig` holds the absolute `projectRoot` (never written to artifacts), a project-relative `outDir`, resolved `sources`, `index` (the `IndexSettings` for core), `site`, `includeDrafts`, `onInvalid`, `dedupe`, `limits`, `budgets`, custom `adapters`, and non-fatal `warnings`.
-- Zod validates shape and types. Numeric ranges of index settings are left to core's own resolver, so the two never disagree. The JSON Schema file is generated (`pnpm config-schema`), and a test fails if it drifts.
+- Zod validates shape and types. Numeric ranges of index settings are left to core's own resolver, so the two never disagree. The JSON Schema file is generated (`pnpm config-schema`), and a test fails if it drifts. The same file ships in the CLI package (`yoursearch/schema.json`), where `yoursearch init` points `$schema` (M5 S2, TD-31 B-17); a test keeps the copy identical.
 
 ### 3.4 `@yoursearch/indexing`
 

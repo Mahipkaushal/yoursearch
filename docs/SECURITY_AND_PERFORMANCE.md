@@ -252,8 +252,10 @@ Calibration at the final limits (same machine, three fresh processes each):
   - 2 MiB of plain prose stays below every limit (tested). Its parse time, about 2 s, is bounded by the byte cap.
 - **Cost of the scan.** About 0.1 s for an ordinary 2 MiB file. The scan stops once an estimate passes its limit, and `blockWork` passes it within about 4 million characters.
 
-**Still open after S1:**
-- **The bound is per document.** A build parses each document within the limits above, so its total parse time grows with the number and size of documents. That includes the records of a JSON source with `contentFormat: 'markdown'`, each checked on its own.
+**Still open after S1** (recorded again in M5 S2, decision S2-D15; no new limit):
+- **No cumulative build-work budget.** Every limit above bounds one document. A build may contain up to `limits.documentsTotal` documents (100,000 by default), each up to the per-document bound (about 2 to 3 s at the limits), so the total parse time of a build is not bounded in practice. That includes the records of a JSON source with `contentFormat: 'markdown'`, each checked on its own. For untrusted content in CI (section 2.9), the job timeout is the practical bound today.
+- **Parsing is sequential, and its memory peak is per document.** Sources run concurrently, but they interleave only while reading files: each parse runs to completion synchronously, and no worker threads are used. So at most one document is parsed at a time, and its transient peak (about 600 MiB at the `blockWork` limits) does not multiply. A Node.js heap below about 1 GiB can still run out of memory on a single accepted document; the build then crashes and publishes nothing (atomic publication). Any future parallel parsing would multiply the peak by its parallelism.
+- **All documents are held in memory until the end.** The drafts of every source are collected before the lifecycle and the index build, and the artifact budgets (section 3.4) are checked only after the index is built, so a very large corpus can exhaust memory before any budget reports an error. This predates S1. Possible later remedies, none chosen: a build-wide total of the work estimates, a build-wide content-size limit checked during collection, streaming collection, and a documented CI timeout for builds of untrusted content. The 10,000-document corpus over the default budgets is a separate open item (TECHNICAL_DECISIONS TD-31, open item 5).
 - **Trade-offs.** Rejection is conservative, so a few legitimate documents may be rejected:
   - dense Markdown files larger than about 1 MiB, such as a very large changelog with links on every line; splitting the file avoids the limit;
   - Markdown files with thousands of separate lists or quotes relative to their length;
@@ -353,8 +355,10 @@ A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAg
 | Lifecycle scripts blocked by default | In place; `allowBuilds` denies esbuild's postinstall (TD-02) |
 | `minimumReleaseAge` (7 days) | In place (`pnpm-workspace.yaml`) |
 | Dependency admission policy | In place (TECHNICAL_DECISIONS) |
-| License check | **Not implemented.** Planned for M5 with the allowlist MIT, ISC, BSD-2-Clause, BSD-3-Clause, and Apache-2.0; anything else needs explicit review (TD-31) |
+| License check | **Script in place (M5 S2), not yet in CI:** `pnpm check-licenses` fails when a production dependency of the seven published packages has a licence expression the allowlist (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0) does not satisfy, or an unknown, custom, `WITH`, or `+` licence, unless it is a reviewed exception (TD-31). 119 production dependencies passed with no exception. CI and release wiring is step S3 |
 | `pnpm audit` | **Not implemented**; it runs nowhere. The M5 planning review proposes running it in the release workflow (not decided) |
+| Bundled third-party notices | **In place (M5 S2):** the runtime bundles that contain MiniSearch start with its copyright notice, and `@yoursearch/runtime-browser` ships its full MIT licence in `THIRD_PARTY_NOTICES.md` (tested) |
+| Packed contents | **Checked (M5 S2):** `pnpm build:publish` then `pnpm check-packages` packs the seven packages, checks that each tarball holds exactly the intended files and a publishable manifest, and installs each with its dependency closure outside the repository. CI wiring is step S4 |
 | Publishing from CI with npm provenance | **Not implemented**; nothing is published yet. Planned for M5 (TD-31: Changesets; trusted publishing preferred if technically supported; every publication separately authorized) |
 | Automated dependency updates | **Not implemented**; no Dependabot or Renovate configuration exists. Deferred after v0.1 (M5 planning review) |
 

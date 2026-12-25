@@ -12,6 +12,9 @@
  *   standalone/worker.js   a copy of worker.js, where the standalone client looks for it
  *   bundle-size-report.json
  *
+ * Every output that contains MiniSearch code (MIT) starts with a one-line copyright notice
+ * that points to the package's THIRD_PARTY_NOTICES.md (M5 S2); budgets measure it too.
+ *
  * Also measured, never written: the bundler-consumer build. A project with a bundler
  * imports the package's `dist/index.js` (the tsc output) and bundles it itself. That build
  * is reproduced in memory with the same fixed settings (splitting on, so the fallback stays
@@ -29,7 +32,8 @@
  * dynamic import. Every build output is scanned for eval, new Function, Function(, node:
  * specifiers, and bare import specifiers (T-B2, T-B3); a finding always fails the script.
  */
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -101,8 +105,57 @@ export async function bundleRuntimeBrowser(outDir: string = DIST_DIR): Promise<B
     splitting: true,
     chunkNames: '[name]-[hash]',
   });
+  // MiniSearch is MIT licensed: every published file that contains its code starts with its
+  // copyright notice (M5 S2). The banner is added before measuring, so budgets count it.
+  const banner = miniSearchBanner();
+  for (const meta of [worker.metafile, client.metafile]) {
+    for (const output of Object.keys(meta.outputs)) {
+      if (!output.endsWith('.js') || !containsMiniSearch(meta, output)) continue;
+      const path = resolve(root, output);
+      writeFileSync(path, banner + readFileSync(path, 'utf8'));
+    }
+  }
   copyFileSync(join(outDir, 'worker.js'), join(standalone, 'worker.js'));
   return { outDir, worker: worker.metafile, client: client.metafile };
+}
+
+/** The installed MiniSearch package (resolved from core, which depends on it): version, licence. */
+export function miniSearchPackage(): { readonly version: string; readonly license: string } {
+  const require = createRequire(join(root, 'packages', 'core', 'package.json'));
+  // minisearch's "exports" hides package.json, so walk up from the resolved entry point.
+  let dir = dirname(require.resolve('minisearch'));
+  for (let i = 0; i < 6; i++, dir = dirname(dir)) {
+    const manifest = join(dir, 'package.json');
+    if (!existsSync(manifest)) continue;
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as { name?: unknown; version?: unknown };
+    if (pkg.name === 'minisearch' && typeof pkg.version === 'string') {
+      return { version: pkg.version, license: readFileSync(join(dir, 'LICENSE.txt'), 'utf8') };
+    }
+  }
+  throw new Error('the minisearch package could not be located');
+}
+
+/**
+ * The one-line notice that starts every bundle containing MiniSearch code. The complete
+ * licence text ships in the package (THIRD_PARTY_NOTICES.md).
+ */
+export function miniSearchBanner(): string {
+  const { version, license } = miniSearchPackage();
+  const copyright = license.split(/\r?\n/, 1)[0]?.trim() ?? '';
+  if (!/^Copyright \d{4} /.test(copyright) || copyright.includes('*/')) {
+    throw new Error(`unexpected MiniSearch copyright line: ${copyright}`);
+  }
+  return (
+    `/*! MiniSearch ${version} | ${copyright} | MIT License | ` +
+    'full notice: @yoursearch/runtime-browser/THIRD_PARTY_NOTICES.md */\n'
+  );
+}
+
+/** Whether a build output contains MiniSearch code, by the metafile's inputs. */
+export function containsMiniSearch(meta: esbuild.Metafile, output: string): boolean {
+  return Object.keys(meta.outputs[output]?.inputs ?? {}).some((input) =>
+    contributorName(input).startsWith('minisearch:'),
+  );
 }
 
 /**

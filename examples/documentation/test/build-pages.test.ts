@@ -111,4 +111,40 @@ describe('DOC-2 page data', () => {
     const ui = site.pages.find((p) => p.route === '/packages/ui');
     expect(JSON.stringify(ui?.body)).toContain('"href":"/docs/architecture","internal":true');
   });
+
+  // M5 S2: the package READMEs link with absolute GitHub URLs (they are published to npm).
+  // On this site, links to prepared documents stay internal routes.
+  it('repository links in the package READMEs become routes; other links stay external', () => {
+    const hrefs = (route: string): Array<{ href: string; internal: boolean }> => {
+      const body = JSON.stringify(site.pages.find((p) => p.route === route)?.body ?? null);
+      return [...body.matchAll(/"href":"([^"]*)","internal":(true|false)/g)].map((m) => ({
+        href: m[1] ?? '',
+        internal: m[2] === 'true',
+      }));
+    };
+    const packages = site.pages.filter((p) => p.route.startsWith('/packages/'));
+    expect(packages).toHaveLength(7);
+    for (const page of packages) {
+      for (const link of hrefs(page.route)) {
+        // No link to a prepared document or package leaves the site.
+        expect(link.href, page.route).not.toMatch(
+          /^https:\/\/github\.com\/Mahipkaushal\/yoursearch\/(?:blob\/main\/docs\/[A-Z_]+\.md|tree\/main\/packages\/)/,
+        );
+        if (link.internal && !link.href.startsWith('#')) {
+          const route = link.href.split('#')[0] ?? '';
+          expect(
+            site.pages.map((p) => p.route),
+            `${page.route} -> ${link.href}`,
+          ).toContain(route);
+        }
+      }
+    }
+    expect(hrefs('/packages/cli')).toEqual(
+      expect.arrayContaining([
+        { href: '/packages/runtime-browser', internal: true },
+        { href: '/docs/content-model', internal: true },
+        { href: 'https://github.com/Mahipkaushal/yoursearch', internal: false },
+      ]),
+    );
+  });
 });

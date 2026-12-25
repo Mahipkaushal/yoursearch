@@ -10,25 +10,30 @@
 
 ## Everyday commands
 
-| Command                             | What it does                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm install`                      | Install dependencies (CI uses `--frozen-lockfile`)                          |
-| `pnpm build`                        | Compile every package (`tsc -b`), then bundle the browser runtime and `ui`  |
-| `pnpm test`                         | Run all Vitest suites                                                       |
-| `pnpm test:e2e`                     | Build, then run the four Playwright suites in Chromium, Firefox, and WebKit |
-| `pnpm example:basic`                | Build `examples/basic` and serve it at http://127.0.0.1:8080/               |
-| `pnpm example:documentation`        | Build `examples/documentation` and serve it at http://127.0.0.1:8080/       |
-| `pnpm bundle-size`                  | Build, then check the runtime bundles against the M3 budgets                |
-| `pnpm lint`                         | ESLint with type-aware rules                                                |
-| `pnpm format` / `pnpm format:check` | Prettier                                                                    |
-| `pnpm typecheck`                    | Build, then type-check every package, script, and fixture                   |
-| `pnpm check-deps`                   | Enforce the dependency boundaries in `docs/ARCHITECTURE.md` section 3.1     |
-| `pnpm run verify`                   | Everything CI checks, in order                                              |
-| `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)        |
-| `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`              |
-| `pnpm bench:browser`                | Browser smoke-performance harness (non-gating; development-machine numbers) |
+| Command                             | What it does                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| `pnpm install`                      | Install dependencies (CI uses `--frozen-lockfile`)                           |
+| `pnpm build`                        | Compile every package (`tsc -b`), then bundle the browser runtime and `ui`   |
+| `pnpm test`                         | Run all Vitest suites                                                        |
+| `pnpm test:e2e`                     | Build, then run the four Playwright suites in Chromium, Firefox, and WebKit  |
+| `pnpm example:basic`                | Build `examples/basic` and serve it at http://127.0.0.1:8080/                |
+| `pnpm example:documentation`        | Build `examples/documentation` and serve it at http://127.0.0.1:8080/        |
+| `pnpm bundle-size`                  | Build, then check the runtime bundles against the M3 budgets                 |
+| `pnpm lint`                         | ESLint with type-aware rules                                                 |
+| `pnpm format` / `pnpm format:check` | Prettier                                                                     |
+| `pnpm typecheck`                    | Build, then type-check every package, script, and fixture                    |
+| `pnpm check-deps`                   | Enforce the dependency boundaries in `docs/ARCHITECTURE.md` section 3.1      |
+| `pnpm check-licenses`               | Check the production dependency licences against the TD-31 allowlist         |
+| `pnpm build:publish`                | Map-free build of the seven packages from empty `dist` folders (publishing)  |
+| `pnpm check-packages`               | Pack the seven packages, check their contents, install each outside the repo |
+| `pnpm run verify`                   | Everything CI checks, in order                                               |
+| `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)         |
+| `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`               |
+| `pnpm bench:browser`                | Browser smoke-performance harness (non-gating; development-machine numbers)  |
 
 Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
+
+**Packages and versions.** The seven packages are versioned in lockstep. `pnpm build` regenerates the version modules (`scripts/generate-versions.ts`) from the manifests, and tests fail if a committed module or a version is out of step. Before checking what would be published, run `pnpm build:publish` then `pnpm check-packages` (it needs registry access to install the tarballs; `--contents-only` skips that), and run `pnpm build` afterwards to restore the development source maps. After a configuration schema change, `pnpm config-schema` rewrites both committed copies of the JSON Schema (`packages/config/schema` and `packages/cli/schema`).
 
 `pnpm test:e2e` runs four Playwright suites in order: `packages/runtime-browser`, `examples/basic`, `packages/ui` (React 19 and the React 18.3 lane), and `examples/documentation`. It is not part of `verify`; CI runs it on Linux (`validate / browsers`). It needs Playwright's browser builds, installed once per Playwright version with `pnpm exec playwright install chromium firefox webkit` (they download outside `node_modules` and are not covered by `minimumReleaseAge`).
 
