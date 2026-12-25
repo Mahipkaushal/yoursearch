@@ -477,12 +477,12 @@ publish:
 - **No token** exists anywhere: there is no `NODE_AUTH_TOKEN` and no `registry-url` writing an `.npmrc` that expects one. The implementation follows npm's current trusted-publishing workflow example for the exact `setup-node` inputs.
 - **Trusted publisher config per package (M-11):** repository `Mahipkaushal/yoursearch`, workflow `release.yml`, environment `npm-publish`, allowed actions: stage only (`--allow-stage-publish`). The configuration names no branch or tag, so the environment's `v*` rule supplies that restriction (section 6.10).
 - **Explicit provenance (V-2):** `--provenance` makes the client generate the Sigstore bundle or fail, instead of relying on the automatic enablement, which needs a successful visibility lookup and otherwise continues silently **[Source]** [S2]. `--access public` is required for provenance on a new or non-public package **[Source]** [S3]. This also removes any difference between the npm 12.2.3 source read for this plan and the npm 11.x bundled with the pinned Node 24 (>= 11.15.0 asserted; `--provenance` has existed since npm 9.5).
-- **Pre-approval check (V-12):** before approving on npmjs.com, the maintainer runs a local script (`scripts/verify-staged.ts`, new) with their 2FA session. It lists the staged versions of the seven packages (`npm stage list`), downloads each (`npm stage download`), and compares its sha512 with the values recorded by the release run, which the maintainer copies from the job summary into a file. OIDC tokens cannot run these subcommands [N4]; the maintainer's session can. Approve only if all seven match, no other staged version is pending, and the provenance check below passes.
+- **Pre-approval check (V-12):** before approving on npmjs.com, the maintainer runs a local script (`scripts/verify-staged.ts`, new) with their 2FA session, from a separate clone at a pinned commit that is not the release (section 19.6). It lists the staged versions of the seven packages (`npm stage list`), downloads each (`npm stage download`), and compares its sha512 with the values recorded by the release run, which the maintainer copies from the job summary into a file. OIDC tokens cannot run these subcommands [N4]; the maintainer's session can. Approve only if all seven match, no other staged version is pending, and the provenance check below passes, and then only the stage ids that the script printed (section 19.6).
 - **Provenance approval rule (amendment 3, maintainer decision; replaces the amendment 2 rule that npm itself must show the attestation).** Before approval, all seven staged packages must have a valid signed attestation in the Sigstore transparency log. npm documents no provenance among the fields shown for a staged version [N3], so the check does not rely on npm. For each package, `verify-staged.ts` must pass **every** step:
   1. takes the log index that the `publish` job recorded, and fetches the entry;
   2. verifies the log's **inclusion proof** for the entry against a checkpoint signed by the log, and the log's signed timestamp;
   3. verifies the **certificate chain** up to Sigstore's trusted root, and that the certificate was valid **at the logged signing time**. These certificates live for about 10 minutes, so a check against today's date would reject every genuine one;
-  4. requires the **issuer** `https://token.actions.githubusercontent.com` and the exact **workflow identity** `https://github.com/Mahipkaushal/yoursearch/.github/workflows/release.yml@refs/tags/v<version>`, the commit the tag points to, a GitHub-hosted runner, and the approved release run. The expected values come from the release itself, never from the certificate;
+  4. requires the **issuer** `https://token.actions.githubusercontent.com` and the exact **workflow identity** `https://github.com/Mahipkaushal/yoursearch/.github/workflows/release.yml@refs/tags/v<version>`, the release commit as the maintainer noted it when tagging, the numeric ids of the repository and its owner, the `npm-publish` environment, a GitHub-hosted runner, and the approved release run. The expected values come from the release itself, never from the certificate (ids, environment, and noted commit: section 19.6);
   5. rebuilds the provenance statement from the **downloaded staged tarball's** sha512, the package name and version, and the verified values, requires its hash to equal the logged one, and verifies the **signature** over it with the verified certificate. This binds the exact tarball digest.
 
   Only the hash and signature comparison of step 5 has been tried so far, on a published package (section 5, item 19). **Approval stays blocked until the complete verifier is implemented and passes the tests of section 11.** U-14 and U-15 are open gates (section 14).
@@ -496,14 +496,14 @@ publish:
 
 It is separate, because the versions go live only after the maintainer approves the stagings on npmjs.com.
 
-- Trigger: `workflow_dispatch`, inputs `version` and `release_run_id` (V-8), validated inside the script against `^\d+\.\d+\.\d+$` and `^\d+$` (passed via `env`). `permissions: {}` at workflow level. The job has `contents: read, actions: read`. It downloads `release-tarballs` (with `integrity.json`) from the run named by `release_run_id`, and checks that this run belongs to `release.yml`, ran on tag `v<version>`, and succeeded.
+- Trigger: `workflow_dispatch`, inputs `version`, `release_commit` (section 19.6), and `release_run_id` (V-8), validated inside the script against `^\d+\.\d+\.\d+$`, `^[0-9a-f]{40}$`, and `^\d+$` (passed via `env`). `permissions: {}` at workflow level. The job has `contents: read, actions: read`. It downloads `release-tarballs` (with `integrity.json`) from the run named by `release_run_id`, and checks that this run belongs to `release.yml`, ran on tag `v<version>`, and succeeded.
 - `node scripts/verify-published.ts` (new) checks for each of the seven packages:
   - `npm view <pkg>@<version>` exists;
   - `dist.integrity` equals the recorded sha512, so the **published bytes are the checked bytes**;
   - internal dependencies are exactly `<version>` and internal peers `^<version>`, with no `workspace:` or `catalog:`;
   - **provenance (amendment 3):** the registry serves an SLSA provenance attestation for the version (`/-/npm/v1/attestations/<pkg>@<version>`; npm's own publish attestation does not count). It passes the complete verification of section 6.7 (inclusion proof, signature, certificate chain, issuer, workflow identity), and it names the registry tarball's sha512, repository `Mahipkaushal/yoursearch`, `.github/workflows/release.yml`, `refs/tags/v<version>`, the tag's commit, and the run `release_run_id`. **Required for all seven;** missing or invalid is a failure;
   - `dist-tags.latest` is `<version>`.
-- A fresh project installs the seven packages from the registry, runs `npm audit signatures` (registry signatures, and the validity of the attestations that exist; it does not fail when one is missing, so it supplements the provenance check and never replaces it), and runs the CLI smoke (`--version`, `init`, `build --strict`, `query`) by reusing `check-packages` with registry specifiers.
+- **Only if all of this passes** (section 19.6), a fresh project installs the seven packages from the registry, compares what npm installed with the recorded digests, runs `npm audit signatures` (registry signatures, and the validity of the attestations that exist; it does not fail when one is missing, so it supplements the provenance check and never replaces it), and runs the CLI smoke (`--version`, `init`, `build --strict`, `query`) by reusing `check-packages` with registry specifiers.
 - **Release-age rule (amendment 3):** `check-packages` installs with `--before` 7 days ago, which would exclude a version published minutes earlier. Here the seven names, and only those, are exempted with npm's `min-release-age-exclude`. Third-party dependencies keep the 7-day rule.
 - Run it the same day: the versions are already live, and the artifact is kept for 30 days. A failure cannot be undone, only corrected (section 6.11).
 - No write permission. The maintainer creates the GitHub Release by hand from `v0.1.0` with the changelog text (M-14), so no workflow needs `contents: write`.
@@ -547,7 +547,7 @@ Steps:
 3. `npm stage reject <id>` (2FA) for each placeholder staging. Then confirm that `npm stage list` shows nothing pending for the seven packages.
 4. Dispatch `release.yml` `mode=stage` on `v0.1.0`, and approve the `npm-publish` environment.
 5. `node scripts/verify-staged.ts` (V-12): the seven OIDC stagings exist, nothing else is pending, each staged tarball's sha512 equals the value recorded by the release run (V-5), and each passes the complete attestation verification for that exact digest, repository, workflow, tag, and commit (amendment 3, section 6.7). Without a complete, tested verifier this step cannot pass. The first staged release exists only to be verified here: successful staging or a visible attestation is not enough (section 6.7).
-6. Approve the seven stagings on npmjs.com with 2FA (batch, or one by one), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. Otherwise reject them and decide the next step (the direct-publish fallback needs a separate approval).
+6. Approve the seven stagings with 2FA, by the stage ids that step 5 printed (section 19.6), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. Otherwise reject them and decide the next step (the direct-publish fallback needs a separate approval).
 7. `npm logout`; confirm `~/.npmrc` holds no token.
 8. `release-verify.yml` with `version` and `release_run_id`, the same day. If it fails, follow section 6.11. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
 
@@ -716,7 +716,7 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | M-9 | Dependency graph | Settings > Security and quality > Advanced Security > Dependency graph: confirm enabled (Dependabot and any later dependency review rely on it) | With S3-D14 | - |
 | M-10 | **First-publication bootstrap** (needs S3-D6) | Section 6.9. Phase A: `make-bootstrap-tarballs.ts`, `npm stage publish --access public --tag bootstrap` x7 of the code-free placeholders, `npm stage list`, `npm logout`. Phase B: `npm trust github ... --allow-stage-publish` x7, `npm stage reject` x7 of the placeholders, `npm stage list` empty | Phase A: after M-3, authorized separately, before the merge to `main` (amendment 2). Phase B: release day, before the stage run | first publish |
 | M-11 | Trusted publishers | Part of M-10 phase B step 2: `release.yml`, `Mahipkaushal/yoursearch`, environment `npm-publish`, stage only. **The stage run and the approval must both finish within 2 days** (V-4) | Release day | publish |
-| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings on npmjs.com with 2FA, in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15); `npm logout` | Each release | going live |
+| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings with 2FA by their verified stage ids (section 19.6), in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15); `npm logout` | Each release | going live |
 | M-13 | Disallow tokens | Each package > Settings > Publishing access > "Require two-factor authentication and disallow tokens" | After `0.1.0` is live | - |
 | M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | After `release-verify.yml` | - |
 | M-15 | Dispatches and merges | Full CI dispatch on the release commit (IST morning, TD-27); `release.yml` dry-run, then stage; `release-verify.yml`; merging the milestone PR and the version PR | Release sequence | - |
@@ -1090,12 +1090,12 @@ Authorized by the maintainer on 2026-12-25 as **S3 implementation only**: no npm
 The verifier needs to know which Sigstore logs and certificate authorities to trust. `scripts/provenance/trusted-root.json` is the `trusted_root.json` target of Sigstore's TUF repository, byte for byte (6,787 bytes, SHA-256 `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66`, targets version 14).
 
 - **Authentication:** once, on 2026-12-25, with the TUF client that npm bundles, which checks the repository's signatures. The file is identical to the copy embedded in npm. This was done by hand outside the repository; no script uses npm's code.
-- **At run time:** the scripts compare the pinned hash with the one the repository serves. A difference, or no answer, stops the verification. The comparison does not check the repository's signatures, which is safe only because it can block and never adds trust.
+- **At run time:** the scripts compare the pinned hash with the one the repository names. A difference, or no answer, stops the verification. *Corrected (section 19.6):* the first version did not check the repository's signatures or expiry dates, and called that safe because the comparison can only block. That was too strong: old metadata could hide a revoked key. Both are checked now.
 - **Limit:** if Sigstore rotates its keys, the file must be updated by a reviewed change before the next verification (`RELEASING.md`, "Updating the trusted root").
 
 ### 19.3 Gates and open questions
 
-- **U-15: not closed.** The own implementation on `node:crypto` was the only candidate that the maintainer's restrictions allow. The maintainer still has to accept it, with the pinned trusted root, before any approval on npm.
+- **U-15: not closed** (also not after the security review and its fixes, section 19.6). The own implementation on `node:crypto` was the only candidate that the maintainer's restrictions allow. The maintainer still has to accept it, with the pinned trusted root, before any approval on npm.
 - **U-14: not closed.** No staged package and no package of this project has been verified.
 - U-1, U-3 to U-9, and U-11 to U-13 are unchanged.
 - **New assumption:** the shape of npm's answer to `npm stage list --json` (`id`, `packageName`, `version`, `tag`), and the lines of `npm stage publish` that hold the stage id and the log index, were read in npm's source and never seen from the live service. If they differ, the check or the stage job fails; it cannot pass by mistake. Phase A would show the first of the two.
@@ -1106,8 +1106,8 @@ The verifier needs to know which Sigstore logs and certificate authorities to tr
 | --- | --- |
 | `pnpm run verify` parts (format, lint, typecheck, dependency boundaries, all Vitest suites) | Passed |
 | `pnpm bundle-size`, `pnpm check-licenses` (119 production dependencies), `pnpm audit --prod --audit-level high` | Passed; no known vulnerabilities |
-| Every case of the table in section 11 | Tested with a test certificate authority and test logs, plus two recorded public log entries |
-| Mutation test: 34 checks of the verifier disabled one at a time | The tests caught 33. The last (inclusion proof too short) now has its own test; the mutation run was not repeated |
+| Every case of the table in section 11 | Tested with a test certificate authority and test logs, plus two recorded public log entries. *Corrected (section 19.6):* each case had a test, but many of the checks behind the cases had none |
+| Mutation test: 34 checks of the verifier disabled one at a time | The tests caught 33. The last (inclusion proof too short) now has its own test; the mutation run was not repeated. *Corrected (section 19.6):* **this was no evidence of completeness**, because the 34 were chosen by the author. In the security review, 28 of 30 other weakened checks went unnoticed |
 | 25 published packages of other projects, each through the log and through the registry's bundle | 24 accepted, and each rejected after one bit of its digest was changed. The other, `semver`, was rejected as intended: a reusable workflow signed it. The expected identities were taken from the evidence itself, so this shows that the cryptography works on real entries, **not** that identities are checked; the tests above cover those |
 | Comparison with the Sigstore code bundled with npm (outside the repository), 15 cases | The verifier accepted nothing that npm's code rejects. It is stricter in two cases |
 | Trial versioning in a throwaway clone | Exactly seven packages at `0.1.0`, lockfile unchanged, preflight passed; all seven tarballs passed the full check and installation |
@@ -1129,4 +1129,55 @@ Run [51819341286](https://github.com/Mahipkaushal/yoursearch/actions/runs/518193
 - **macOS, Node 24:** cancelled, because GitHub assigned no runner. The determinism comparison was therefore skipped.
 - All Linux and Windows jobs, `browsers`, and `packages` passed.
 
-**Fix:** the `lint` script starts ESLint with an explicit 4,096 MiB heap limit. It passed with the default limit forced down to 1,792 MiB, where it failed before. Only a new full run can confirm it on macOS.
+**Fix:** the `lint` script starts ESLint with an explicit 4,096 MiB heap limit. It passed with the default limit forced down to 1,792 MiB, where it failed before. *Confirmed:* full run [51822002275](https://github.com/Mahipkaushal/yoursearch/actions/runs/51822002275) on `7358963` passed on its second attempt, macOS and the determinism comparison included. In the first attempt GitHub assigned no runner to one macOS job.
+
+### 19.6 Security review of the verifier, and the fixes (2026-12-25 and 26)
+
+The maintainer asked for a read-only security review of `scripts/provenance/` and its tests, and then authorized fixing every finding. The review was done by the tool that wrote the code and by a second, separate instance of it. **It does not replace an audit by someone else.** It found no way to get forged or exchanged evidence accepted, and these problems:
+
+| Finding | What was wrong | Now | Test |
+| --- | --- | --- | --- |
+| M-1 | A script started through a symbolic link or junction did nothing and exited with 0 | One shared check resolves both paths (`scripts/main-module.ts`), in all ten build and check scripts that had the fault. The demo scripts in `examples/` still have the old check | `release-entry-points.test.ts`, "scripts started through a link": six scripts, each by path and by directory |
+| M-2 | The deployment environment in the certificate was ignored, so another job of the same run would have passed | It must be `npm-publish` | `provenance.test.ts`, "the release identity", and a real package signed in an environment of that name |
+| M-3 | The release brought its own verifier, and the expected commit was read from GitHub | `verify-staged.ts` runs from a separate clone at a pinned commit, refuses the release commit, and requires the release commit as the maintainer noted it. It prints commit, run, stage ids, digests, and log indexes | `release-entry-points.test.ts`, "refuses ..." |
+| M-4 | Many checks could be removed without a test failing | See "Mutation test" below. The tests compare the reason of a rejection, not only its kind, and run the scripts as programs | All four test files |
+| L-1 | A certificate date that does not exist passed the validity check | Dates are parsed strictly, and a bad one is a rejection | "must have dates that exist", "reads both kinds of time" |
+| L-2 | The repository and owner ids were taken from the evidence | Both are pinned in `release-common.ts` | "rejects evidence of a whole other release" |
+| L-3 | The check that the trusted root is current accepted unsigned and expired metadata | `scripts/provenance/tuf.ts` checks signatures, thresholds, versions, and expiry dates, from a pinned metadata root | `tuf.test.ts`, with test keys and with Sigstore's recorded files |
+| L-4 | The result was not tied to what is approved | Approval by the printed stage ids, right after the check (`RELEASING.md`) | "prints what may be approved" |
+| L-5 | npm's configuration decided which registry was checked | The registry is passed to every npm command | "prints what may be approved" compares the exact commands |
+| L-6 | Packages that failed verification were still installed and run | Nothing is installed unless all seven pass, and the CLI runs only if npm installed the verified bytes | "installs nothing when one package fails", "does not run the CLI" |
+
+Also fixed: the tag lookup matched other refs whose names end the same way; padded object identifiers were accepted; the owner's URL in the certificate was not compared.
+
+**What the environment field means.** This was checked before it was enforced:
+
+- *Documentation:* Fulcio defines `1.3.6.1.4.1.57264.1.23` as "Deployment Environment", copied from GitHub's `environment` claim, which GitHub describes as "the name of the environment used by the job".
+- *Genuine certificates against the workflow files at the exact commits:* `@biomejs/biome` 2.6.12 (`npm-publish`), `vitest` 5.1.2 (`Release`), and `pnpm` 12.30.1 (`release`) carry the name their publishing job declares, letter case included. `rollup` 5.2.1 and `@playwright/test` 1.66.1 publish from jobs without an environment, and their certificates do not have the field. For Biome, GitHub's record shows that only the publishing job was running when the certificate was issued.
+- *Limit:* the field names the environment. It does not show that the environment was protected or that anyone approved the job. The preflight and the environment's own rules cover that.
+- The token subject (`.24`) is not checked. Its format can be configured, and GitHub documents a new one with ids for repositories created after 2026-07-15, which includes this one. No genuine example of that format was examined.
+
+**Corrections to what was reported before:**
+
+- "33 of 34 checks caught" (section 19.4) covered checks that the author had picked. It said nothing about the others.
+- The comment on the recorded packages said that their expected values were not read from the evidence. They were. They have now been compared with independent sources: the registry's tarballs, GitHub's records of the repositories and runs, and the workflow files. Only the run ids come from the evidence.
+- The test certificate authority used the verifier's own code to build what the certificate log signs, so an error in it would not have shown. It now builds that itself. It still shares the DER encoder and the provenance statement with the verifier; for those, only the recorded packages are independent evidence.
+
+**Mutation test.** A script, not the author, chose the changes this time. In the verifier and the two release checks it disabled every `if`, every single part of a combined condition, every call of a checking function, and every failing exit code: 319 changes, one at a time.
+
+- The first run caught 220. The 99 others showed real gaps in the tests, among them a certificate whose list of log timestamps is empty, and in `verify-published.ts` a failed release run and digests of another version. The code handled all of these correctly, but nothing would have noticed if it had stopped doing so. They have tests now.
+- After that, 62 changes stay unnoticed. Three of them (a changed, missing, or extra tarball) are caught by `check-packages.test.ts`, which was not part of the run. The others were read one by one: 42 are in `scripts/provenance/`, 17 in the scripts. As far as that reading goes, none lets wrong evidence pass: another check rejects the same input, or the script stops with a less clear error. For malformed certificates it was confirmed that OpenSSL refuses them first.
+- This kind of test finds checks that nobody would miss. It cannot find a check that was never written.
+
+**Checks.** Locally on Windows, all of these passed: format, lint, types, dependency boundaries, licenses, audit, all Vitest tests, bundle sizes, the publishing build, and `check-packages` with its installs. The check of the trusted root also passed against Sigstore's live repository, and it failed as it should with a clock set after the metadata's expiry. A new full CI run, with macOS and the determinism comparison, is needed for these commits.
+
+**What remains:**
+
+- **U-14 and U-15 stay open.** No package of this project has been verified, staged or published. The evidence for this project's own identity, with its ids, tag, and environment, is synthetic.
+- The verifier clone protects the check only if the maintainer really takes both commit ids from a note outside GitHub. The script cannot prove its own integrity.
+- The first pin is the commit accepted with U-15. Nothing independent of the maintainer's review vouches for it.
+- The verification **after** the approval runs from `main`, which contains the release, so it is not independent of it.
+- Metadata of Sigstore's repository can be withheld until its signed timestamp expires, about a week. No state is kept between runs, so an older file that is still valid is not noticed.
+- Only the current version of Sigstore's log and P-256 keys are supported. If npm moves to another log, every verification fails until the verifier is extended.
+- Provenance shows which job of which commit staged the bytes. It does not show that the build before it was clean.
+- The answers of the live `npm stage` commands, approval by stage id included, are known from npm's source and documentation only. That a stage id always means the same bytes is an assumption.

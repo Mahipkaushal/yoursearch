@@ -4,6 +4,7 @@
 > Updated 2026-12-25: the full CI tier, dispatched by the maintainer, passed on `c3e3f99` (run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195), section 2.6). Only the validation status changed in this update; the S3 decisions, recommendations, and implementation status are unchanged, and S3 implementation remains unauthorized.
 > Updated 2026-12-25 (final decisions): the maintainer decided all remaining S3 items (section 8.2). New evidence E-11 to E-17 (section 3) corrects some earlier statements here. Sections 4 to 7 keep the assessment as written; where they differ, section 8.2 applies. The transparency-log experiment (E-13) is partial evidence only; complete verification is a gate that is still open. S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup remain separately unauthorized.
 > Updated 2026-12-25 (implementation): the maintainer has since authorized the S3 implementation only. It is recorded in the plan, section 19. The npm organization, bootstrap phase A, and the trusted-publisher setup remain separately unauthorized.
+> Updated 2026-12-26 (security review): the later review of the provenance verifier and the fixes of its findings are recorded in the plan, section 19.6, not here.
 
 **Evidence tags.**
 

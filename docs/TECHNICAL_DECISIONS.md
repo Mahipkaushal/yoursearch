@@ -780,10 +780,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 
 **M5 S3 implementation (2026-12-25; [S3 plan](./reviews/M5_S3_RELEASE_READINESS_PLAN.md) section 19):** what was built under the decisions above, and what still needs the maintainer.
 
-- **The complete provenance verifier exists** (`scripts/provenance/`). It checks the log's inclusion proof, checkpoint, and signed timestamp, the certificate chain and the certificate's own log timestamp, the issuer, the exact workflow identity, repository, tag, commit, run, and runner, the signature, and the tarball digest. The same code runs before the approval (`scripts/verify-staged.ts`) and after it (`scripts/verify-published.ts`).
+- **The complete provenance verifier exists** (`scripts/provenance/`). It checks the log's inclusion proof, checkpoint, and signed timestamp, the certificate chain and the certificate's own log timestamp, the issuer, the exact workflow identity, repository (name and numeric ids), tag, commit, run, deployment environment, and runner, the signature, and the tarball digest. The same code runs before the approval (`scripts/verify-staged.ts`) and after it (`scripts/verify-published.ts`).
 - **U-15 needs the maintainer's acceptance; it is not closed.** The restrictions left one approach: own code on `node:crypto`, with no new dependency and no use of npm's bundled Sigstore code. It has two consequences to accept:
   - the project maintains security-critical verification code of its own;
-  - a pinned copy of Sigstore's trusted root (`trusted-root.json`) is committed. The scripts compare it with what Sigstore serves today, and a difference stops them until the file is reviewed. They never adopt a new root by themselves.
+  - a pinned copy of Sigstore's trusted root (`trusted-root.json`) is committed. The scripts compare it with what Sigstore's signed repository metadata names today, and a difference stops them until the file is reviewed. They never adopt a new root by themselves. A pinned metadata root (`tuf-root.json`) is where the check of those signatures starts.
+- **Security review of the verifier (2026-12-25/26), fixes authorized by the maintainer** (S3 plan section 19.6). It found no way to get forged evidence accepted, but four medium and six low problems, all fixed. What changes for a release:
+  - **The release does not bring its own verifier.** `verify-staged.ts` runs from a separate clone at a commit that was reviewed before, whose id the maintainer keeps outside GitHub. It refuses to run at the release commit.
+  - **The release commit is stated, not looked up.** The maintainer notes its id when tagging, and both scripts require it.
+  - **Approval is by stage id**, for exactly the stagings the script printed, right after it passed.
+  - The signing job must have named the `npm-publish` environment. This shows which job signed; that the environment is protected is still checked by the preflight only.
+  - After the approval, nothing of a package that failed verification is installed or run.
 - **U-14 stays open.** The verifier accepted published packages of other projects. It has never seen a staged package or a package of this project. The first staged release remains a verification-only gate.
 - **Dependency admission, `@changesets/cli` 3.2.0** (exact, development only; approved as D-12): MIT; released more than 7 days before; adds 31 packages to the lockfile, all MIT, all at least 14 days old, none with an install script. It versions packages and writes changelogs. Nothing it installs is part of a published package. No other dependency was added.
 
