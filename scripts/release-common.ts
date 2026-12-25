@@ -6,12 +6,25 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { ExpectedRelease } from './provenance/verify.ts';
 
 export const REPOSITORY = 'Mahipkaushal/yoursearch';
+/** GitHub's ids of the repository and its owner (https://api.github.com/repos/<repository>). */
+export const REPOSITORY_ID = '1482600049';
+export const OWNER_ID = '6896060';
 export const RELEASE_WORKFLOW = '.github/workflows/release.yml';
+/** The protected environment of the publish job. */
+export const RELEASE_ENVIRONMENT = 'npm-publish';
+export const REGISTRY = 'https://registry.npmjs.org';
+/**
+ * Makes npm use that registry for our packages whatever its configuration says. For an
+ * installation, `--registry` alone does not: a registry configured for a package's scope, or for
+ * the scope that the `scope` setting names, wins over it.
+ */
+export const REGISTRY_OPTIONS = `--registry=${REGISTRY} --@yoursearch:registry=${REGISTRY} --scope=`;
 
 /** The published packages, each after the packages it depends on. */
 export const RELEASE_ORDER = [
@@ -160,22 +173,52 @@ export async function releaseRunProblems(
     );
 }
 
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/** The checkout that this script belongs to. */
+export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The commit that the release tag points to, the same locally and on GitHub. */
-export function tagCommit(version: string): string {
+export const git = (...args: string[]): string =>
+  execFileSync('git', ['-C', CHECKOUT, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+
+/** A full commit id. A short one could name another commit later. */
+export function commitId(value: string | undefined, name: string): string {
+  if (value === undefined || !/^[0-9a-f]{40}$/.test(value)) {
+    throw new Error(`${name} must be a full commit id, not "${String(value)}"`);
+  }
+  return value;
+}
+
+/**
+ * Require that the release tag points to `commit`, here and on GitHub, and that the commit is
+ * on `main`. The caller must know the commit from another source than GitHub: comparing GitHub
+ * with itself would not notice a tag that someone else created or moved.
+ */
+export function assertReleaseCommit(version: string, commit: string): void {
   const tag = `refs/tags/v${assertReleaseVersion(version)}`;
   const local = git('rev-parse', '--verify', `${tag}^{commit}`);
-  const remote = git('ls-remote', `https://github.com/${REPOSITORY}`, tag, `${tag}^{}`)
-    .split('\n')
-    .map((line) => line.split('\t'));
-  // An annotated tag lists the tag object first and the commit it points to as "<tag>^{}".
-  const commit = (remote.find(([, ref]) => ref === `${tag}^{}`) ?? remote[0])?.[0];
-  if (commit !== local) {
-    throw new Error(`${tag} is ${local} here but ${String(commit)} on GitHub`);
+  // The patterns of ls-remote also match longer names that end the same way.
+  const remote = new Map(
+    git('ls-remote', `https://github.com/${REPOSITORY}`, tag, `${tag}^{}`)
+      .split('\n')
+      .map((line) => line.split('\t'))
+      .map(([id, ref]) => [ref, id] as const),
+  );
+  // An annotated tag lists the tag object, and the commit it points to as "<tag>^{}".
+  const onGitHub = remote.get(`${tag}^{}`) ?? remote.get(tag);
+  if (local !== commit || onGitHub !== commit) {
+    throw new Error(
+      `${tag} is ${local} here and ${String(onGitHub)} on GitHub, expected ${commit}`,
+    );
   }
-  return local;
+  try {
+    git('merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main');
+  } catch (error) {
+    throw new Error(`${commit} is not on origin/main (is this clone up to date?)`, {
+      cause: error,
+    });
+  }
 }
 
 /** The identity every attestation of a release must carry. */
@@ -187,10 +230,13 @@ export function expectedRelease(
 ): ExpectedRelease {
   return {
     repository: REPOSITORY,
+    repositoryId: REPOSITORY_ID,
+    ownerId: OWNER_ID,
     workflow: RELEASE_WORKFLOW,
     ref: `refs/tags/v${version}`,
     commit,
     event: 'workflow_dispatch',
+    environment: RELEASE_ENVIRONMENT,
     runId,
     ...(runAttempt === undefined ? {} : { runAttempt }),
   };

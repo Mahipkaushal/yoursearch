@@ -10,6 +10,10 @@ on:
         description: Released version, for example 0.1.0
         type: string
         required: true
+      release_commit:
+        description: Full id of the release commit, as noted when tagging (not copied from GitHub)
+        type: string
+        required: true
       release_run_id:
         description: Id of the Release run that staged it (from the run's URL)
         type: string
@@ -53,5 +57,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.release_commit }}
           RUN_ID: ${{ inputs.release_run_id }}
-        run: node scripts/verify-published.ts --version "$VERSION" --run "$RUN_ID" --digests release-tarballs/integrity.json
+        run: node scripts/verify-published.ts --version "$VERSION" --commit "$COMMIT" --run "$RUN_ID" --digests release-tarballs/integrity.json

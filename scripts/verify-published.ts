@@ -2,14 +2,16 @@
  * Checks a release on the npm registry, after its staged packages were approved
  * (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6.8). Read-only:
  *
- *   node scripts/verify-published.ts --version <version> --run <release run id> --digests <file>
+ *   node scripts/verify-published.ts --version <version> --commit <release commit>
+ *     --run <release run id> --digests <file>
  *
  * For each of the seven packages, the registry must serve the checked bytes (its tarball and
  * its `dist.integrity` equal the digest the release run recorded), exact internal versions,
  * `latest`, and an SLSA provenance attestation that passes the same complete verification as
- * before the approval (scripts/provenance/verify.ts). A fresh project then installs all seven
- * from the registry, runs `npm audit signatures`, and uses the CLI. `npm audit signatures`
- * does not report missing provenance, so it never replaces the check above.
+ * before the approval (scripts/provenance/verify.ts). Only if all seven pass, a fresh project
+ * installs them from the registry, confirms that npm installed the same bytes, runs
+ * `npm audit signatures`, and uses the CLI. So nothing of a package that failed is executed.
+ * `npm audit signatures` does not report missing provenance, so it never replaces the checks.
  *
  * Missing or invalid provenance is a release verification failure and is never waived
  * (TECHNICAL_DECISIONS TD-31); see RELEASING.md, "Recovery".
@@ -17,8 +19,7 @@
 import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import {
   manifestProblems,
@@ -27,6 +28,7 @@ import {
   runCli,
   type Manifest,
 } from './check-packages.ts';
+import { isMain } from './main-module.ts';
 import {
   assertTrustedRootCurrent,
   loadTrustedRoot,
@@ -34,20 +36,22 @@ import {
 } from './provenance/trusted-root.ts';
 import { bundleLogEntry, verifyProvenance, type ExpectedRelease } from './provenance/verify.ts';
 import {
+  assertReleaseCommit,
   assertReleaseVersion,
+  commitId,
   expectedRelease,
   integrityOf,
   option,
   parseReleaseDigests,
   positiveInteger,
+  REGISTRY,
+  REGISTRY_OPTIONS,
   RELEASE_ORDER,
   releaseRunProblems,
   sha512Hex,
-  tagCommit,
   type ReleaseDigests,
 } from './release-common.ts';
 
-const REGISTRY = 'https://registry.npmjs.org';
 const PROVENANCE = 'https://slsa.dev/provenance/v1';
 
 async function get(url: string, fetcher: typeof fetch): Promise<Response> {
@@ -137,11 +141,34 @@ export function installOptions(now: Date = new Date()): string {
   ].join(' ');
 }
 
+/** Differences between what npm installed, by its lockfile, and the recorded digests. */
+export function installedProblems(lockfile: unknown, digests: ReleaseDigests): string[] {
+  const { packages = {} } = (lockfile ?? {}) as {
+    packages?: Record<string, { resolved?: string; integrity?: string }>;
+  };
+  const problems: string[] = [];
+  for (const { name, integrity } of digests.packages) {
+    const copies = Object.entries(packages).filter(([path]) =>
+      `/${path}`.endsWith(`/node_modules/${name}`),
+    );
+    if (copies.length !== 1) {
+      problems.push(`${name} is installed ${String(copies.length)} times, expected once`);
+    }
+    for (const [, copy] of copies) {
+      if (copy.integrity !== integrity || copy.resolved?.startsWith(`${REGISTRY}/`) !== true) {
+        problems.push(`npm installed another ${name} than the verified one`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** Install all seven from the registry, check their signatures, and use the CLI. */
-function installProblems(version: string): string[] {
+function installProblems(digests: ReleaseDigests): string[] {
+  const { version } = digests;
   const project = mkdtempSync(join(tmpdir(), 'ys-verify-published-'));
   const npm = (command: string): void => {
-    execSync(`npm ${command} --registry ${REGISTRY}`, { cwd: project, stdio: 'inherit' });
+    execSync(`npm ${command} ${REGISTRY_OPTIONS}`, { cwd: project, stdio: 'inherit' });
   };
   try {
     writeFileSync(
@@ -150,6 +177,9 @@ function installProblems(version: string): string[] {
     );
     const specs = RELEASE_ORDER.map((name) => `${name}@${version}`).join(' ');
     npm(`install ${installOptions()} ${specs}`);
+    const lockfile = readFileSync(join(project, 'package-lock.json'), 'utf8');
+    const problems = installedProblems(JSON.parse(lockfile), digests);
+    if (problems.length > 0) return problems;
     npm('audit signatures');
     return runCli(project, version);
   } catch (error) {
@@ -164,7 +194,8 @@ async function main(): Promise<void> {
   const runId = positiveInteger(option('run'), '--run');
   const path = option('digests');
   if (path === undefined) throw new Error('--digests <file> is required');
-  const commit = tagCommit(version);
+  const commit = commitId(option('commit'), '--commit');
+  assertReleaseCommit(version, commit);
   // The digests come from the run's artifact, so establish first that it is the release run.
   const runProblems = await releaseRunProblems(runId, version, commit);
   if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
@@ -180,7 +211,13 @@ async function main(): Promise<void> {
     console.log(`${name}@${version}: ${found.length === 0 ? 'verified' : 'FAILED'}`);
     problems.push(...found.map((problem) => `${name}: ${problem}`));
   }
-  problems.push(...installProblems(version));
+  if (problems.length === 0) {
+    // The packages and their dependencies do not need the workflow's token.
+    delete process.env.GH_TOKEN;
+    problems.push(...installProblems(digests));
+  } else {
+    problems.push('nothing was installed, because the checks above failed');
+  }
   if (problems.length > 0) {
     console.error(`Release verification failed: ${String(problems.length)} problem(s)`);
     for (const problem of problems) console.error(`  ${problem}`);
@@ -190,6 +227,6 @@ async function main(): Promise<void> {
   console.log(`All seven packages of ${version} are verified on the registry.`);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   await main();
 }

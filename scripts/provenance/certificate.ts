@@ -6,7 +6,7 @@
  */
 import { createHash, verify, X509Certificate } from 'node:crypto';
 
-import { derElement, derOid, derSequence, encodeDer, TAG, type DerNode } from './der.ts';
+import { derElement, derOid, derSequence, derTime, encodeDer, TAG, type DerNode } from './der.ts';
 import { ProvenanceError } from './error.ts';
 import type { CertificateAuthority, TrustedLog } from './trusted-root.ts';
 
@@ -74,7 +74,7 @@ export function parseCertificate(der: Buffer): Certificate {
   const body = derSequence(derElement(der, TAG.sequence).content)[0];
   if (body === undefined || !x509.raw.equals(der)) throw new Error('malformed certificate');
   const fields = derSequence(body.content);
-  const [version, , , issuer, , subject, publicKeyInfo] = fields;
+  const [version, , , issuer, validity, subject, publicKeyInfo] = fields;
   const last = fields.at(-1);
   // [0] version 3, then exactly the mandatory fields and [3] extensions (no unique identifiers).
   if (
@@ -83,10 +83,15 @@ export function parseCertificate(der: Buffer): Certificate {
     last?.tag !== 0xa3 ||
     fields.length !== 8 ||
     issuer === undefined ||
+    validity?.tag !== TAG.sequence ||
     subject === undefined ||
     publicKeyInfo === undefined
   ) {
     throw new Error('not a version 3 certificate with extensions');
+  }
+  const [notBefore, notAfter, ...others] = derSequence(validity.content);
+  if (notBefore === undefined || notAfter === undefined || others.length > 0) {
+    throw new Error('malformed validity period');
   }
   const extensions = new Map<string, Extension>();
   for (const node of derSequence(derElement(last.content, TAG.sequence).content)) {
@@ -96,8 +101,8 @@ export function parseCertificate(der: Buffer): Certificate {
   }
   return {
     x509,
-    notBefore: new Date(x509.validFrom),
-    notAfter: new Date(x509.validTo),
+    notBefore: derTime(notBefore),
+    notAfter: derTime(notAfter),
     fields,
     issuer: issuer.bytes,
     subject: subject.bytes,
@@ -148,7 +153,7 @@ function keyIdentifiersMatch(child: Certificate, parent: Certificate): boolean {
 function pathProblem(path: readonly Certificate[], at: Date): string | undefined {
   for (const [depth, certificate] of path.entries()) {
     const name = depth === 0 ? 'signing certificate' : `authority certificate ${String(depth)}`;
-    if (at < certificate.notBefore || at > certificate.notAfter) {
+    if (!during({ start: certificate.notBefore, end: certificate.notAfter }, at)) {
       return `${name} is not valid at the logged signing time ${at.toISOString()}`;
     }
     for (const extension of certificate.extensions.values()) {

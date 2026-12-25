@@ -5,8 +5,9 @@
  * `trusted-root.json` is the `trusted_root.json` target of Sigstore's TUF repository, byte for
  * byte. It was authenticated once, with a TUF client, when it was pinned
  * (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 19). Nothing fetched at run time can
- * add trust: `assertTrustedRootCurrent` compares the pinned file with what the repository
- * serves today, and a difference only blocks the verification until the file is reviewed.
+ * add trust: `assertTrustedRootCurrent` compares the pinned file with what the repository's
+ * signed metadata names today (tuf.ts), and a difference only blocks the verification until
+ * the file is reviewed.
  */
 import { createHash, createPublicKey, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parseCertificate, type Certificate, type Period } from './certificate.ts';
 import { ProvenanceError } from './error.ts';
+import { currentTargetDigest } from './tuf.ts';
 
 /** A transparency log or a certificate-transparency log. */
 export interface TrustedLog {
@@ -95,44 +97,29 @@ export function parseTrustedRoot(json: TrustedRootJson): TrustedRoot {
   };
 }
 
-export const TRUSTED_ROOT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'trusted-root.json');
+const folder = dirname(fileURLToPath(import.meta.url));
+export const TRUSTED_ROOT_FILE = join(folder, 'trusted-root.json');
+/** Where trust in the repository's metadata starts: its root file, version 16. */
+export const TUF_ROOT_FILE = join(folder, 'tuf-root.json');
 
 export function loadTrustedRoot(): TrustedRoot {
   return parseTrustedRoot(JSON.parse(readFileSync(TRUSTED_ROOT_FILE, 'utf8')) as TrustedRootJson);
 }
 
-const TUF_REPOSITORY = 'https://tuf-repo-cdn.sigstore.dev';
-
 /**
- * Reject when Sigstore's TUF repository no longer serves the pinned trusted root (a rotated or
- * revoked key, for example), or when that cannot be determined. The metadata signatures are
- * not checked here, because the answer is never used to extend trust.
+ * Reject when Sigstore's TUF repository no longer names the pinned trusted root (a rotated or
+ * revoked key, for example), or when that cannot be determined: the repository is unreachable,
+ * or its metadata is expired or not signed by Sigstore's keys.
  */
 export async function assertTrustedRootCurrent(
   fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
   pinned: Uint8Array = readFileSync(TRUSTED_ROOT_FILE),
+  tufRoot: string = readFileSync(TUF_ROOT_FILE, 'utf8'),
 ): Promise<void> {
-  const metadata = async (file: string): Promise<Record<string, unknown>> => {
-    const response = await fetcher(`${TUF_REPOSITORY}/${file}`, {
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) throw new Error(`${file}: HTTP ${String(response.status)}`);
-    return ((await response.json()) as { signed: Record<string, unknown> }).signed;
-  };
-  const version = (signed: Record<string, unknown>, file: string): number => {
-    const value = (signed.meta as Record<string, { version?: unknown }> | undefined)?.[file]
-      ?.version;
-    if (!Number.isSafeInteger(value)) throw new Error(`no version for ${file}`);
-    return value as number;
-  };
-  let current: string | undefined;
+  let current: string;
   try {
-    const timestamp = await metadata('timestamp.json');
-    const snapshot = await metadata(`${String(version(timestamp, 'snapshot.json'))}.snapshot.json`);
-    const targets = await metadata(`${String(version(snapshot, 'targets.json'))}.targets.json`);
-    current = (targets.targets as Record<string, { hashes?: { sha256?: string } }> | undefined)?.[
-      'trusted_root.json'
-    ]?.hashes?.sha256;
+    current = await currentTargetDigest('trusted_root.json', tufRoot, fetcher, now);
   } catch (error) {
     throw new ProvenanceError(
       'trust',
@@ -144,7 +131,7 @@ export async function assertTrustedRootCurrent(
   if (current !== expected) {
     throw new ProvenanceError(
       'trust',
-      `Sigstore now serves another trusted root (${String(current)}, pinned ${expected}); review and update scripts/provenance/trusted-root.json`,
+      `Sigstore now serves another trusted root (${current}, pinned ${expected}); review and update scripts/provenance/trusted-root.json`,
     );
   }
 }

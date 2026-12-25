@@ -21,6 +21,8 @@ import { execSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isMain } from './main-module.ts';
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** TD-31: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0. */
@@ -153,6 +155,6 @@ function main(): void {
   console.log(`check-licenses: ${String(total)} production dependencies, all allowed (${counts})`);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main();
 }

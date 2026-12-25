@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { PUBLISHED } from './check-packages.ts';
 import { versionModules } from './generate-versions.ts';
+import { isMain } from './main-module.ts';
 import { githubApi, option, RELEASE_ORDER } from './release-common.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -248,6 +249,6 @@ async function main(): Promise<void> {
   if (errors.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   await main();
 }

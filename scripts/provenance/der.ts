@@ -1,7 +1,8 @@
 /**
  * The small part of DER (ITU-T X.690) that the attestation verifier needs: reading X.509
  * certificates and re-encoding a certificate body without one extension. Strict on purpose:
- * indefinite or non-minimal lengths, multi-byte tags, and trailing bytes are errors.
+ * indefinite or non-minimal lengths, multi-byte tags, trailing bytes, padded OID arcs, and
+ * dates that do not exist are errors.
  */
 
 export const TAG = {
@@ -11,6 +12,8 @@ export const TAG = {
   octetString: 0x04,
   oid: 0x06,
   utf8String: 0x0c,
+  utcTime: 0x17,
+  generalizedTime: 0x18,
   sequence: 0x30,
 } as const;
 
@@ -71,6 +74,7 @@ export function derOid(node: DerNode): string {
   let value = 0;
   let open = false;
   for (const byte of node.content) {
+    if (!open && byte === 0x80) throw new Error('DER: OID arc not minimal');
     value = value * 128 + (byte & 0x7f);
     if (!Number.isSafeInteger(value)) throw new Error('DER: OID arc too large');
     open = byte >= 0x80;
@@ -85,6 +89,27 @@ export function derOid(node: DerNode): string {
   }
   if (open) throw new Error('DER: truncated OID');
   return arcs.join('.');
+}
+
+/**
+ * A UTCTime or GeneralizedTime in the only forms RFC 5280 allows (section 4.1.2.5): whole
+ * seconds in UTC. A date that does not exist is an error, never an Invalid Date, because
+ * every comparison with an Invalid Date is false.
+ */
+export function derTime(node: DerNode): Date {
+  const text = node.content.toString('latin1');
+  let digits: string | undefined;
+  if (node.tag === TAG.utcTime && /^\d{12}Z$/.test(text)) {
+    digits = (Number(text.slice(0, 2)) >= 50 ? '19' : '20') + text;
+  } else if (node.tag === TAG.generalizedTime && /^\d{14}Z$/.test(text)) {
+    digits = text;
+  }
+  const iso = digits?.replace(/^(....)(..)(..)(..)(..)(..)Z$/, '$1-$2-$3T$4:$5:$6.000Z');
+  const time = new Date(iso ?? Number.NaN);
+  if (Number.isNaN(time.getTime()) || time.toISOString() !== iso) {
+    throw new Error('DER: invalid time');
+  }
+  return time;
 }
 
 /** Encode one element. */

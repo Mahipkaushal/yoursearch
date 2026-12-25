@@ -50,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 import { miniSearchBanner } from './build-runtime-browser.ts';
+import { isMain } from './main-module.ts';
 import {
   digestProblems,
   digestTarballs,
@@ -770,6 +771,6 @@ function main(): void {
   );
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main();
 }

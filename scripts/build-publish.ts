@@ -22,6 +22,8 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isMain } from './main-module.ts';
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The folders of the seven published packages (TD-31). */
@@ -50,6 +52,6 @@ function main(): void {
   run(join(root, 'scripts', 'build-ui.ts'), ['--check']);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main();
 }

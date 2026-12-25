@@ -13,9 +13,9 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { PUBLISHED } from './check-packages.ts';
+import { isMain } from './main-module.ts';
 import { REPOSITORY, tarballName } from './release-common.ts';
 
 export const BOOTSTRAP_VERSION = '0.0.0-bootstrap.0';
@@ -60,7 +60,7 @@ export function makeBootstrapTarballs(directory: string): string[] {
   return PUBLISHED.map(({ name }) => join(out, tarballName(name, BOOTSTRAP_VERSION)));
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const directory = process.argv[2];
   if (directory === undefined) throw new Error('name the directory to create');
   for (const file of makeBootstrapTarballs(directory)) {

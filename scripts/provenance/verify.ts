@@ -9,13 +9,13 @@
  * 1. the log recorded the entry (signed timestamp, signed checkpoint, inclusion proof);
  * 2. the signing certificate chains to Sigstore's root, was valid at the logged time (these
  *    certificates live for minutes, so today's date is irrelevant), and was itself logged;
- * 3. it was issued to the expected workflow, repository, tag, commit, and run, by GitHub's
- *    issuer, on a GitHub-hosted runner;
+ * 3. it was issued to the expected workflow, repository (by name and by id), tag, commit, run,
+ *    and deployment environment, by GitHub's issuer, on a GitHub-hosted runner;
  * 4. the attestation rebuilt for this tarball is the one that was signed.
  *
- * The expected values come from the release, never from the evidence. The checks need no
- * package: only Node.js's cryptography. How they relate to the unresolved questions U-14 and
- * U-15 is recorded in the plan.
+ * The expected values come from the release, never from the evidence; only the run attempt may
+ * be left open. The checks need no package: only Node.js's cryptography. How they relate to
+ * the unresolved questions U-14 and U-15 is recorded in the plan.
  */
 import { createHash, verify } from 'node:crypto';
 
@@ -34,12 +34,20 @@ import type { TrustedRoot } from './trusted-root.ts';
 export interface ExpectedRelease {
   /** `owner/name`. */
   readonly repository: string;
+  /** GitHub's numeric ids. A name can be registered again by someone else, an id cannot. */
+  readonly repositoryId: string;
+  readonly ownerId: string;
   /** Path of the workflow file in the repository. */
   readonly workflow: string;
   /** Full ref, for example `refs/tags/v0.1.0`. */
   readonly ref: string;
   readonly commit: string;
   readonly event: string;
+  /**
+   * The deployment environment that the signing job named, or undefined when it named none. It
+   * shows which job signed, not that the environment had protection rules.
+   */
+  readonly environment: string | undefined;
   readonly runId: number;
   /** When omitted, any attempt of the run is accepted. */
   readonly runAttempt?: number;
@@ -66,25 +74,28 @@ const PAYLOAD_TYPE = 'application/vnd.in-toto+json';
 /** Fulcio's certificate extensions for GitHub Actions (1.3.6.1.4.1.57264.1.x). */
 const FULCIO = '1.3.6.1.4.1.57264.1';
 
-/** Check every identity claim, and return the ones the attestation repeats. */
-function verifyIdentity(
-  certificate: Certificate,
-  expected: ExpectedRelease,
-): { repositoryId: string; ownerId: string; run: string } {
+/** Check every identity claim, and return the run with its attempt. */
+function verifyIdentity(certificate: Certificate, expected: ExpectedRelease): string {
   const claim = (id: number, name: string): string => {
     const value = textExtension(certificate, `${FULCIO}.${String(id)}`);
     if (value === undefined) throw new ProvenanceError('identity', `no ${name} in the certificate`);
     return value;
   };
-  const same = (name: string, actual: string, wanted: string): void => {
+  const same = (name: string, actual: string | undefined, wanted: string | undefined): void => {
     if (actual !== wanted) {
-      throw new ProvenanceError('identity', `${name} is "${actual}", expected "${wanted}"`);
+      throw new ProvenanceError(
+        'identity',
+        `${name} is "${String(actual)}", expected "${String(wanted)}"`,
+      );
     }
   };
   const repository = `https://github.com/${expected.repository}`;
   const workflow = `${repository}/${expected.workflow}@${expected.ref}`;
   same('issuer', claim(8, 'issuer'), ISSUER);
   same('repository', claim(12, 'repository'), repository);
+  same('repository id', claim(15, 'repository id'), expected.repositoryId);
+  same('owner', claim(16, 'owner'), repository.slice(0, repository.lastIndexOf('/')));
+  same('owner id', claim(17, 'owner id'), expected.ownerId);
   same('ref', claim(14, 'ref'), expected.ref);
   same('commit', claim(13, 'commit'), expected.commit);
   same('workflow identity', subjectUri(certificate), workflow);
@@ -94,6 +105,8 @@ function verifyIdentity(
   same('top-level workflow commit', claim(19, 'top-level workflow commit'), expected.commit);
   same('event', claim(20, 'event'), expected.event);
   same('runner', claim(11, 'runner'), 'github-hosted');
+  // Fulcio copies GitHub's `environment` claim, and leaves the extension out without one.
+  same('environment', textExtension(certificate, `${FULCIO}.23`), expected.environment);
 
   const run = claim(21, 'run');
   const prefix = `${repository}/actions/runs/${String(expected.runId)}/attempts/`;
@@ -107,14 +120,14 @@ function verifyIdentity(
       `run is "${run}", expected "${prefix}${String(expected.runAttempt ?? '<any>')}"`,
     );
   }
-  return { repositoryId: claim(15, 'repository id'), ownerId: claim(17, 'owner id'), run };
+  return run;
 }
 
 /** The provenance statement exactly as npm writes it (libnpmpublish `provenance.js`). */
 export function npmProvenanceStatement(
   subject: Subject,
   expected: ExpectedRelease,
-  claims: { readonly repositoryId: string; readonly ownerId: string; readonly run: string },
+  run: string,
 ): string {
   const repository = `https://github.com/${expected.repository}`;
   return JSON.stringify({
@@ -135,8 +148,8 @@ export function npmProvenanceStatement(
         internalParameters: {
           github: {
             event_name: expected.event,
-            repository_id: claims.repositoryId,
-            repository_owner_id: claims.ownerId,
+            repository_id: expected.repositoryId,
+            repository_owner_id: expected.ownerId,
           },
         },
         resolvedDependencies: [
@@ -145,7 +158,7 @@ export function npmProvenanceStatement(
       },
       runDetails: {
         builder: { id: 'https://github.com/actions/runner/github-hosted' },
-        metadata: { invocationId: claims.run },
+        metadata: { invocationId: run },
       },
     },
   });
@@ -213,9 +226,9 @@ export function verifyProvenance(
     const issuer = verifyCertificateChain(certificate, trust.authorities, signedAt);
     verifyCertificateTimestamps(certificate, issuer, trust.certificateLogs);
   });
-  const claims = guarded('identity', () => verifyIdentity(certificate, expected));
+  const run = guarded('identity', () => verifyIdentity(certificate, expected));
 
-  const statement = npmProvenanceStatement(subject, expected, claims);
+  const statement = npmProvenanceStatement(subject, expected, run);
   if (createHash('sha256').update(statement).digest('hex') !== logged.payloadHash) {
     throw new ProvenanceError(
       'statement',
@@ -231,7 +244,7 @@ export function verifyProvenance(
     signedAt,
     workflow: subjectUri(certificate),
     commit: expected.commit,
-    run: claims.run,
+    run,
   };
 }
 
