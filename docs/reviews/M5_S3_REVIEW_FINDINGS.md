@@ -1,6 +1,7 @@
 # M5 Step S3 Review Findings
 
 > Status: **review only.** It reviews [M5_S3_RELEASE_READINESS_PLAN.md](./M5_S3_RELEASE_READINESS_PLAN.md) (`c3e3f99`) and the full-validation state of `milestone/m5-release` at `c3e3f99`. Written 2026-12-25. S3 implementation is **not authorized**. This review changed no code, workflow, manifest, setting, or npm configuration, and published, tagged, or dispatched nothing. The S3 plan itself is not edited: proposed changes are listed in section 7.
+> Updated 2026-12-25: the full CI tier, dispatched by the maintainer, passed on `c3e3f99` (run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195), section 2.6). Only the validation status changed in this update; the S3 decisions, recommendations, and implementation status are unchanged, and S3 implementation remains unauthorized.
 
 **Evidence tags.**
 
@@ -18,11 +19,13 @@ Account-specific facts (scope or user-name ownership, org availability, similari
 
 ## 1. Summary
 
-1. **Full validation has not run on `c3e3f99`.** The CI workflow *can* be dispatched against `milestone/m5-release` without changing a workflow and without merging (section 2). This review could not dispatch it:
-   - there is no GitHub API credential in this environment (`gh` is not installed, no token variable is set, and the git remote uses SSH);
-   - a credential was not taken from the system credential store.
+1. **Full validation passed on `c3e3f99`** (section 2.6). The maintainer dispatched the full CI tier against `milestone/m5-release`, without a workflow change and without a merge. Run [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195) passed on its first attempt:
+   - all six test jobs (Ubuntu, Windows, and macOS on Node 22 and Node 24);
+   - the browser tests;
+   - the cross-platform determinism comparison over all six reports;
+   - bundle sizes within their budgets.
 
-   **The maintainer must dispatch it.** Section 2.4 gives the exact steps. The partial run on `c3e3f99` ([51766449462](https://github.com/Mahipkaushal/yoursearch/actions/runs/51766449462)) is green, but a partial run is not cross-platform validation (TD-27).
+   This review could not dispatch the run itself (section 2.2). The full run covers **every M5 code change through S2**. The later report commit `0c85699` contains documentation only, and its partial run ([51771712964](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771712964)) passed.
 2. **The plan's architecture holds up.** The pack-once design, the publish job with only the OIDC permission and no code, the separate verification, and the "never `changeset publish`" rule are sound. **But the first-publication bootstrap should be revised before it is authorized**: stage a code-free placeholder version, not the real `0.1.0` tarballs (revision V-1).
 3. **New source evidence settles two of the plan's open questions, client side** (section 3):
    - `npm stage publish` is a subclass of `npm publish`. It takes the same arguments, including a tarball path, and runs the same provenance code. **[Source]**
@@ -68,6 +71,7 @@ The Windows credential manager is configured for git. Extracting a token from it
   - (a) dispatch **before** this report is pushed, if a run on exactly `c3e3f99` is required; or
   - (b) dispatch on the new head after the push. That commit differs from `c3e3f99` only by `docs/reviews/M5_S3_REVIEW_FINDINGS.md`, as `git diff c3e3f99 HEAD --stat` shows. TD-27 requires the full run on the **head** commit before milestone acceptance anyway, so (b) is also what acceptance needs.
 - **No merge is needed in either case.**
+- **Outcome:** option (a) was used. The maintainer dispatched before this report was pushed, and the run recorded `head_sha` `c3e3f99` (section 2.6).
 
 ### 2.4 How to obtain the full run (maintainer)
 
@@ -87,12 +91,44 @@ The Windows credential manager is configured for git. Extracting a token from it
 | --- | --- | --- | --- |
 | [51766449462](https://github.com/Mahipkaushal/yoursearch/actions/runs/51766449462) | push, `c3e3f99` | partial | Success. gate, `test` on Linux and Windows x Node 22 and 24, `browsers` passed. Determinism skipped (by design). Bundles: worker 21,696 / 22,000; fallback 20,842 / 21,500; client initial 6,356 / 6,750; consumer initial 6,359 / 6,750. Node 20 deprecation warning for the `@v4` actions |
 | [51761857323](https://github.com/Mahipkaushal/yoursearch/actions/runs/51761857323) | push, `8bcd3a8` (S2) | partial | Success |
-| None | `milestone/m5-release` | **full** | **Never run on this branch** |
-| [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) | dispatch, `milestone/m4-ui` `1c6fd61` | full | Success (attempt 3, last full run in the repository) |
+| [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195) | dispatch, `c3e3f99` | **full** | **Success** (first attempt; section 2.6) |
+| [51771712964](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771712964) | push, `0c85699` (this report, documentation only) | partial | Success. gate, `test` on Linux and Windows x Node 22 and 24, `browsers` passed. Determinism skipped (by design) |
+| [51130736619](https://github.com/Mahipkaushal/yoursearch/actions/runs/51130736619) | dispatch, `milestone/m4-ui` `1c6fd61` | full | Success (attempt 3; the previous full run in the repository) |
 
-**Status: full M5 validation is outstanding.** S1, S1 follow-up, and S2 have only partial-tier evidence. The S1 and S2 changes (adapters, packaging, version generation) touch determinism-relevant code, so the full run is material, not a formality.
+**Status: full M5 validation is complete for all code changes through S2** (section 2.6). Before run 51771609195, S1, the S1 follow-up, and S2 had only partial-tier evidence. Those changes (adapters, packaging, version generation) touch determinism-relevant code, so the full run was material, not a formality.
 
 Local evidence gathered in this review: `pnpm audit --prod --audit-level high` reports "No known vulnerabilities found" (pnpm 11.29.0). The working tree was clean before this report.
+
+### 2.6 Completed full validation (2026-12-25) **[Repo]**
+
+The maintainer dispatched the full tier (`workflow_dispatch`, `full` input on) on `milestone/m5-release` while its head was `c3e3f99`, before this report was pushed.
+
+| Item | Evidence |
+| --- | --- |
+| Run | [51771609195](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771609195), workflow CI, event `workflow_dispatch` |
+| Commit | `c3e3f99` (`c3e3f99e3905e4be33eb91cd61d851f74e381b95`) |
+| Attempt and duration | First attempt. Created 10:36:56 UTC, completed 10:44:22 UTC: about 7.5 minutes |
+| Test jobs (6) | `validate / test` on `ubuntu-latest`, `windows-latest`, and `macos-latest`, each with Node 22 and Node 24: **all passed** (format, build, bundle gate on Linux Node 24, lint, typecheck, dependency boundaries, tests, determinism report) |
+| Browser tests | `validate / browsers (ubuntu-latest, Node 24)`: **passed** (the four Playwright suites in Chromium, Firefox, and WebKit) |
+| Cross-platform determinism | `validate / cross-platform determinism`: **passed**. It ran (not skipped), required all six reports, and compared them |
+| Bundle sizes (authoritative Linux Node 24 job, gzip 9) | Worker 21,696 of 22,000; main-thread fallback 20,842 of 21,500; client initial 6,356 of 6,750; consumer initial 6,359 of 6,750: **all within their budgets** |
+| macOS runners | Both macOS jobs started immediately (no queueing) |
+
+**Coverage.** `c3e3f99` contains every M5 code change through S2:
+
+| Commit | Content |
+| --- | --- |
+| `afd3538` | S0, documentation |
+| `f4280b4` | S1 |
+| `3173229` | S1 follow-up |
+| `8bcd3a8` | S2 |
+| `c3e3f99` | The S3 plan; changes only `docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md` relative to `8bcd3a8` |
+
+The full run therefore validates all M5 code through S2 on Linux, macOS, and Windows with Node 22 and Node 24.
+
+**The later report commit.** `0c85699` adds only `docs/reviews/M5_S3_REVIEW_FINDINGS.md` (`git diff --name-only c3e3f99 0c85699`). It contains no code, test, workflow, manifest, or lockfile change. Its push run, [51771712964](https://github.com/Mahipkaushal/yoursearch/actions/runs/51771712964) (partial tier), passed. A separate full run on it adds no validation.
+
+**Not covered by this run:** S3 implementation, which is not authorized and does not exist. Any later code change needs its own full run before milestone acceptance (TD-27).
 
 ## 3. New Evidence Gathered in This Review
 
@@ -321,7 +357,7 @@ None of these blocks S3 itself.
 
 | ID | Risk or gap | Severity | Status |
 | --- | --- | --- | --- |
-| K-1 | No full-tier run on any M5 commit (S1, S1 follow-up, S2, S3 plan) | High (acceptance gate) | Maintainer dispatch (section 2.4) |
+| K-1 | No full-tier run on any M5 commit (S1, S1 follow-up, S2, S3 plan) | High (acceptance gate) | **Resolved 2026-12-25:** full run 51771609195 passed on `c3e3f99` (section 2.6). Later code changes need their own full run |
 | K-2 | Private vulnerability reporting disabled while `SECURITY.md` points to it | High (release blocker C-2) | Maintainer, M-1, can be done now |
 | K-3 | Namespace unverified: org, user name, similarity | High (a rename is expensive) | Account actions M-3 and the bootstrap; revised bootstrap brings this forward |
 | K-4 | Provenance could be silently skipped by automatic detection | Medium | V-2: explicit `--provenance --access public` |
@@ -355,7 +391,7 @@ These are proposals. The plan is not edited until the maintainer decides.
 
 ## 8. Decisions You Must Make
 
-1. **Full validation:** dispatch the full CI tier on `c3e3f99` before this report is pushed, or on the report commit after it (section 2.3). Either needs your dispatch (section 2.4).
+1. **Full validation:** *done.* You dispatched the full CI tier on `c3e3f99` before this report was pushed, and it passed (run 51771609195, section 2.6). No decision remains.
 2. **S3 implementation:** authorize it, with or without the revisions of section 7.
 3. **npm organization (S3-D7):** authorize creating the free org `yoursearch` (amends TD-31 D-2), and the rule if it is refused (stop and decide).
 4. **First-publication bootstrap (S3-D6 with V-1):** authorize the placeholder bootstrap and its timing (right after the org, or on release day). TD-31 D-6 requires this separate authorization.
@@ -384,7 +420,7 @@ These are proposals. The plan is not edited until the maintainer decides.
 ## 9. Recommended Next Sequence
 
 1. **Now (maintainer):**
-   - dispatch the full CI tier on `milestone/m5-release` (section 2.4, IST morning or early afternoon);
+   - ~~dispatch the full CI tier on `milestone/m5-release`~~ done: run 51771609195 passed on `c3e3f99` (section 2.6);
    - enable private vulnerability reporting (M-1);
    - check GitHub and npm 2FA (V-10);
    - set the Actions settings M-4 (b) to (d).
