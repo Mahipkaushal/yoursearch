@@ -267,17 +267,27 @@ describe('MDX acorn work budget: the mdx adapter', () => {
   });
 
   it('keeps every MDX file in the repository far under the budget', () => {
-    const files = readdirSync(REPO_ROOT, { recursive: true, encoding: 'utf8' }).filter(
-      (path) =>
-        path.endsWith('.mdx') &&
-        // The adversarial fixture for this budget (indexing build test).
-        !path.endsWith('expression-retries.mdx') &&
-        !path.includes('node_modules') &&
-        !/(?:^|[\\/])(?:dist|\.git)[\\/]/.test(path),
-    );
+    // Walks the repository without descending into dependencies or build output.
+    const SKIP = new Set(['node_modules', '.git', 'dist']);
+    const mdxFiles = (dir: string, out: string[] = []): string[] => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (!SKIP.has(entry.name)) mdxFiles(path, out);
+        } else if (
+          entry.name.endsWith('.mdx') &&
+          // The adversarial fixture for this budget (indexing build test).
+          entry.name !== 'expression-retries.mdx'
+        ) {
+          out.push(path);
+        }
+      }
+      return out;
+    };
+    const files = mdxFiles(REPO_ROOT);
     expect(files.length).toBeGreaterThan(5);
     for (const path of files) {
-      const text = readFileSync(join(REPO_ROOT, path), 'utf8');
+      const text = readFileSync(path, 'utf8');
       let work = 0;
       try {
         const result = withMdxWorkBudget(() => metered.parse(text));

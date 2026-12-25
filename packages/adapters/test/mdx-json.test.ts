@@ -58,6 +58,20 @@ describe('mdx adapter', () => {
     expect(logged[0]?.message).toContain('mdxExpressions');
   });
 
+  it('rejects MDX with many short blocks before parsing it (lower blockWork limit than Markdown)', async () => {
+    const { drafts, logged } = await run(mdxAdapter, opts, {
+      'content/list.mdx': '- a list item\n'.repeat(100_000),
+      'content/paragraphs.mdx': 'A short paragraph.\n\n'.repeat(100_000),
+      'content/fine.mdx': `# Fine\n\n${'A short paragraph.\n\n'.repeat(1000)}`,
+    });
+    expect(drafts.map((d) => d.title)).toEqual(['Fine']);
+    expect(logged.map((l) => [l.code, l.location])).toEqual([
+      ['MARKDOWN_TOO_COMPLEX', 'content/list.mdx'],
+      ['MARKDOWN_TOO_COMPLEX', 'content/paragraphs.mdx'],
+    ]);
+    expect(logged[0]?.message).toContain('fixed limit 3000000');
+  }, 20_000);
+
   it('excludes listed components and indexes listed string attributes', async () => {
     const { drafts } = await run(
       mdxAdapter,

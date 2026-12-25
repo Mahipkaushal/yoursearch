@@ -8,6 +8,8 @@ import {
   checkMarkdownWork,
   estimateMarkdownWork,
   MARKDOWN_WORK_LIMITS,
+  markdownWorkLimits,
+  MDX_WORK_LIMITS,
   type MarkdownWorkMetric,
 } from '../src/internal/markdown-work.ts';
 
@@ -146,6 +148,89 @@ const SHAPES: readonly Shape[] = [
     audited: 4000,
     make: (n) => `${'{'.repeat(n)}1${'}'.repeat(n)}`,
   },
+  // S1 follow-up: each setext underline copies the event list (7,071 headings, 28 KiB: 7 s).
+  {
+    name: 'many setext headings',
+    mdx: false,
+    metric: 'closures',
+    accepted: 2449,
+    audited: 7071,
+    make: (n) => 'a\n=\n'.repeat(n),
+  },
+  // S1 follow-up: many short blocks. The audited sizes are those of the S1 report: 100,000
+  // paragraphs (2 MB: 6 to 9 s, up to 1.4 GiB of heap) and 100,000 tight list items (7 to 8 s).
+  {
+    name: 'many short paragraphs',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 40_816,
+    audited: 100_000,
+    make: (n) => 'A short paragraph.\n\n'.repeat(n),
+  },
+  {
+    name: 'tight list',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 34_782,
+    audited: 100_000,
+    make: (n) => '- a list item\n'.repeat(n),
+  },
+  {
+    name: 'ordered list',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 34_482,
+    audited: 100_000,
+    make: (n) => '1. a list item\n'.repeat(n),
+  },
+  {
+    name: 'many ATX headings',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 48_780,
+    audited: 100_000,
+    make: (n) => '## A heading\n'.repeat(n),
+  },
+  {
+    name: 'many paragraphs with links',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 18_518,
+    audited: 70_000,
+    make: (n) => 'See [the guide](guide.md).\n\n'.repeat(n),
+  },
+  {
+    name: 'blank lines',
+    mdx: false,
+    metric: 'blockWork',
+    accepted: 399_999,
+    audited: 2 * 1024 * 1024,
+    make: (n) => '\n'.repeat(n),
+  },
+  {
+    name: 'MDX short paragraphs',
+    mdx: true,
+    metric: 'blockWork',
+    accepted: 30_612,
+    audited: 100_000,
+    make: (n) => 'A short paragraph.\n\n'.repeat(n),
+  },
+  {
+    name: 'MDX tight list',
+    mdx: true,
+    metric: 'blockWork',
+    accepted: 26_086,
+    audited: 100_000,
+    make: (n) => '- a list item\n'.repeat(n),
+  },
+  {
+    name: 'MDX paragraphs with expressions',
+    mdx: true,
+    metric: 'blockWork',
+    accepted: 24_999,
+    audited: 100_000,
+    make: (n) => 'Value {props.a}.\n\n'.repeat(n),
+  },
 ];
 
 describe('markdown work estimate: pathological shapes', () => {
@@ -153,7 +238,7 @@ describe('markdown work estimate: pathological shapes', () => {
     expect(checkMarkdownWork(shape.make(shape.accepted), shape.mdx)).toBeUndefined();
     const over = checkMarkdownWork(shape.make(shape.accepted + 1), shape.mdx);
     expect(over?.metric).toBe(shape.metric);
-    expect(over?.value).toBeGreaterThan(MARKDOWN_WORK_LIMITS[shape.metric]);
+    expect(over?.value).toBeGreaterThan(markdownWorkLimits(shape.mdx)[shape.metric]);
   });
 
   it.each(SHAPES)('$name: the audited size is rejected by the same estimate', (shape) => {
@@ -286,6 +371,40 @@ describe('markdown work estimate: what is counted', () => {
     );
   });
 
+  it('applies a lower blockWork limit to MDX, the other limits being the same', () => {
+    expect(MDX_WORK_LIMITS).toEqual({ ...MARKDOWN_WORK_LIMITS, blockWork: 3_000_000 });
+    const text = 'A short paragraph.\n\n'.repeat(35_000);
+    expect(checkMarkdownWork(text, false)).toBeUndefined();
+    expect(checkMarkdownWork(text, true)?.metric).toBe('blockWork');
+  });
+
+  it('counts fenced code lines in blockWork, without inline constructs', () => {
+    const body = lines(1000, 'See [a](b) and `c` *d* <e> &amp; \\f.');
+    const fenced = estimateMarkdownWork(`\`\`\`\n${body}\`\`\`\n`, { mdx: false }).estimate;
+    const prose = estimateMarkdownWork(body.replaceAll('\n', '\n\n'), { mdx: false }).estimate;
+    expect(fenced.blockWork).toBeGreaterThan(1000 * 20);
+    expect(fenced.blockWork * 4).toBeLessThan(prose.blockWork);
+  });
+
+  it('accepts 2 MiB of plain prose, which only the file-size cap bounds', () => {
+    const sentence = 'The parser reads every line of the guide once and keeps going. ';
+    const paragraph = `${sentence.repeat(6)}\n${sentence.repeat(6)}\n\n`;
+    const text = paragraph.repeat(Math.floor((2 * 1024 * 1024) / paragraph.length));
+    expect(checkMarkdownWork(text, false)).toBeUndefined();
+    expect(checkMarkdownWork(text, true)).toBeUndefined();
+  });
+
+  it('counts a line after text that may be a setext underline as a closure', () => {
+    const count = (text: string): number =>
+      estimateMarkdownWork(text, { mdx: false }).estimate.closures;
+    expect(count('a\n=\n')).toBe(3);
+    expect(count('a\n---\n')).toBe(3);
+    expect(count('> a\n> ===\n')).toBeGreaterThan(count('> a\n> b\n'));
+    // Not after a blank line, and not with other text on the line.
+    expect(count('\n===\n')).toBe(0);
+    expect(count('a\n= b\n')).toBe(0);
+  });
+
   it('lets ordinary nesting cost nothing', () => {
     const text = `${nestedByIndent(4)}\n> > > quote\n`;
     expect(estimateMarkdownWork(text, { mdx: false }).estimate.listNesting).toBe(0);
@@ -306,16 +425,19 @@ describe('markdown work estimate: real documents', () => {
     return out;
   }
 
-  it('every Markdown and MDX document in the repository stays at least 10x below each limit', () => {
+  // The superlinear estimates keep a margin of 10; `blockWork`, linear in the document's size,
+  // keeps 5 (the largest, docs/reviews/M4_PLANNING_REVIEW.md, is about 430,000).
+  const MARGIN = (metric: MarkdownWorkMetric): number => (metric === 'blockWork' ? 5 : 10);
+
+  it('every Markdown and MDX document in the repository stays far below each limit', () => {
     const files = documents(REPO_ROOT).filter((f) => statSync(f).size < 2 * 1024 * 1024);
     expect(files.length).toBeGreaterThan(40);
     const over: string[] = [];
     for (const file of files) {
-      const { estimate } = estimateMarkdownWork(readFileSync(file, 'utf8'), {
-        mdx: file.endsWith('.mdx'),
-      });
+      const mdx = file.endsWith('.mdx');
+      const { estimate } = estimateMarkdownWork(readFileSync(file, 'utf8'), { mdx });
       for (const metric of Object.keys(estimate) as MarkdownWorkMetric[]) {
-        if (estimate[metric] * 10 > MARKDOWN_WORK_LIMITS[metric]) {
+        if (estimate[metric] * MARGIN(metric) > markdownWorkLimits(mdx)[metric]) {
           over.push(`${relative(REPO_ROOT, file)} ${metric} ${String(estimate[metric])}`);
         }
       }

@@ -169,13 +169,14 @@ The planned mitigation is a pre-parse structural budget: a linear scan that reje
 
 | Estimate | Mechanism in the pinned parser | Counted as | Fixed limit |
 | --- | --- | --- | --- |
-| `closures` | `EditMap.consume` copies the document's whole event list at every lazy line and every block quote or list that ends before more content | (container starts + lazy lines) x lines in the file | 12,000,000 |
+| `closures` | `EditMap.consume` copies the document's whole event list at every lazy line, every block quote or list that ends before more content, and every setext heading underline | (container starts + lazy lines + possible setext underlines) x lines in the file | 12,000,000 |
 | `paragraphText` | `resolveAllText` splices once per line of a paragraph | sum over text blocks of lines x characters | 200,000,000 |
 | `inlineDelimiters` | each emphasis, strikethrough, or link closer walks back through its paragraph | sum over text blocks of possible closers x characters | 10,000,000 |
 | `listNesting` | continuation attempts and `prepareList`, per line and per blank line | sum over lines of (list depth - 4)^2 | 1,000,000 |
 | `quoteNesting` | block quote markers on one line | sum over lines of (quote markers)^2 | 450,000,000 |
 | `tableCells` | GFM table cells, linear but slow | pipe characters | 50,000 |
 | `mdxExpressions` | nested expression braces (MDX only) | sum over `}` of the brace depth | 3,000,000 |
+| `blockWork` | linear work per item: child tokenizers and event splicing for every block, mdast nodes, events per line and inline construct (S1 follow-up, below) | weighted count of lines, characters, blocks, markers, and inline constructs | 4,000,000 (Markdown); 3,000,000 (MDX) |
 
 Calibration (development machine, Windows, Node 24.23; three fresh processes each):
 
@@ -186,6 +187,7 @@ Calibration (development machine, Windows, Node 24.23; three fresh processes eac
   - nested strikethrough, 1,117 levels: 0.7 to 0.9 s;
   - a GFM table of 2,271 columns: 1.3 to 1.5 s;
   - one-line block quote nesting, 21,213 levels: about 1.35 s;
+  - many setext headings (S1 follow-up), 2,449: 0.8 to 0.9 s;
   - every other shape: below 0.75 s.
 - **Rejection.** One step above, the same estimate rejects the document. The audited sizes are far above.
 - **Shapes found in S1 and covered:**
@@ -196,8 +198,8 @@ Calibration (development machine, Windows, Node 24.23; three fresh processes eac
   - link brackets;
   - blank lines inside deep lists.
 - **No false positives found.**
-  - All 61 Markdown and MDX documents in the repository stay at least 27 times below every limit (a test asserts 10 times).
-  - So do 475 more real-world documents from `node_modules`, at least 2.6 times below. The closest is a 350 KiB third-party notices file that parses in about 1 s.
+  - All 62 Markdown and MDX documents in the repository stay at least 27 times below every superlinear limit (a test asserts 10 times), and at least 9 times below `blockWork` (a test asserts 5 times).
+  - So do 475 more real-world documents from `node_modules`, at least 2.6 times below the superlinear limits. The closest is a 350 KiB third-party notices file that parses in about 1 s. For `blockWork`, see below.
 - **Cost of the scan itself.** About 40 ms for an ordinary 2 MiB file, and at most about 0.5 s for a hostile 16 MiB file, the configurable ceiling. It stops at the first estimate over its limit.
 
 *MDX JavaScript budget (M5 S1, maintainer decision: option B; `packages/adapters/src/internal/mdx-acorn-budget.ts`).* The pinned MDX tokenizer re-runs acorn over the whole expression at every `}` until the expression parses, and over a whole import/export block at every blank line, so the cost is (retries) x (length). Braces inside strings, template literals, or comments, and valid expressions with many inner objects, are invisible to a text scan (`{[{a: 1}, ...]}` with 4,000 items took about 15 s). So the bound is taken inside the parse instead:
@@ -208,14 +210,52 @@ Calibration (development machine, Windows, Node 24.23; three fresh processes eac
 - **Calibration** (same machine, three fresh processes each). At the largest accepted input of each shape the whole parse takes at most about 0.9 s: closing braces in a string, template literal, or comment (about 1,935: 0.3 to 0.43 s); a valid expression with many objects (745: about 0.65 s); inline data in an attribute (548 objects: about 0.7 s); a spread attribute (623: about 0.68 s); flow and attribute expressions spanning blank lines (1,132: about 0.5 to 0.63 s); an import/export block spanning blank lines (1,127: 0.5 to 0.62 s); many expressions in one document (1,251: about 0.7 s); 28,984 small expressions on one line (about 0.87 s). One step more is rejected. The audited sizes stop in well under a second.
 - **Ordinary MDX.** Every MDX file in the repository uses less than 1% of the budget (tested). An import/export block without blank lines is parsed once; an expression or attribute is retried only at its own inner `}`, so a page with a code sample in a template literal, inline expressions, and a 2,000-object data export stays under a fifth of the budget (tested). The pre-parse `mdxExpressions` estimate stays as a fast first check.
 
+*Block work (S1 follow-up).* S1 left linear but slow shapes bounded only by the 2 MiB byte cap. Measured again in fresh processes on a quiet machine, they are worse than S1 recorded:
+- a 2 MiB tight or ordered list (about 520,000 items) exhausts the default Node.js heap and crashes the build;
+- 2 MiB of short paragraphs takes about 15 s and 3 GiB of heap, and 2 MiB of ATX headings about 20 s;
+- 100,000 short paragraphs take 3.7 to 4.2 s and 1.1 GiB at one word each (600 KB), and 6 to 9 s and up to 1.4 GiB at one short sentence each (2 MB). 100,000 tight list items (1.4 MB) take about 7 to 8 s and 1.6 GiB. The 10 to 14 s S1 reported for paragraphs were measured on a loaded machine.
+
+Profiling showed the cost per block. micromark creates child tokenizers for the content and text of every paragraph, heading, or list item (`createTokenizer`, `subcontent`). `subtokenize` splices their events back into the parent list (`micromark-util-chunked`). `mdast-util-from-markdown` then builds a node for each (`compile`, `prepareList`), and garbage collection takes about a quarter of the time. Each block costs about 30 to 70 microseconds and 4 to 17 KiB of heap, a little more as the heap grows. The same profiling found one more quadratic shape: `resolveToSetextUnderline` copies the whole event list at every setext underline (`EditMap.consume`). 7,071 setext headings (28 KiB) passed every S1 estimate and took about 7 s. `closures` now counts every line that may be a setext underline.
+
+`blockWork` is a weighted count, in units of about half a microsecond, from per-construct timings of the pinned parsers. Each weight is rounded up:
+- every line: 10, plus 10 if it is not blank;
+- every character: 1;
+- every text block (paragraph, heading, table row): 50;
+- every list item or block quote marker: 32;
+- every `]` (link, image, reference, footnote): 110;
+- every other inline construct start (code or emphasis run, `<`, `&`, `\`, autolink, MDX `{`): 24;
+- every `|`: 18;
+- a hard line break: 64.
+
+Fenced code is counted per line and character, without inline constructs. Over 50 synthetic shapes, in Markdown and MDX, the measured parse time is 0.3 to 1.3 times the estimate.
+
+The limit is a trade-off between the slowest accepted document and the largest real documents, so it was set from both:
+
+| `blockWork` limit | Slowest accepted shape | Heap | Real documents rejected |
+| --- | --- | --- | --- |
+| 3,000,000 | 1.1 to 2.3 s | about 450 MiB | 7 Node.js changelogs of 700 KiB or more |
+| **4,000,000 (Markdown)** | **1.5 to 3 s** | **about 600 MiB** | **none** |
+| 6,000,000 | 3 to 7 s | about 950 MiB | none |
+
+MDX costs about 20 to 50% more per unit and real MDX pages are small, so MDX has a lower limit, **3,000,000**: its slowest accepted shape parses in 1.6 to 2.1 s.
+
+Calibration at the final limits (same machine, three fresh processes each):
+- **Largest accepted input:**
+  - Markdown: 47,618 short paragraphs (1.7 to 2.0 s), 38,095 tight list items (2.0 to 2.1 s), 37,735 ordered items (2.1 to 2.2 s), 54,794 headings (1.5 to 1.7 s), 20,408 paragraphs with links (1.8 to 2.0 s), 74,073 fenced code blocks (2.0 to 2.1 s), 399,999 blank lines (about 1.6 s);
+  - MDX: 35,714 paragraphs (1.6 to 1.7 s), 28,571 tight list items (1.9 s), 27,522 paragraphs with an expression (2.0 to 2.1 s).
+
+  The heap peaks at about 600 MiB. One step more is rejected.
+- **The audited inputs.** 100,000 short paragraphs, 100,000 tight list items, and 7,071 setext headings are rejected before parsing, in 0.1 to 0.2 s, with the same result on every run (tested).
+- **Real documents.**
+  - The repository's largest is `docs/reviews/M4_PLANNING_REVIEW.md` (about 430,000, 9 times below).
+  - Among 492 more, from `node_modules` and downloaded for the calibration (the Node.js changelogs for v4 to v20, two curated link lists), none is rejected. The largest is Node.js `CHANGELOG_V12.md`: 934 KiB, an estimate of 3,955,843, 1% below the limit, and 1.7 to 1.9 s to parse.
+  - 2 MiB of plain prose stays below every limit (tested). Its parse time, about 2 s, is bounded by the byte cap.
+- **Cost of the scan.** About 0.1 s for an ordinary 2 MiB file. The scan stops once an estimate passes its limit, and `blockWork` passes it within about 4 million characters.
+
 **Still open after S1:**
-- **Linear but slow shapes stay bounded only by the byte cap**, with no estimate of their own:
-  - tight lists: about 11 microseconds per byte;
-  - long block quotes;
-  - ordinary text: about 1 to 6 microseconds per byte, so a 2 MiB file can take several seconds, proportional to its size;
-  - many short blocks: separate paragraphs, headings, or list items cost about 40 to 140 microseconds each (measured during the MDX work, noisy because of garbage collection), so a 1 to 2 MiB file of 100,000 short paragraphs takes about 10 to 14 s, and 100,000 tight list items about 7 s;
-  - MDX JSX tags without expressions: about 10 microseconds each.
+- **The bound is per document.** A build parses each document within the limits above, so its total parse time grows with the number and size of documents. That includes the records of a JSON source with `contentFormat: 'markdown'`, each checked on its own.
 - **Trade-offs.** Rejection is conservative, so a few legitimate documents may be rejected:
+  - dense Markdown files larger than about 1 MiB, such as a very large changelog with links on every line; splitting the file avoids the limit;
   - Markdown files with thousands of separate lists or quotes relative to their length;
   - very large MDX files, whose code blocks and tables are always counted; an import/export block of more than about 2,000 lines meets `paragraphText`;
   - MDX with large inline object literals or brace-heavy code samples inside one expression or attribute (more than about 550 to 750 small objects); moving the data to an import/export block, or the code sample to a fenced code block, avoids the retries.

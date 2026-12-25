@@ -335,6 +335,31 @@ describe('markdown adapter: hostile input', () => {
     );
   }, 20_000);
 
+  // S1 follow-up (SECURITY_AND_PERFORMANCE 2.4): 100,000 short paragraphs (2 MB) take 6 to 9 s
+  // and over 1 GiB of heap, 100,000 tight list items 7 to 8 s, and 7,071 setext headings
+  // (28 KiB) about 7 s. Each is rejected by the estimate, without being parsed.
+  it('rejects many short blocks and many setext headings before parsing them', async () => {
+    const started = performance.now();
+    const { drafts, logged } = await run(markdownAdapter, opts, {
+      'docs/list.md': '- a list item\n'.repeat(100_000),
+      'docs/paragraphs.md': 'A short paragraph.\n\n'.repeat(100_000),
+      'docs/setext.md': 'a\n=\n'.repeat(7071),
+      'docs/fine.md': `# Fine\n\n${'A short paragraph.\n\n'.repeat(1000)}`,
+    });
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(drafts.map((d) => d.title)).toEqual(['Fine']);
+    expect(
+      logged.map((l) => [l.code, l.location, /\((\w+) estimate/.exec(l.message)?.[1]]),
+    ).toEqual([
+      ['MARKDOWN_TOO_COMPLEX', 'docs/list.md', 'blockWork'],
+      ['MARKDOWN_TOO_COMPLEX', 'docs/paragraphs.md', 'blockWork'],
+      ['MARKDOWN_TOO_COMPLEX', 'docs/setext.md', 'closures'],
+    ]);
+    expect(logged[0]?.message).toContain(
+      'many lines, blocks, list items, and inline constructs (blockWork estimate',
+    );
+  }, 20_000);
+
   it('keeps literal autolinks as plain text', async () => {
     const { drafts } = await run(markdownAdapter, opts, {
       'docs/a.md': 'Visit https://example.com/a_b or www.example.org, mail me@example.com.',

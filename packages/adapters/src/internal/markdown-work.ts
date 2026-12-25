@@ -7,7 +7,9 @@
  *
  * - `closures`: every lazy continuation line, and every block quote or list that ends before
  *   more content, makes micromark copy the document's whole event list (`EditMap.consume` in
- *   the document tokenizer). Estimate: (container starts + lazy lines) x lines in the file.
+ *   the document tokenizer); so does every setext heading underline (`EditMap.consume` in
+ *   `resolveToSetextUnderline`). Estimate: (container starts + lazy lines + possible setext
+ *   underlines) x lines in the file.
  * - `paragraphText`: micromark merges adjacent text events with one `splice` per line of a
  *   paragraph (`resolveAllText`). Estimate: sum over text blocks of lines x characters.
  * - `inlineDelimiters`: every emphasis, strikethrough, or link closer walks back through its
@@ -20,6 +22,13 @@
  * - `tableCells`: GFM table cells are linear but slow. Estimate: `|` characters.
  * - `mdxExpressions` (MDX only): nested expression braces are re-parsed at every closing
  *   brace. Estimate: sum over `}` of the brace depth.
+ * - `blockWork`: the linear work per item. Every block costs child tokenizers, event splicing
+ *   (`subtokenize`), and mdast nodes, and every line and inline construct its own events, so
+ *   a file of many short blocks costs far more per byte than prose (100,000 short paragraphs:
+ *   4 to 9 s and over 1 GiB of heap; a 2 MiB tight list exhausts the heap).
+ *   Estimate: a weighted count of lines, characters, text blocks, container markers, and
+ *   inline constructs, in units of about half a microsecond each (`BLOCK_WORK`). MDX has a
+ *   lower limit than Markdown (`MDX_WORK_LIMITS`).
  *
  * Every approximation errs towards counting more work, never less: a simplification may
  * reject a document early, but must never let the parser see more structure than was
@@ -38,14 +47,19 @@ export type MarkdownWorkMetric =
   | 'listNesting'
   | 'quoteNesting'
   | 'tableCells'
-  | 'mdxExpressions';
+  | 'mdxExpressions'
+  | 'blockWork';
 
 export type MarkdownWorkEstimate = Record<MarkdownWorkMetric, number>;
 
 /**
- * Fixed limits. Calibrated on the development machine so that an input at any one limit
- * parses in about a second or less, while every real document in the repository stays far
- * below (packages/adapters/test/markdown-work.test.ts records both).
+ * Fixed limits. Calibrated on the development machine so that an input at any one of the
+ * superlinear limits parses in about a second or less, while every real document in the
+ * repository stays far below (packages/adapters/test/markdown-work.test.ts records both).
+ *
+ * `blockWork` is linear, so its limit is set by the largest real documents instead: Node.js
+ * changelogs of up to 934 KiB, the largest Markdown found, stay below 4,000,000, and an input
+ * at the limit parses in about 2 to 3 s (SECURITY_AND_PERFORMANCE section 2.4).
  */
 export const MARKDOWN_WORK_LIMITS: Readonly<MarkdownWorkEstimate> = {
   closures: 12_000_000,
@@ -55,18 +69,60 @@ export const MARKDOWN_WORK_LIMITS: Readonly<MarkdownWorkEstimate> = {
   quoteNesting: 450_000_000,
   tableCells: 50_000,
   mdxExpressions: 3_000_000,
+  blockWork: 4_000_000,
 };
+
+/**
+ * The limits for MDX: the same, except `blockWork`. The MDX parser costs about 20 to 50% more
+ * per unit of `blockWork`, and real MDX pages are small, hand-written files.
+ */
+export const MDX_WORK_LIMITS: Readonly<MarkdownWorkEstimate> = {
+  ...MARKDOWN_WORK_LIMITS,
+  blockWork: 3_000_000,
+};
+
+/** The fixed limits for Markdown or MDX. */
+export function markdownWorkLimits(mdx: boolean): Readonly<MarkdownWorkEstimate> {
+  return mdx ? MDX_WORK_LIMITS : MARKDOWN_WORK_LIMITS;
+}
 
 /** What each estimate counts, for diagnostics. */
 export const MARKDOWN_WORK_DESCRIPTIONS: Readonly<Record<MarkdownWorkMetric, string>> = {
-  closures: 'separate block quotes and lists, and lazy lines, relative to the file length',
+  closures:
+    'separate block quotes and lists, lazy lines, and setext headings, relative to the file length',
   paragraphText: 'lines in long paragraphs or unbroken blocks of text',
   inlineDelimiters: 'emphasis, strikethrough, and link delimiters in long paragraphs',
   listNesting: 'deeply nested lists',
   quoteNesting: 'deeply nested block quotes',
   tableCells: 'table cells',
   mdxExpressions: 'nested MDX expression braces',
+  blockWork: 'many lines, blocks, list items, and inline constructs',
 };
+
+/**
+ * Weights of `blockWork`, in units of about half a microsecond of parser time, measured per
+ * item with the pinned parsers (SECURITY_AND_PERFORMANCE section 2.4). Each is rounded up.
+ */
+const BLOCK_WORK = {
+  /** Every line, blank or not, code included (a blank line: about 5 microseconds). */
+  line: 10,
+  /** Every line with content, in addition. */
+  nonBlank: 10,
+  /** Every character. */
+  char: 1,
+  /** Every text block: paragraph, heading, table row (child tokenizers, mdast node). */
+  block: 50,
+  /** Every list item or block quote marker. */
+  marker: 32,
+  /** Every `]`: link, image, reference, or footnote resolution. */
+  labelEnd: 110,
+  /** Every other inline construct start: code or emphasis run, `<`, `&`, `\`, autolink. */
+  inline: 24,
+  /** Every `|` (table cells). */
+  pipe: 18,
+  /** A hard line break (two trailing spaces or a trailing backslash). */
+  hardBreak: 64,
+} as const;
 
 export interface MarkdownWorkExcess {
   readonly metric: MarkdownWorkMetric;
@@ -111,6 +167,10 @@ const PAREN_CLOSE = 41;
 const LT = 60;
 const EQUALS = 61;
 const BACKSLASH = 92;
+const AMPERSAND = 38;
+const AT = 64;
+const COLON = 58;
+const LOWER_W = 119;
 
 const WHITESPACE = /\s/u;
 const ALNUM = /[\p{L}\p{N}]/u;
@@ -118,6 +178,8 @@ const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[
 const HTML_RAW_START = /^<(?:script|pre|style|textarea)(?:[ \t>]|$)/i;
 const HTML_RAW_END = ['</script>', '</pre>', '</style>', '</textarea>'];
 const FRONTMATTER_FENCE = /^---[ \t]*$/;
+// A possible setext underline, after any block quote markers and indentation (a superset).
+const SETEXT_UNDERLINE = /^[ \t>]*(?:=+|-+)[ \t]*$/;
 
 function isBlank(line: string): boolean {
   for (let i = 0; i < line.length; i++) {
@@ -163,6 +225,37 @@ function countClosers(line: string): number {
     } else i++;
   }
   return count;
+}
+
+/** `blockWork` of the inline constructs that can start in one line (a superset). */
+function inlineWork(line: string, mdx: boolean): number {
+  let work = 0;
+  let i = 0;
+  while (i < line.length) {
+    const c = line.charCodeAt(i);
+    if (c === BACKTICK || c === ASTERISK || c === UNDERSCORE || c === TILDE) {
+      let end = i + 1;
+      while (end < line.length && line.charCodeAt(end) === c) end++;
+      work += BLOCK_WORK.inline;
+      i = end;
+      continue;
+    }
+    if (c === BRACKET_CLOSE) work += BLOCK_WORK.labelEnd;
+    else if (c === PIPE) work += BLOCK_WORK.pipe;
+    else if (
+      c === LT ||
+      c === AMPERSAND ||
+      c === BACKSLASH ||
+      c === AT ||
+      (mdx && c === BRACE_OPEN) ||
+      (c === COLON && line.startsWith('//', i + 1)) ||
+      ((c | 32) === LOWER_W && line.slice(i, i + 4).toLowerCase() === 'www.')
+    )
+      work += BLOCK_WORK.inline;
+    i++;
+  }
+  if (line.endsWith('  ') || line.endsWith('\\')) work += BLOCK_WORK.hardBreak;
+  return work;
 }
 
 function countChar(line: string, code: number): number {
@@ -379,7 +472,7 @@ export function estimateMarkdownWork(
   options: MarkdownWorkOptions,
 ): MarkdownWorkResult {
   const { mdx } = options;
-  const limits = options.limits ?? MARKDOWN_WORK_LIMITS;
+  const limits = options.limits ?? markdownWorkLimits(mdx);
   const lines = text.split(/\r\n|\r|\n/);
   const totalLines = lines.length;
   const estimate: MarkdownWorkEstimate = {
@@ -390,6 +483,7 @@ export function estimateMarkdownWork(
     quoteNesting: 0,
     tableCells: 0,
     mdxExpressions: 0,
+    blockWork: 0,
   };
   let exceeded: MarkdownWorkExcess | undefined;
   const check = (metric: MarkdownWorkMetric, line: number): boolean => {
@@ -416,6 +510,7 @@ export function estimateMarkdownWork(
   };
   /** Adds a line to the text block; true when the block alone passes a limit (stops early). */
   const addUnitLine = (line: string, index: number): boolean => {
+    if (unitLines === 0) estimate.blockWork += BLOCK_WORK.block;
     unitLines++;
     unitChars += line.length;
     unitClosers += countClosers(line);
@@ -443,7 +538,7 @@ export function estimateMarkdownWork(
   const frontmatterLast = mdx ? -1 : frontmatterEnd(lines);
   let fence: { char: number; length: number } | undefined;
   let html: readonly string[] | 'blank' | undefined;
-  let breaks = 0; // container starts + lazy lines
+  let breaks = 0; // container starts + lazy lines + possible setext underlines
   let braceDepth = 0;
   let prevNonBlank = false;
   let prevContainer = false;
@@ -455,8 +550,12 @@ export function estimateMarkdownWork(
   for (let index = 0; index < totalLines; index++) {
     const line = lines[index] ?? '';
     const lineNumber = index + 1;
+    estimate.blockWork += BLOCK_WORK.line;
 
     if (fence !== undefined) {
+      // Code lines: events per line, no inline parsing.
+      if (!isBlank(line)) estimate.blockWork += BLOCK_WORK.nonBlank + line.length * BLOCK_WORK.char;
+      if (check('blockWork', lineNumber)) break;
       if (isFenceClose(line, fence)) fence = undefined;
       prevNonBlank = true;
       prevContainer = false;
@@ -465,7 +564,7 @@ export function estimateMarkdownWork(
     }
 
     if (isBlank(line)) {
-      if (flush()) break;
+      if (check('blockWork', lineNumber) || flush()) break;
       // A blank line continues every open list item, one attempt per level.
       const blankExcess = Math.max(0, stack.length - 4);
       estimate.listNesting += blankExcess * blankExcess;
@@ -537,8 +636,18 @@ export function estimateMarkdownWork(
     estimate.quoteNesting += prefix.quotes * prefix.quotes;
     if (isContainer && (!prevNonBlank || !prevContainer || prefix.quotes !== prevQuotes)) breaks++;
     if (lazy) breaks++;
+    if (prevNonBlank && SETEXT_UNDERLINE.test(line)) breaks++;
     estimate.closures = breaks * totalLines;
-    estimate.tableCells += countChar(line, PIPE);
+    const pipes = countChar(line, PIPE);
+    estimate.tableCells += pipes;
+    estimate.blockWork +=
+      BLOCK_WORK.nonBlank +
+      line.length * BLOCK_WORK.char +
+      (prefix.quotes + prefix.items.length) * BLOCK_WORK.marker +
+      // Any line with a pipe may be a table row, a block of its own (MDX rows included, which
+      // the text blocks below never treat as table rows).
+      (pipes > 0 ? BLOCK_WORK.block : 0) +
+      inlineWork(rest, mdx);
     if (mdx) {
       for (let i = 0; i < line.length; i++) {
         const c = line.charCodeAt(i);
@@ -554,7 +663,8 @@ export function estimateMarkdownWork(
       check('quoteNesting', lineNumber) ||
       check('closures', lineNumber) ||
       check('tableCells', lineNumber) ||
-      check('mdxExpressions', lineNumber)
+      check('mdxExpressions', lineNumber) ||
+      check('blockWork', lineNumber)
     )
       break;
     if (prefix.quotes > 0) runHasQuote = true;
@@ -606,6 +716,8 @@ export function estimateMarkdownWork(
     prevQuotes = prefix.quotes;
   }
   if (exceeded === undefined || options.stopAtLimit !== true) flush();
+  // A text block's weight is added after its line's check.
+  check('blockWork', totalLines);
   return { estimate, exceeded };
 }
 
