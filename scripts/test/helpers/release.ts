@@ -1,7 +1,7 @@
 /** Release tarballs for tests: small, but with manifests that check-packages accepts. */
 import { gzipSync } from 'node:zlib';
 
-import { PUBLISHED } from '../../check-packages.ts';
+import { PUBLISHED } from '../../package-manifest.ts';
 
 /** A gzipped tar archive with the given files under `package/`. */
 export function tarball(files: Record<string, string>): Buffer {

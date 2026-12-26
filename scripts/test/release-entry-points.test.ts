@@ -34,7 +34,8 @@ import {
   tarballName,
   type ReleaseDigests,
 } from '../release-common.ts';
-import { releaseTarball } from './helpers/release.ts';
+import type { ApprovalRecord } from '../pinned-verifier.ts';
+import { manifest, releaseTarball } from './helpers/release.ts';
 import { TestSigstore, type Evidence, type Forgery } from './helpers/sigstore.ts';
 import { TestRepository } from './helpers/tuf.ts';
 
@@ -101,6 +102,8 @@ if (program === 'npx') {
     writeFileSync('yoursearch.config.json', JSON.stringify({ $schema: 'package.json', sources: [] }));
   }
   if (cli[0] === 'query') console.log('Install Theming Raw byte error');
+} else if (command === state.failing) {
+  process.exit(1);
 } else if (command === 'stage list') {
   console.log(JSON.stringify(state.staged[args[2]] ?? []));
 } else if (command === 'stage download') {
@@ -120,6 +123,8 @@ interface Scenario {
   readonly npm?: (state: ReturnType<typeof npmState>) => void;
   readonly options?: Readonly<Record<string, string>>;
   readonly runAttempt?: number;
+  /** Change the approval record that verify-published reads. */
+  readonly approval?: (approval: ApprovalRecord) => unknown;
   /** The version in the digests of the release run. */
   readonly digestsVersion?: string;
   /** A repository in the place of GitHub's. */
@@ -133,6 +138,8 @@ function npmState(calls: string) {
   return {
     calls,
     version: VERSION,
+    /** A command that fails. */
+    failing: '',
     staged: Object.fromEntries(
       RELEASE_ORDER.map((name, index) => [
         name,
@@ -177,7 +184,12 @@ function networkAnswers(entries: readonly Evidence[]): Record<string, unknown> {
     ] = json(log);
     answers[`https://registry.npmjs.org/${escaped}`] = json({
       'dist-tags': { latest: VERSION },
-      versions: { [VERSION]: { dist: { integrity: item?.integrity, tarball } } },
+      versions: {
+        [VERSION]: {
+          ...(JSON.parse(manifest(index, VERSION)) as object),
+          dist: { integrity: item?.integrity, tarball },
+        },
+      },
     });
     answers[tarball] = {
       base64: readFileSync(at('tarballs', item?.file ?? '')).toString('base64'),
@@ -194,6 +206,8 @@ interface Result {
   readonly output: string;
   /** What the script asked of npm and npx, in order. */
   readonly calls: readonly string[];
+  /** The approval record that verify-staged wrote. */
+  readonly approved: string | undefined;
 }
 
 /** Run `node <args>` with the stand-ins. */
@@ -201,7 +215,7 @@ function node(
   args: readonly string[],
   cwd: string,
   environment: Record<string, string> = {},
-): Promise<Omit<Result, 'calls'>> {
+): Promise<Pick<Result, 'status' | 'output'>> {
   const inherited = Object.entries(process.env).filter(
     ([name]) => !/^(?:path|gh_token|github_\w+|node_options|vitest\w*)$/i.test(name),
   );
@@ -226,8 +240,8 @@ function node(
   });
 }
 
-/** At most this many programs at once, each of which starts npm's stand-in up to 14 times. */
-let free = 4;
+/** At most this many programs at once, so that other tests, which have time limits, keep enough CPU. */
+let free = 2;
 const waiting: Array<() => void> = [];
 async function limited<T>(run: () => Promise<T>): Promise<T> {
   while (free === 0) await new Promise<void>((resolve) => waiting.push(resolve));
@@ -243,7 +257,7 @@ async function limited<T>(run: () => Promise<T>): Promise<T> {
 let runs = 0;
 /** Start one of the two verification scripts in a scenario that is correct unless changed. */
 async function verify(
-  script: 'verify-staged' | 'verify-published',
+  script: 'verify-staged' | 'verify-published' | 'check-published-install',
   scenario: Scenario = {},
 ): Promise<Result> {
   const work = at(`run-${String(runs++)}`);
@@ -256,6 +270,8 @@ async function verify(
   scenario.answers?.(answers);
   const calls = join(work, 'calls.txt');
   const state = npmState(calls);
+  // After the approval nothing is staged any more.
+  if (script !== 'verify-staged') state.staged = {};
   scenario.npm?.(state);
   const record = {
     version: VERSION,
@@ -275,19 +291,40 @@ async function verify(
       file: tarballName(item.name, digestsVersion),
     })),
   };
-  const files = { answers, npm: state, digests: digestsFile, record };
+  const approval = {
+    ...record,
+    commit: release,
+    verifier: reviewed,
+    packages: record.packages.map((item, index) => ({
+      ...item,
+      integrity: digests.packages[index]?.integrity ?? '',
+    })),
+  };
+  scenario.approval?.(approval);
+  const files = { answers, npm: state, digests: digestsFile, record, approval };
   for (const [name, value] of Object.entries(files)) {
     writeFileSync(join(work, `${name}.json`), JSON.stringify(value));
   }
   const options: Record<string, string> = {
     commit: release,
-    digests: join(work, 'digests.json'),
-    ...(script === 'verify-staged'
-      ? { verifier: reviewed, record: join(work, 'record.json') }
-      : { version: VERSION, run: String(RUN) }),
+    ...{
+      'verify-staged': {
+        verifier: reviewed,
+        digests: join(work, 'digests.json'),
+        record: join(work, 'record.json'),
+        approval: join(work, 'approved.json'),
+      },
+      'verify-published': { verifier: reviewed, approval: join(work, 'approval.json') },
+      'check-published-install': {
+        version: VERSION,
+        run: String(RUN),
+        digests: join(work, 'digests.json'),
+      },
+    }[script],
     ...scenario.options,
   };
-  const clone = scenario.clone ?? (script === 'verify-staged' ? verifier : at('published'));
+  const clone =
+    scenario.clone ?? (script === 'check-published-install' ? at('published') : verifier);
   const result = await limited(() =>
     node(
       [
@@ -308,8 +345,13 @@ async function verify(
       },
     ),
   );
+  const approved = join(work, 'approved.json');
   const lines = existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [];
-  return { ...result, calls: lines.map((line) => line.trim()) };
+  return {
+    ...result,
+    calls: lines.map((line) => line.trim()),
+    approved: existsSync(approved) ? readFileSync(approved, 'utf8') : undefined,
+  };
 }
 
 function attest(index: number, forgery: Forgery = {}): Evidence {
@@ -353,7 +395,7 @@ beforeAll(() => {
   git(base, 'clone', '--quiet', '--bare', verifier, at('github.git'));
   git(verifier, 'update-ref', 'refs/remotes/origin/main', release);
   git(verifier, 'switch', '--quiet', '--detach', reviewed);
-  // verify-published also needs the installed dependencies, as in its workflow.
+  // The installation check also needs the installed dependencies, as in its workflow.
   git(base, 'clone', '--quiet', verifier, 'published');
   git(at('published'), 'update-ref', 'refs/remotes/origin/main', release);
   symlinkSync(join(root, 'node_modules'), at('published', 'node_modules'), 'junction');
@@ -384,20 +426,30 @@ afterAll(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 }, TIMEOUT);
 
-describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () => {
-  const expectBlocked = (result: Result, message: RegExp): void => {
-    expect(result.output).toMatch(message);
-    expect(result.output).not.toMatch(/passed every check/);
-    expect(result.status).toBe(1);
-  };
-  /** Rejected before npm was asked anything. */
-  const expectRefused = (result: Result, message: RegExp): void => {
-    expectBlocked(result, message);
-    expect(result.calls).toEqual([]);
-  };
+function expectBlocked(result: Result, message: RegExp): void {
+  expect(result.output).toMatch(message);
+  expect(result.output).not.toMatch(/passed every check|are the approved ones/);
+  expect(result.status).toBe(1);
+  expect(result.approved).toBeUndefined();
+}
+/** Rejected before npm was asked anything. */
+function expectRefused(result: Result, message: RegExp): void {
+  expectBlocked(result, message);
+  expect(result.calls).toEqual([]);
+}
+/** The checks before and after the approval must refuse the same way. */
+async function expectBothRefuse(scenario: Scenario, message: RegExp): Promise<void> {
+  for (const result of await Promise.all([
+    verify('verify-staged', scenario),
+    verify('verify-published', scenario),
+  ])) {
+    expectRefused(result, message);
+  }
+}
 
+describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () => {
   it('passes, without installed dependencies, and prints what may be approved', async () => {
-    const { status, output, calls } = await verify('verify-staged');
+    const { status, output, calls, approved } = await verify('verify-staged');
     expect(output).toMatch(/All seven staged packages of 0\.1\.0 passed every check\./);
     expect(status).toBe(0);
     expect(output).toContain(`commit ${release}`);
@@ -415,6 +467,20 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
         `  log index  ${String(FIRST_LOG_INDEX + index)}, signed 2026-01-15T12:00:00.000Z`,
       ]);
     }
+    // What was printed is also what the check after the approval will require.
+    expect(JSON.parse(approved ?? '')).toEqual({
+      version: VERSION,
+      commit: release,
+      verifier: reviewed,
+      runId: RUN,
+      runAttempt: 1,
+      packages: digests.packages.map(({ name, integrity }, index) => ({
+        name,
+        stageId: stageId(index),
+        integrity,
+        logIndex: FIRST_LOG_INDEX + index,
+      })),
+    });
     // It reads, and only from the public registry.
     expect(calls).toEqual(
       RELEASE_ORDER.flatMap((name, index) => [
@@ -449,39 +515,77 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     expectBlocked(attempt, /identity: run is .*expected ".*attempts\/2"/);
   });
 
-  it('refuses when Sigstore names another trusted root', async () => {
+  it('writes the approval record only to a new file outside the clone', async () => {
+    const existing = at('existing.json');
+    writeFileSync(existing, 'an older approval');
+    const [old, inside, unnamed] = await Promise.all([
+      verify('verify-staged', { options: { approval: existing } }),
+      verify('verify-staged', { options: { approval: join(verifier, 'approval.json') } }),
+      verify('verify-staged', { options: { approval: '--verifier' } }),
+    ]);
+    expectRefused(old, /existing\.json exists already; name a new file/);
+    expect(readFileSync(existing, 'utf8')).toBe('an older approval');
+    expectRefused(inside, /keep the approval record outside the verifier clone/);
+    expectRefused(unnamed, /--approval needs a value/);
+  });
+});
+
+describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
+  it('refuse when Sigstore names another trusted root, or cannot be asked', async () => {
     const other = new TestRepository(Buffer.from('a newer trusted root'));
-    const result = await verify('verify-staged', {
-      answers: (answers) => {
-        // Signed with the keys of the pinned metadata root.
-        const { signed } = JSON.parse(other.files['3.targets.json'] ?? '') as {
-          signed: Record<string, unknown>;
-        };
-        const same = new TestRepository(Buffer.alloc(0));
-        Object.assign(same, { onlineKey: tuf.onlineKey });
-        same.serve('targets', '3.targets.json', signed);
-        answers['https://tuf-repo-cdn.sigstore.dev/3.targets.json'] = {
-          text: same.files['3.targets.json'],
-        };
-      },
-    });
-    expectRefused(result, /Sigstore now serves another trusted root/);
+    await Promise.all([
+      expectBothRefuse(
+        {
+          answers: (answers) => {
+            // Signed with the keys of the pinned metadata root.
+            const { signed } = JSON.parse(other.files['3.targets.json'] ?? '') as {
+              signed: Record<string, unknown>;
+            };
+            const same = new TestRepository(Buffer.alloc(0));
+            Object.assign(same, { onlineKey: tuf.onlineKey });
+            same.serve('targets', '3.targets.json', signed);
+            answers['https://tuf-repo-cdn.sigstore.dev/3.targets.json'] = {
+              text: same.files['3.targets.json'],
+            };
+          },
+        },
+        /Sigstore now serves another trusted root/,
+      ),
+      expectBothRefuse(
+        {
+          answers: (answers) => {
+            answers['https://tuf-repo-cdn.sigstore.dev/timestamp.json'] = { status: 500 };
+          },
+        },
+        /cannot check that the pinned trusted root is current/,
+      ),
+    ]);
   });
 
-  it('refuses a run that is not the successful release run', async () => {
-    const result = await verify('verify-staged', {
-      answers: (answers) => {
-        for (const [url, answer] of Object.entries(answers)) {
-          if (!url.startsWith('https://api.github.com/')) continue;
-          const { text } = answer as { text: string };
-          answers[url] = { text: text.replace('"success"', '"failure"') };
-        }
-      },
-    });
-    expectRefused(result, /conclusion is failure, expected success/);
+  it('refuse a run that is not the successful release run, or is unknown', async () => {
+    const run = `https://api.github.com/repos/Mahipkaushal/yoursearch/actions/runs/${String(RUN)}`;
+    await Promise.all([
+      expectBothRefuse(
+        {
+          answers: (answers) => {
+            const { text } = answers[run] as { text: string };
+            answers[run] = { text: text.replace('"success"', '"failure"') };
+          },
+        },
+        /conclusion is failure, expected success/,
+      ),
+      expectBothRefuse(
+        {
+          answers: (answers) => {
+            answers[run] = { status: 404 };
+          },
+        },
+        /HTTP 404/,
+      ),
+    ]);
   });
 
-  it('refuses a tag that is not on the commit the maintainer noted', async () => {
+  it('refuse a tag that is not on the commit the maintainer noted', async () => {
     const message =
       /refs\/tags\/v0\.1\.0 is [0-9a-f]{40} here and [0-9a-f]{40} on GitHub, expected/;
     const moved = github('moved.git', (directory) => {
@@ -490,80 +594,222 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     git(base, 'clone', '--quiet', at('github.git'), 'stale');
     git(at('stale'), 'tag', '--force', `v${VERSION}`, reviewed);
     git(at('stale'), 'switch', '--quiet', '--detach', reviewed);
-    const [onGitHub, here, everywhere] = await Promise.all([
-      verify('verify-staged', { github: moved }),
-      verify('verify-staged', { clone: at('stale') }),
-      // Clone and GitHub agree with each other, but not with the maintainer's note.
-      verify('verify-staged', { options: { commit: 'c'.repeat(40) } }),
+    const other = 'c'.repeat(40);
+    await Promise.all([
+      expectBothRefuse({ github: moved }, message),
+      expectBothRefuse({ clone: at('stale') }, message),
+      // Clone, GitHub, and approval record agree, but not with the maintainer's note.
+      expectBothRefuse(
+        {
+          options: { commit: other },
+          approval: (approval) => Object.assign(approval, { commit: other }),
+        },
+        message,
+      ),
     ]);
-    expectRefused(onGitHub, message);
-    expectRefused(here, message);
-    expectRefused(everywhere, message);
   });
 
-  it('reads the tag itself, not a branch whose name ends like it', async () => {
-    // Listed by git before and after the tag, for an annotated tag and for a plain one.
-    const decoys = (directory: string): void => {
-      for (const ref of ['refs/heads', 'refs/zzz']) {
-        git(directory, 'update-ref', `${ref}/refs/tags/v${VERSION}`, reviewed);
-      }
-    };
-    const results = await Promise.all([
-      verify('verify-staged', { github: github('annotated.git', decoys) }),
-      verify('verify-staged', {
-        github: github('plain.git', (directory) => {
-          decoys(directory);
-          git(directory, 'tag', '--force', `v${VERSION}`, release);
-        }),
-      }),
-    ]);
-    for (const { status, output } of results) {
-      expect(output).toMatch(/passed every check/);
-      expect(status).toBe(0);
-    }
-  });
-
-  it('refuses a release commit that is not on main', async () => {
+  it('refuse a release commit that is not on main', async () => {
     git(base, 'clone', '--quiet', at('github.git'), 'off-main');
     git(at('off-main'), 'update-ref', 'refs/remotes/origin/main', reviewed);
     git(at('off-main'), 'switch', '--quiet', '--detach', reviewed);
-    const result = await verify('verify-staged', { clone: at('off-main') });
-    expectRefused(result, /is not on origin\/main/);
+    await expectBothRefuse({ clone: at('off-main') }, /is not on origin\/main/);
   });
 
-  it('refuses to run from the release itself, or from another commit than the pinned one', async () => {
+  it('refuse to run from the release itself, or from another commit than the pinned one', async () => {
     git(base, 'clone', '--quiet', at('github.git'), 'at-release');
     git(at('at-release'), 'switch', '--quiet', '--detach', release);
-    const [own, other, unnamed] = await Promise.all([
-      verify('verify-staged', { clone: at('at-release'), options: { verifier: release } }),
-      verify('verify-staged', { clone: at('at-release') }),
-      verify('verify-staged', { options: { verifier: reviewed.slice(0, 12) } }),
+    const clone = at('at-release');
+    await Promise.all([
+      expectBothRefuse(
+        { clone, options: { verifier: release } },
+        /must come from another commit than the release it judges/,
+      ),
+      expectBothRefuse(
+        { clone },
+        new RegExp(`this verifier is at ${release}, expected ${reviewed}`),
+      ),
+      expectBothRefuse(
+        { options: { verifier: 'd'.repeat(40) } },
+        new RegExp(`this verifier is at ${reviewed}, expected d{40}`),
+      ),
+      expectBothRefuse(
+        { options: { verifier: reviewed.slice(0, 12) } },
+        /--verifier must be a full commit id/,
+      ),
     ]);
-    expectRefused(own, /must come from another commit than the release it judges/);
-    expectRefused(other, new RegExp(`this verifier is at ${release}, expected ${reviewed}`));
-    expectRefused(unnamed, /--verifier must be a full commit id/);
   });
 
-  it('refuses to run with local changes, or outside a clone of its own', async () => {
+  it('refuse to run with local changes, or outside a clone of its own', async () => {
     git(base, 'clone', '--quiet', at('github.git'), 'changed');
     git(at('changed'), 'switch', '--quiet', '--detach', reviewed);
     writeFileSync(at('changed', 'scripts', 'provenance', 'error.ts'), '\n', { flag: 'a' });
     git(base, 'clone', '--quiet', at('github.git'), 'outer');
     git(at('outer'), 'switch', '--quiet', '--detach', reviewed);
     cpSync(at('outer', 'scripts'), at('outer', 'copy', 'scripts'), { recursive: true });
-    const [changed, nested] = await Promise.all([
-      verify('verify-staged', { clone: at('changed') }),
-      verify('verify-staged', { clone: at('outer', 'copy') }),
+    await Promise.all([
+      expectBothRefuse(
+        { clone: at('changed') },
+        /this verifier has local changes:\n.*scripts\/provenance\/error\.ts/,
+      ),
+      expectBothRefuse({ clone: at('outer', 'copy') }, /is not a git checkout of its own/),
     ]);
-    expectRefused(changed, /this verifier has local changes:\n.*scripts\/provenance\/error\.ts/);
-    expectRefused(nested, /is not a git checkout of its own/);
   });
 });
 
 describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, () => {
-  it('passes, and installs the packages only then', async () => {
+  const registry = (name: string): string =>
+    `https://registry.npmjs.org/${name.replace('/', '%2f')}`;
+  /** One package fails: it is named, the others still pass, and the release fails. */
+  const expectFailed = (result: Result, name: string, message: RegExp): void => {
+    expectBlocked(result, /RELEASE VERIFICATION FAILED for 1 of seven packages/);
+    const block = result.output.split('\n\n').find((part) => part.startsWith(`${name}@`));
+    expect(block).toMatch(message);
+    expect(block).toContain(`${name}@${VERSION}: FAILED`);
+    expect(result.output.match(/: verified$/gm)).toHaveLength(6);
+  };
+
+  it('passes, without installed dependencies, and runs nothing of the release', async () => {
     const { status, output, calls } = await verify('verify-published');
-    expect(output).toMatch(/All seven packages of 0\.1\.0 are verified on the registry\./);
+    expect(output).toMatch(/All seven published packages of 0\.1\.0 are the approved ones\./);
+    expect(status).toBe(0);
+    expect(output.match(/: verified$/gm)).toHaveLength(7);
+    expect(output).toContain(`commit ${release}`);
+    expect(output).toContain(`Verifier  commit ${reviewed}, approval by ${reviewed}`);
+    expect(calls).toEqual(
+      RELEASE_ORDER.map((name) => `npm stage list ${name} --json ${REGISTRY_OPTIONS}`),
+    );
+  });
+
+  it('accepts the record that verify-staged wrote', async () => {
+    const { approved } = await verify('verify-staged');
+    const file = at('handed-over.json');
+    writeFileSync(file, approved ?? '');
+    const { status, output } = await verify('verify-published', { options: { approval: file } });
+    expect(output).toMatch(/are the approved ones/);
+    expect(status).toBe(0);
+  });
+
+  it('fails when a package is missing, substituted, or modified', async () => {
+    const [missing, unversioned, modified, substituted, unsigned] = await Promise.all([
+      verify('verify-published', {
+        answers: (answers) => {
+          answers[registry('@yoursearch/config')] = { status: 404 };
+        },
+      }),
+      verify('verify-published', {
+        answers: (answers) => {
+          answers[registry('@yoursearch/config')] = {
+            text: JSON.stringify({ 'dist-tags': { latest: '0.0.0-stage' }, versions: {} }),
+          };
+        },
+      }),
+      verify('verify-published', {
+        answers: (answers) => {
+          answers['https://registry.npmjs.org/yoursearch/-/file.tgz'] = { text: 'other bytes' };
+        },
+      }),
+      verify('verify-published', {
+        // Another of the seven, genuine and with genuine provenance, under this name.
+        answers: (answers) => {
+          answers[registry('@yoursearch/ui')] = answers[registry('@yoursearch/core')];
+        },
+      }),
+      verify('verify-published', { forge: { index: 6, forgery: { rogueSigner: true } } }),
+    ]);
+    expectFailed(missing, '@yoursearch/config', /%2fconfig: HTTP 404/);
+    expectFailed(unversioned, '@yoursearch/config', /0\.1\.0 is not on the registry/);
+    expectFailed(modified, 'yoursearch', /the published tarball is not the approved tarball/);
+    expectFailed(substituted, '@yoursearch/ui', /dist\.integrity is not the approved digest/);
+    expectFailed(unsigned, 'yoursearch', /signature: the attestation signature is invalid/);
+  });
+
+  it('fails when the digest, the log entry, or the attempt is not the approved one', async () => {
+    const change = (field: object) => (approval: ApprovalRecord) =>
+      Object.assign(approval.packages[2] ?? {}, field);
+    const [digest, entry, attempt] = await Promise.all([
+      verify('verify-published', {
+        approval: change({ integrity: digests.packages[3]?.integrity }),
+      }),
+      verify('verify-published', { approval: change({ logIndex: 5 }) }),
+      verify('verify-published', { runAttempt: 2 }),
+    ]);
+    expectFailed(digest, '@yoursearch/adapters', /tarball is not the approved tarball/);
+    expectFailed(entry, '@yoursearch/adapters', /is log entry 4000000002, but 5 was approved/);
+    expectBlocked(attempt, /FAILED for 7 of seven packages/);
+    expect(attempt.output).toMatch(/identity: run is .*expected ".*attempts\/2"/);
+  });
+
+  it('fails when a staging is left, or npm cannot say', async () => {
+    const [approved, another, silent] = await Promise.all([
+      verify('verify-published', {
+        npm: (state) => {
+          state.staged.yoursearch = [{ id: stageId(6), version: VERSION, status: 'pending' }];
+        },
+      }),
+      verify('verify-published', {
+        npm: (state) => {
+          state.staged.yoursearch = [{ id: stageId(9), version: VERSION, status: 'pending' }];
+        },
+      }),
+      verify('verify-published', {
+        npm: (state) => {
+          state.failing = 'stage list';
+        },
+      }),
+    ]);
+    expectFailed(approved, 'yoursearch', /the approved staging is still listed/);
+    expectFailed(another, 'yoursearch', /another staging is still listed: .*0009/);
+    expectBlocked(silent, /FAILED for 7 of seven packages/);
+    expect(silent.output).toMatch(/cannot list the staged versions: Command failed/);
+  });
+
+  it('refuses an approval record that is missing, damaged, or for something else', async () => {
+    const [otherCommit, otherVerifier, byRelease, six, stage, absent, damaged] = await Promise.all([
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { commit: reviewed }),
+      }),
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { verifier: 'd'.repeat(40) }),
+      }),
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { verifier: release }),
+        options: { 'approved-by': release },
+      }),
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { packages: approval.packages.slice(1) }),
+      }),
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval.packages[0] ?? {}, { stageId: 'none' }),
+      }),
+      verify('verify-published', { options: { approval: at('absent.json') } }),
+      verify('verify-published', { options: { approval: at('npm.mjs') } }),
+    ]);
+    expectRefused(otherCommit, /the approval record is for commit [0-9a-f]{40}, expected/);
+    expectRefused(otherVerifier, /the approval record is by verifier d{40}, expected/);
+    expectRefused(byRelease, /the approval record is by verifier/);
+    expectRefused(six, /does not list exactly the seven packages/);
+    expectRefused(stage, /has no valid entry for @yoursearch\/core/);
+    expectRefused(absent, /ENOENT/);
+    expectRefused(damaged, /is not valid JSON/);
+  });
+
+  it('accepts an approval by another verifier only when the maintainer names it', async () => {
+    const other = 'd'.repeat(40);
+    const { status, output } = await verify('verify-published', {
+      approval: (approval) => Object.assign(approval, { verifier: other }),
+      options: { 'approved-by': other },
+    });
+    expect(output).toContain(`Verifier  commit ${reviewed}, approval by ${other}`);
+    expect(status).toBe(0);
+  });
+});
+
+describe.concurrent('check-published-install.ts, as a program', { timeout: TIMEOUT }, () => {
+  it('passes, and installs the packages only then', async () => {
+    const { status, output, calls } = await verify('check-published-install');
+    expect(output).toMatch(/The seven packages of 0\.1\.0 install from the registry and work\./);
+    expect(output).toMatch(/This does not verify the release/);
     expect(status).toBe(0);
     expect(calls[0]).toMatch(/^npm install .*@yoursearch\/core@0\.1\.0/);
     expect(calls[0]).toContain(REGISTRY_OPTIONS);
@@ -583,8 +829,8 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
   it('exits with 1 and installs nothing when one package fails', async () => {
     const forgery = { rogueSigner: true };
     const [provenance, bytes] = await Promise.all([
-      verify('verify-published', { forge: { index: 6, forgery } }),
-      verify('verify-published', {
+      verify('check-published-install', { forge: { index: 6, forgery } }),
+      verify('check-published-install', {
         answers: (answers) => {
           answers['https://registry.npmjs.org/yoursearch/-/file.tgz'] = { text: 'other bytes' };
         },
@@ -593,7 +839,7 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
     expect(provenance.output).toMatch(
       /yoursearch: signature: the attestation signature is invalid/,
     );
-    expect(bytes.output).toMatch(/yoursearch: the published tarball is not the checked tarball/);
+    expect(bytes.output).toMatch(/yoursearch: the published tarball is not the approved tarball/);
     for (const { status, output, calls } of [provenance, bytes]) {
       expect(output).toMatch(/nothing was installed, because the checks above failed/);
       expect(status).toBe(1);
@@ -602,13 +848,13 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
   });
 
   it('exits with 1 and does not run the CLI when npm installed other bytes', async () => {
-    const { status, output, calls } = await verify('verify-published', {
+    const { status, output, calls } = await verify('check-published-install', {
       npm: (state) => {
         const item = state.installed['node_modules/yoursearch'];
         if (item !== undefined) item.integrity = 'sha512-other';
       },
     });
-    expect(output).toMatch(/npm installed another yoursearch than the verified one/);
+    expect(output).toMatch(/npm installed another yoursearch than the recorded one/);
     expect(status).toBe(1);
     expect(calls).toHaveLength(1);
   });
@@ -616,16 +862,16 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
   it('refuses another commit, another run, a failed one, and other digests', async () => {
     const runUrl = `https://api.github.com/repos/Mahipkaushal/yoursearch/actions/runs/${String(RUN)}`;
     const [commit, run, failed, other, trusted] = await Promise.all([
-      verify('verify-published', { options: { commit: reviewed } }),
-      verify('verify-published', { options: { run: '99' } }),
-      verify('verify-published', {
+      verify('check-published-install', { options: { commit: reviewed } }),
+      verify('check-published-install', { options: { run: '99' } }),
+      verify('check-published-install', {
         answers: (answers) => {
           const { text } = answers[runUrl] as { text: string };
           answers[runUrl] = { text: text.replace('"success"', '"failure"') };
         },
       }),
-      verify('verify-published', { digestsVersion: '0.1.1' }),
-      verify('verify-published', {
+      verify('check-published-install', { digestsVersion: '0.1.1' }),
+      verify('check-published-install', {
         answers: (answers) => {
           answers['https://tuf-repo-cdn.sigstore.dev/timestamp.json'] = { status: 500 };
         },
@@ -668,7 +914,8 @@ describe.concurrent('scripts started through a link', { timeout: TIMEOUT }, () =
   // Each needs an argument that is missing here, so it must fail, and not do nothing.
   it.each([
     { script: 'verify-staged.ts', message: /--commit must be a full commit id/ },
-    { script: 'verify-published.ts', message: /is not a release version/ },
+    { script: 'verify-published.ts', message: /--commit must be a full commit id/ },
+    { script: 'check-published-install.ts', message: /is not a release version/ },
     { script: 'release-preflight.ts', message: /use --no-tag, --mode dry-run, or --mode stage/ },
     { script: 'make-bootstrap-tarballs.ts', message: /name the directory to create/ },
     { script: 'check-packages.ts', message: /--from needs a value/, args: ['--from'] },
@@ -706,33 +953,38 @@ describe('entry points', () => {
     expect(guarded.length).toBeGreaterThanOrEqual(10);
   });
 
-  it('verify-staged.ts needs nothing but Node.js and the files next to it', () => {
-    const seen = new Set<string>();
-    const visit = (file: string): void => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      for (const [, name = ''] of source(file).matchAll(
-        /^(?:import|export)[^;]*?from '([^']+)';/gm,
-      )) {
-        if (name.startsWith('node:')) continue;
-        expect(name, file).toMatch(/^\.\/[\w./-]+\.ts$/);
-        visit(join(dirname(file), name).replaceAll('\\', '/'));
-      }
-    };
-    visit('verify-staged.ts');
-    expect([...seen].sort()).toEqual([
-      'main-module.ts',
-      'provenance/certificate.ts',
-      'provenance/der.ts',
-      'provenance/error.ts',
-      'provenance/log-entry.ts',
-      'provenance/trusted-root.ts',
-      'provenance/tuf.ts',
-      'provenance/verify.ts',
-      'release-common.ts',
-      'verify-staged.ts',
-    ]);
-  });
+  it.each(['verify-staged.ts', 'verify-published.ts'])(
+    '%s needs nothing but Node.js and the files next to it',
+    (script) => {
+      const seen = new Set<string>();
+      const visit = (file: string): void => {
+        if (seen.has(file)) return;
+        seen.add(file);
+        for (const [, name = ''] of source(file).matchAll(
+          /^(?:import|export)[^;]*?from '([^']+)';/gm,
+        )) {
+          if (name.startsWith('node:')) continue;
+          expect(name, file).toMatch(/^\.\/[\w./-]+\.ts$/);
+          visit(join(dirname(file), name).replaceAll('\\', '/'));
+        }
+      };
+      visit(script);
+      expect([...seen].sort()).toEqual([
+        'main-module.ts',
+        'package-manifest.ts',
+        'pinned-verifier.ts',
+        'provenance/certificate.ts',
+        'provenance/der.ts',
+        'provenance/error.ts',
+        'provenance/log-entry.ts',
+        'provenance/trusted-root.ts',
+        'provenance/tuf.ts',
+        'provenance/verify.ts',
+        'release-common.ts',
+        script,
+      ]);
+    },
+  );
 
   it('pins the metadata root byte for byte', () => {
     const bytes = readFileSync(join(root, 'scripts', 'provenance', 'tuf-root.json'));

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { PUBLISHED_PACKAGES } from '../check-licenses.ts';
-import { PUBLISHED, readTarball } from '../check-packages.ts';
+import { PUBLISHED, readTarball } from '../package-manifest.ts';
 import { BOOTSTRAP_VERSION, makeBootstrapTarballs } from '../make-bootstrap-tarballs.ts';
 import { RELEASE_ORDER } from '../release-common.ts';
 import {

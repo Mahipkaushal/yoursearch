@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { digestTarballs, RELEASE_ORDER, tarballName } from '../release-common.ts';
-import { parseStageRecord } from '../verify-staged.ts';
+import { parseStageRecord } from '../pinned-verifier.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const folder = join(root, '.github', 'workflows');
@@ -46,6 +46,7 @@ interface Job {
   readonly steps?: readonly Step[];
 }
 interface Workflow {
+  readonly name?: string;
   readonly on: unknown;
   readonly permissions?: Readonly<Record<string, string>>;
   readonly jobs: Readonly<Record<string, Job>>;
@@ -201,7 +202,7 @@ describe('workflows: security rules', () => {
     );
   });
 
-  it('verify a published release against the commit that the maintainer states', () => {
+  it('install a published release without calling that its verification', () => {
     const { inputs } = (
       workflows.get('release-verify.yml')?.on as {
         workflow_dispatch: { inputs: Record<string, { required?: boolean }> };
@@ -210,8 +211,15 @@ describe('workflows: security rules', () => {
     for (const name of ['version', 'release_commit', 'release_run_id']) {
       expect(inputs[name]?.required, name).toBe(true);
     }
-    const id = 'release-verify.yml verify-published';
-    expect(script(id, 'Verify the published packages')).toContain('--commit "$COMMIT"');
+    const id = 'release-verify.yml check-install';
+    const command = script(id, 'Install and use the published packages');
+    expect(command).toContain('node scripts/check-published-install.ts');
+    expect(command).toContain('--commit "$COMMIT"');
+    expect(workflows.get('release-verify.yml')?.name).toBe('Published install check');
+    // The verifiers belong in the pinned clone. In a workflow they would be the release's own.
+    for (const [file, text] of sources) {
+      expect(text, file).not.toMatch(/node scripts\/verify-(?:staged|published)\.ts/);
+    }
   });
 
   it('update actions weekly, and nothing else automatically', () => {

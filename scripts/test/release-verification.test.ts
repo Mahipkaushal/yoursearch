@@ -1,6 +1,14 @@
 /** The checks before (verify-staged) and after (verify-published) the npm approval. */
 import { describe, expect, it } from 'vitest';
 
+import { installedProblems, installOptions } from '../check-published-install.ts';
+import { registryManifestProblems } from '../package-manifest.ts';
+import {
+  parseApprovalRecord,
+  parseStageRecord,
+  type ApprovalRecord,
+  type StageRecord,
+} from '../pinned-verifier.ts';
 import { parseTrustedRoot } from '../provenance/trusted-root.ts';
 import {
   expectedRelease,
@@ -14,13 +22,8 @@ import {
   tarballName,
   type ReleaseDigests,
 } from '../release-common.ts';
-import { installedProblems, installOptions, publishedProblems } from '../verify-published.ts';
-import {
-  parseStageRecord,
-  verifyStaged,
-  type StagedPackages,
-  type StageRecord,
-} from '../verify-staged.ts';
+import { leftoverProblems, publishedProblems } from '../verify-published.ts';
+import { verifyStaged, type StagedPackages } from '../verify-staged.ts';
 import { manifest as manifestOf, tarball } from './helpers/release.ts';
 import { SIGNED_AT, TestSigstore, type Evidence, type Forgery } from './helpers/sigstore.ts';
 
@@ -143,6 +146,22 @@ describe('verify-staged', () => {
     expect(Object.keys(await problems(extra))).toHaveLength(7);
   });
 
+  it('rejects a checked tarball whose manifest may not be published', async () => {
+    const bytes = tarball({ 'package.json': manifest(0, { private: true }) });
+    const contents = tarballs.map((item_, index) => (index === 0 ? bytes : item_));
+    const entries = evidence.map((item_, index) => (index === 0 ? attest(0, {}, bytes) : item_));
+    const packages = staged({ download: (id) => at(contents, Number(id.at(-1))) });
+    const checks = await verifyStaged(
+      digestsFor(contents),
+      record,
+      commit,
+      packages,
+      trust,
+      log(entries),
+    );
+    expect(checks.flatMap((check) => check.problems)).toEqual(['"private" is set']);
+  });
+
   it('rejects a staging that is not the recorded one', async () => {
     for (const change of [
       { id: stageId(9) },
@@ -210,8 +229,51 @@ describe('verify-staged', () => {
       { packages: [...record.packages, ...record.packages.slice(0, 1)] },
       { packages: record.packages.map((entry) => ({ ...entry, stageId: 'x; rm' })) },
       { packages: record.packages.map((entry) => ({ ...entry, logIndex: '5' })) },
+      { packages: record.packages.map((entry) => ({ ...entry, stageId: stageId(1) })) },
     ]) {
       expect(() => parseStageRecord(text(change)), JSON.stringify(change)).toThrow();
+    }
+  });
+});
+
+describe('approval record', () => {
+  const approval: ApprovalRecord = {
+    ...record,
+    commit,
+    verifier: 'b'.repeat(40),
+    packages: record.packages.map((item, index) => ({
+      ...item,
+      integrity: integrityOf(at(tarballs, index)),
+    })),
+  };
+  const parse = (change: object): ApprovalRecord =>
+    parseApprovalRecord(JSON.stringify({ ...approval, ...change }));
+  /** Change the entry of one package. */
+  const one = (change: object): object => ({
+    packages: approval.packages.map((item, index) => (index === 3 ? { ...item, ...change } : item)),
+  });
+
+  it('must name the release, the run, the verifier, and all seven stagings', () => {
+    expect(parse({})).toEqual(approval);
+    const cases: Array<[object, RegExp]> = [
+      [{ version: '0.1' }, /is not a release version/],
+      [{ commit: undefined }, /commit of the approval record must be a full commit id/],
+      [{ commit: 'aaaaaaa' }, /commit of the approval record must be a full commit id/],
+      [{ verifier: undefined }, /verifier of the approval record must be a full commit id/],
+      [{ runId: undefined }, /names no release run/],
+      [{ runAttempt: 0 }, /names no release run/],
+      [{ packages: undefined }, /exactly the seven packages/],
+      [{ packages: approval.packages.slice(1) }, /exactly the seven packages/],
+      [{ packages: [...approval.packages].reverse() }, /exactly the seven packages/],
+      [one({ name: '@yoursearch/other' }), /exactly the seven packages/],
+      [one({ stageId: undefined }), /no valid entry for @yoursearch\/indexing/],
+      [one({ stageId: stageId(4) }), /names one staging twice/],
+      [one({ logIndex: undefined }), /no valid entry for @yoursearch\/indexing/],
+      [one({ integrity: undefined }), /no digest for @yoursearch\/indexing/],
+      [one({ integrity: 'sha512-short' }), /no digest for @yoursearch\/indexing/],
+    ];
+    for (const [change, message] of cases) {
+      expect(() => parse(change), JSON.stringify(change).slice(0, 80)).toThrow(message);
     }
   });
 });
@@ -224,8 +286,14 @@ describe('verify-published', () => {
     tarball: Buffer;
     attestations: unknown[];
     location: string;
+    /** Fields of the version's manifest as the registry serves it. */
+    manifest: Record<string, unknown>;
+    /** Other versions that the registry has. */
+    others: string[];
     /** Answer the addresses that contain this text with HTTP 500, and otherwise correctly. */
     failing: string;
+    /** Change what was approved, not what the registry serves. */
+    approved?: { integrity?: string; logIndex?: number | undefined };
   }
   /** Problems with the package at `index`, after changing what the registry serves for it. */
   const problems = async (index: number, change: Partial<Registry> = {}): Promise<string> => {
@@ -240,6 +308,8 @@ describe('verify-published', () => {
         { predicateType: 'https://slsa.dev/provenance/v1', bundle: at(evidence, index).bundle },
       ],
       location: `https://registry.npmjs.org/${name}/-/file.tgz`,
+      manifest: JSON.parse(manifest(index)) as Record<string, unknown>,
+      others: ['0.0.0-bootstrap.0'],
       failing: 'nothing',
       ...change,
     };
@@ -254,13 +324,25 @@ describe('verify-published', () => {
       const dist = { integrity: registry.integrity, tarball: registry.location };
       return Promise.resolve(
         Response.json(
-          { 'dist-tags': { latest: registry.latest }, versions: { [registry.version]: { dist } } },
+          {
+            'dist-tags': { latest: registry.latest },
+            versions: Object.fromEntries([
+              ...registry.others.map((other) => [other, {}] as const),
+              [registry.version, { ...registry.manifest, dist }] as const,
+            ]),
+          },
           { status },
         ),
       );
     };
-    const anyAttempt = expectedRelease(version, commit, 1234);
-    return (await publishedProblems(name, digests, anyAttempt, trust, fetcher)).join('\n');
+    const approved = {
+      name,
+      version,
+      integrity: integrityOf(at(tarballs, index)),
+      logIndex: FIRST_LOG_INDEX + index,
+      ...change.approved,
+    };
+    return (await publishedProblems(approved, expected, trust, fetcher)).join('\n');
   };
   const provenance = (bundle: unknown) => ({
     attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle }],
@@ -301,17 +383,100 @@ describe('verify-published', () => {
   it('rejects other bytes, another integrity, another latest, and another location', async () => {
     const other = tarball({ 'package.json': manifest(0), 'extra.js': '' });
     const swapped = await problems(0, { tarball: other });
-    expect(swapped).toMatch(/not the checked tarball/);
+    expect(swapped).toMatch(/not the approved tarball/);
     expect(swapped).toMatch(/statement: /);
-    expect(await problems(0, { integrity: integrityOf(other) })).toMatch(/dist\.integrity differs/);
+    expect(await problems(0, { integrity: integrityOf(other) })).toMatch(
+      /dist\.integrity is not the app/,
+    );
     expect(await problems(0, { latest: '0.0.0-stage' })).toMatch(/latest is 0\.0\.0-stage/);
     expect(await problems(0, { location: 'https://example.com/core.tgz' })).toMatch(/location/);
   });
 
   it('rejects a version that is not there, and any answer that is an error', async () => {
-    expect(await problems(0, { version: '0.1.1' })).toMatch(/^0\.1\.0 is not on the registry$/);
+    expect(await problems(0, { version: '0.1.1' })).toMatch(/^0\.1\.0 is not on the registry$/m);
     for (const failing of ['/@yoursearch%2fcore', '/file.tgz', '/attestations/']) {
       expect(await problems(0, { failing }), failing).toMatch(/HTTP 500/);
+    }
+  });
+
+  it('rejects provenance that was logged for another staging than the approved one', async () => {
+    // Everything is genuine, but it is not what was checked before the approval.
+    const again = attest(0, { logIndex: 4_000_000_099 });
+    expect(await problems(0, provenance(again.bundle))).toBe(
+      'the provenance is log entry 4000000099, but 4000000000 was approved',
+    );
+    const second = sigstore.attest(
+      { name: at(RELEASE_ORDER, 0), version, sha512: sha512Hex(integrityOf(at(tarballs, 0))) },
+      { ...expected, runAttempt: 2 },
+      { logIndex: FIRST_LOG_INDEX },
+    );
+    expect(await problems(0, provenance(second.bundle))).toMatch(
+      /^identity: run is .*attempts\/2"/,
+    );
+    // Only the installation check leaves the entry open.
+    const open = { ...provenance(again.bundle), approved: { logIndex: undefined } };
+    expect(await problems(0, open)).toBe('');
+  });
+
+  it('rejects genuine packages that are not the approved bytes', async () => {
+    const approved = { integrity: integrityOf(at(tarballs, 1)) };
+    const found = await problems(0, { approved });
+    expect(found).toMatch(/^dist\.integrity is not the approved digest\n/);
+    expect(found).toMatch(/the published tarball is not the approved tarball$/);
+  });
+
+  it('rejects a newer version, but not older ones or prereleases', async () => {
+    for (const other of ['0.1.1', '0.2.0', '1.0.0', '0.10.0']) {
+      expect(await problems(0, { others: [other] })).toBe(`there is a newer version: ${other}`);
+    }
+    expect(await problems(0, { others: ['0.0.9', '0.0.10', '0.2.0-beta.1'] })).toBe('');
+  });
+
+  it('rejects a registry manifest that is not the one in the tarball', async () => {
+    const genuine = JSON.parse(manifest(6)) as Record<string, unknown>;
+    const other = (field: string): string =>
+      `the registry serves another "${field}" than the tarball holds`;
+    for (const [field, value] of [
+      ['dependencies', { '@yoursearch/core': version, 'left-pad': '1.3.0' }],
+      ['dependencies', { '@yoursearch/core': '0.1.1' }],
+      ['dependencies', undefined],
+      ['optionalDependencies', { 'left-pad': '1.3.0' }],
+      ['peerDependencies', { react: '*' }],
+      ['peerDependenciesMeta', { react: { optional: true } }],
+      ['bundleDependencies', ['left-pad']],
+      ['bin', { yoursearch: 'other.js' }],
+      ['engines', {}],
+      ['scripts', { postinstall: 'node other.js' }],
+      ['name', '@yoursearch/core'],
+      ['version', '0.1.1'],
+    ] as const) {
+      expect(await problems(6, { manifest: { ...genuine, [field]: value } }), field).toBe(
+        other(field),
+      );
+    }
+    expect(await problems(6, { manifest: { ...genuine, hasInstallScript: true } })).toMatch(
+      /install script/,
+    );
+    // npm writes "./dist/bin.js" as "dist/bin.js", and the order of keys means nothing.
+    const bytes = tarball({ 'package.json': '{"bin":{"a":"./a.js","b":"b.js"}}' });
+    expect(registryManifestProblems({ bin: { b: 'b.js', a: 'a.js' } }, bytes)).toEqual([]);
+    expect(registryManifestProblems(undefined, bytes)).toEqual([other('bin')]);
+  });
+
+  it('rejects anything that is still staged, and an answer that is no list', () => {
+    expect(leftoverProblems([], stageId(0))).toEqual([]);
+    const item = { id: stageId(0), version, status: 'pending' };
+    expect(leftoverProblems([item], stageId(0))[0]).toMatch(
+      /^the approved staging is still listed/,
+    );
+    expect(leftoverProblems([{ ...item, id: stageId(9) }], stageId(0))[0]).toMatch(
+      /^another staging is still listed: 00000000-0000-4000-8000-000000000009, version 0\.1\.0/,
+    );
+    expect(leftoverProblems([null], stageId(0))).toHaveLength(1);
+    for (const answer of [undefined, null, {}, 'none', { items: [] }]) {
+      expect(leftoverProblems(answer, stageId(0))).toEqual([
+        'npm did not list the staged versions',
+      ]);
     }
   });
 
@@ -320,12 +485,15 @@ describe('verify-published', () => {
       [6, { dependencies: { '@yoursearch/core': '^0.1.0' } }, /not exactly 0\.1\.0/],
       [6, { dependencies: { '@yoursearch/core': 'workspace:*' } }, /workspace:/],
       [1, { dependencies: { zod: 'catalog:' } }, /catalog:/],
+      [2, { scripts: { postinstall: 'node x.js' } }, /runs a script on installation \(postinstall/],
     ];
     for (const [index, change, message] of cases) {
       const bytes = tarball({ 'package.json': manifest(index, change) });
       const found = await problems(index, {
         tarball: bytes,
         integrity: integrityOf(bytes),
+        approved: { integrity: integrityOf(bytes) },
+        manifest: JSON.parse(manifest(index, change)) as Record<string, unknown>,
         ...provenance(attest(index, {}, bytes).bundle),
       });
       expect(found).toMatch(message);
@@ -344,7 +512,7 @@ describe('verify-published', () => {
     const check = (change: object): string =>
       installedProblems({ packages: { ...packages, ...change } }, digests).join('\n');
     expect(check({ 'node_modules/@else/yoursearch-core': other })).toBe('');
-    const another = /npm installed another @yoursearch\/core than the verified one/;
+    const another = /npm installed another @yoursearch\/core than the recorded one/;
     expect(check({ 'node_modules/@yoursearch/core': other })).toMatch(another);
     const elsewhere = { ...core, resolved: 'https://registry.npmjs.org.example/core.tgz' };
     expect(check({ 'node_modules/@yoursearch/core': elsewhere })).toMatch(another);

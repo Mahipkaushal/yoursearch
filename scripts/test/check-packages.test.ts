@@ -13,12 +13,14 @@ import {
   contentProblems,
   expectedFiles,
   keepTarballs,
+  recordedTarballs,
+} from '../check-packages.ts';
+import {
   manifestProblems,
   PUBLISHED,
   readTarball,
-  recordedTarballs,
   type PublishedPackage,
-} from '../check-packages.ts';
+} from '../package-manifest.ts';
 import { digestTarballs, parseReleaseDigests, tarballName } from '../release-common.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -189,6 +191,34 @@ describe('check-packages: packed manifests', () => {
       '@yoursearch/ui: react peer changed',
       '@yoursearch/ui: target ./dist/react.js is not in the tarball',
     ]);
+  });
+
+  it('rejects any one field that is not as it must be', () => {
+    const problem = (dir: string, change: object): string =>
+      manifestProblems(pkg(dir), { ...good, ...change }, '0.1.0', files).join('\n');
+    const cases: Array<[object, RegExp]> = [
+      [{ name: '@yoursearch/core' }, /name is @yoursearch\/core$/],
+      [{ license: 'ISC' }, /license is ISC$/],
+      [{ repository: { ...good.repository, type: 'svn' } }, /repository is /],
+      [{ repository: { ...good.repository, url: 'git+https://example.com/x.git' } }, /repository/],
+      [{ homepage: 'https://example.com' }, /homepage is https:\/\/example\.com$/],
+      [{ bugs: {} }, /bugs\.url missing$/],
+      [{ engines: { node: '>=20' } }, /engines\.node is >=20$/],
+      [{ peerDependenciesMeta: {} }, /react peer is not optional$/],
+      [
+        { peerDependencies: { ...good.peerDependencies, 'react-dom': '^19' } },
+        /unexpected react-dom peer$/,
+      ],
+    ];
+    for (const [change, message] of cases) {
+      const found = problem('ui', change);
+      expect(found).toMatch(message);
+      expect(found.split('\n')).toHaveLength(1);
+    }
+    // The CLI has no scope, so it is public without saying so, and it needs a Node.js version.
+    const cli = problem('cli', { name: 'yoursearch' });
+    expect(cli).toMatch(/unexpected publishConfig/);
+    expect(cli).toMatch(/engines\.node is undefined/);
   });
 
   it('rejects a version outside the lockstep', () => {
