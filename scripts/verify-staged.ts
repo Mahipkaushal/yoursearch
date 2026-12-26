@@ -19,8 +19,8 @@
  * visible attestation is not enough. The result holds for the printed stage ids only. They are
  * written to `--approval`, which verify-published.ts needs after the approval.
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
 
 import { isMain } from './main-module.ts';
 import { tarballProblems } from './package-manifest.ts';
@@ -135,13 +135,19 @@ const stagedOnNpm: StagedPackages = {
   },
 };
 
-/** The path for the approval record: a new file, outside the clone, which must stay unchanged. */
+/**
+ * The path for the approval record: a new file, outside the clone, which must stay unchanged.
+ * The real folders are compared, because the clone can also be named through a link, or on
+ * Windows in other letter case. On macOS the whole temporary folder is behind a link.
+ */
 function newApprovalFile(): string {
   const path = option('approval');
   if (path === undefined) throw new Error('--approval <new file> is required');
   const file = resolve(path);
   if (existsSync(file)) throw new Error(`${file} exists already; name a new file`);
-  if (file.startsWith(`${CHECKOUT}${sep}`)) {
+  const folder = dirname(file);
+  if (!existsSync(folder)) throw new Error(`the folder ${folder} does not exist`);
+  if (`${realpathSync.native(folder)}${sep}`.startsWith(`${realpathSync.native(CHECKOUT)}${sep}`)) {
     throw new Error('keep the approval record outside the verifier clone');
   }
   return file;

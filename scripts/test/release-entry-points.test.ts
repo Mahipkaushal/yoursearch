@@ -518,14 +518,23 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
   it('writes the approval record only to a new file outside the clone', async () => {
     const existing = at('existing.json');
     writeFileSync(existing, 'an older approval');
-    const [old, inside, unnamed] = await Promise.all([
+    symlinkSync(verifier, at('clone-link'), 'junction');
+    const [old, inside, below, linked, linkedBelow, nowhere, unnamed] = await Promise.all([
       verify('verify-staged', { options: { approval: existing } }),
       verify('verify-staged', { options: { approval: join(verifier, 'approval.json') } }),
+      verify('verify-staged', { options: { approval: join(verifier, 'scripts', 'a.json') } }),
+      verify('verify-staged', { options: { approval: at('clone-link', 'approval.json') } }),
+      verify('verify-staged', { options: { approval: at('clone-link', 'scripts', 'a.json') } }),
+      verify('verify-staged', { options: { approval: at('nowhere', 'approval.json') } }),
       verify('verify-staged', { options: { approval: '--verifier' } }),
     ]);
     expectRefused(old, /existing\.json exists already; name a new file/);
     expect(readFileSync(existing, 'utf8')).toBe('an older approval');
-    expectRefused(inside, /keep the approval record outside the verifier clone/);
+    for (const run of [inside, below, linked, linkedBelow]) {
+      expectRefused(run, /keep the approval record outside the verifier clone/);
+    }
+    expectRefused(nowhere, /the folder .*nowhere does not exist/);
+    expect(git(verifier, 'status', '--porcelain')).toBe('');
     expectRefused(unnamed, /--approval needs a value/);
   });
 });
