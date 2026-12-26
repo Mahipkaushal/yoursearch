@@ -1229,12 +1229,26 @@ Anything that cannot be established counts as a failure, and one failure fails t
 - **On the live registry,** with a genuine package of another project (`@biomejs/biome` 2.6.12): the bytes, the manifest comparison, and the provenance passed. Another digest, log entry, or commit was rejected, and so was a package that does not exist. For eight packages of other projects, the registry's manifest fields equalled those in the tarball.
 - **Mutation test,** as in section 19.6, for the five changed files: 110 changes. The first run caught 85. Most of the others were rules for the packed manifest that had no test, which they have now. 15 stay unnoticed. Read one by one, they are variants of the tar format, and guards after which the next line fails anyway (a missing option, for example).
 
-**Full CI on `ed5bead`: failed** (run 51914771318, attempt 1). Both macOS jobs failed in the tests, so the determinism job was skipped. Linux, Windows, and the package job passed. The cause was a defect in `verify-staged.ts`, not only in a test: it compared the path of the approval record with the clone's path as text. It therefore missed a record inside the clone when the clone was named through a link, as macOS does for its whole temporary folder. The record was then written into the clone, and every later check refused that clone because of the extra file. No package could pass wrongly because of this. The script now compares the real folders, and the test names the clone through a link on every platform. The old code fails that test on Windows too. **A full CI run on the corrected commit is still needed.**
+**Full CI on `ed5bead`: failed** (run [51914771318](https://github.com/Mahipkaushal/yoursearch/actions/runs/51914771318), attempt 1). Both macOS jobs failed in the tests, so the determinism job was skipped. The Linux, Windows, browser, and package jobs passed. The cause was a defect in `verify-staged.ts`, not only in a test: it compared the path of the approval record with the clone's path as text. It therefore missed a record inside the clone when the clone was named through a link, as macOS does for its whole temporary folder. The record was then written into the clone, and every later check refused that clone because of the extra file. No package could pass wrongly because of this. The script now compares the real folders, and the test names the clone through a link on every platform. The old code fails that test on Windows too. The fix is `e442450`.
+
+**Full CI on `78bc6b5`: passed.** The maintainer started the full tier on this commit, which contains the fix: run [51918431404](https://github.com/Mahipkaushal/yoursearch/actions/runs/51918431404). It passed on the first attempt, with no failed or skipped jobs:
+
+| Jobs | Result |
+| --- | --- |
+| Tests on Linux, Windows, and macOS, each with Node 22 and Node 24 | passed |
+| Browser tests | passed |
+| Package checks | passed |
+| Cross-platform determinism | passed |
+
+This run says nothing about how npm really stages, approves, or publishes. The tests use synthetic evidence, recorded public packages of other projects, and stand-ins for npm and GitHub.
 
 **What this does not show**
 
-- **U-14 and U-15 stay open.** No package of this project has been staged, published, or verified. The maintainer has not accepted the verifier. The pin does not exist until then.
-- **How npm behaves after an approval is not known from evidence.** The check assumes that an approved staging disappears from `npm stage list`, and that npm publishes the attestation of the staging unchanged. If either is wrong, the check fails for a good release. That is the safe direction, but the script would then need a reviewed change after the packages are live. npm's source shows that a listed staging has a `status`; its values are not documented.
+- **U-14 stays open.** No package of this project has been staged, published, or verified.
+- **U-15 stays open.** The maintainer has not accepted the verifier. The CI result is not that acceptance, and the pin does not exist until then.
+- **The pinned verifier still needs an independent review.** Its commit cannot be accepted as the pin for release verification before that.
+- **The release workflows have not been exercised in a real release process on GitHub.** Tests only check their files and scripts.
+- **How npm behaves after an approval is not verified** against an actual release of this project, neither the staging list nor the provenance. The check assumes that an approved staging disappears from `npm stage list`, and that npm publishes the attestation of the staging unchanged. If either is wrong, the check fails for a good release. That is the safe direction, but the script would then need a reviewed change after the packages are live. npm's source shows that a listed staging has a `status`; its values are not documented.
 - The public registry does not show stage ids. The link from a stage id to a published package is the approval record: the stage id's bytes and log entry were checked before the approval, and must be found again after it. The two checks trust npm that the id they saw is the one that was approved.
 - The approval record is an ordinary file of the maintainer. Changing it cannot make a package pass that the release run did not sign, because the provenance is verified again. Whoever controls the maintainer's computer can defeat both checks.
 - The check looks at one moment. It does not watch the registry afterwards.
