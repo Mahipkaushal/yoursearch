@@ -32,7 +32,6 @@
     "changeset": "changeset",
     "version-packages": "changeset version && node scripts/generate-versions.ts && prettier --write \"packages/*/CHANGELOG.md\"",
     "release:preflight": "node scripts/release-preflight.ts",
-    "verify-published": "node scripts/verify-published.ts",
     "config-schema": "pnpm build && node scripts/generate-config-schema.ts && prettier --write packages/config/schema packages/cli/schema"
   },
   "devDependencies": {

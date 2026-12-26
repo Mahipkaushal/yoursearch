@@ -1,8 +1,11 @@
-name: Release verification
+name: Published install check
 
-# Checks a release on the npm registry after the maintainer approved its staged packages
-# (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6.8, RELEASING.md). Read-only. Run it on
-# the day of the approval: a failure cannot be undone, only corrected with a new release.
+# Installs a published release from the npm registry in a new project and uses its CLI
+# (RELEASING.md, "After the approval"). Read-only.
+#
+# THIS IS NOT THE VERIFICATION OF THE RELEASE. It runs from main, with code that the release could
+# have changed. The verification is scripts/verify-published.ts, which the maintainer runs from
+# the pinned verifier clone. Run this only after that has passed.
 on:
   workflow_dispatch:
     inputs:
@@ -22,8 +25,8 @@ on:
 permissions: {}
 
 jobs:
-  verify-published:
-    name: verify published packages
+  check-install:
+    name: install published packages (not the release verification)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -53,10 +56,10 @@ jobs:
           run-id: ${{ inputs.release_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Verify the published packages
+      - name: Install and use the published packages
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.release_commit }}
           RUN_ID: ${{ inputs.release_run_id }}
-        run: node scripts/verify-published.ts --version "$VERSION" --commit "$COMMIT" --run "$RUN_ID" --digests release-tarballs/integrity.json
+        run: node scripts/check-published-install.ts --version "$VERSION" --commit "$COMMIT" --run "$RUN_ID" --digests release-tarballs/integrity.json

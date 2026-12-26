@@ -1,34 +1,33 @@
 /**
- * Checks a release on the npm registry, after its staged packages were approved
- * (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6.8). Read-only:
+ * The maintainer's check after approving a staged release on npm. **A release is not complete
+ * until it passes** (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 19.7, RELEASING.md):
  *
- *   node scripts/verify-published.ts --version <version> --commit <release commit>
- *     --run <release run id> --digests <file>
+ *   node scripts/verify-published.ts --verifier <commit> --commit <commit> --approval <file>
  *
- * For each of the seven packages, the registry must serve the checked bytes (its tarball and
- * its `dist.integrity` equal the digest the release run recorded), exact internal versions,
- * `latest`, and an SLSA provenance attestation that passes the same complete verification as
- * before the approval (scripts/provenance/verify.ts). Only if all seven pass, a fresh project
- * installs them from the registry, confirms that npm installed the same bytes, runs
- * `npm audit signatures`, and uses the CLI. So nothing of a package that failed is executed.
- * `npm audit signatures` does not report missing provenance, so it never replaces the checks.
+ * Like verify-staged.ts, it runs from a separate clone at the pinned commit `--verifier`, never
+ * from the release or from `main` (pinned-verifier.ts explains why). `--commit` is the release
+ * commit as the maintainer noted it when tagging. `--approval` is the record that verify-staged.ts
+ * wrote: the stagings that passed, with their ids, digests, and log entries. When another
+ * verifier wrote it, because the pin had to move after the approval, name that one's commit with
+ * `--approved-by`. Needs an npm login for `npm stage list`.
+ *
+ * Each of the seven packages must be on the registry with exactly the approved bytes, as
+ * `latest`, with the manifest that its tarball holds, and with the provenance attestation that
+ * was logged for the approved staging. That attestation passes the same complete verification as
+ * before the approval (scripts/provenance/verify.ts). Nothing of the package may be left in
+ * staging, and no newer version may exist. Anything that cannot be established is a failure.
+ *
+ * It installs nothing and runs nothing of the release. That the packages install and work is
+ * tested separately (check-published-install.ts), and says nothing about where they come from.
  *
  * Missing or invalid provenance is a release verification failure and is never waived
  * (TECHNICAL_DECISIONS TD-31); see RELEASING.md, "Recovery".
  */
-import { execSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
-import {
-  manifestProblems,
-  PUBLISHED,
-  readTarball,
-  runCli,
-  type Manifest,
-} from './check-packages.ts';
 import { isMain } from './main-module.ts';
+import { registryManifestProblems, tarballProblems } from './package-manifest.ts';
+import { assertVerifierCheckout, listStaged, parseApprovalRecord } from './pinned-verifier.ts';
 import {
   assertTrustedRootCurrent,
   loadTrustedRoot,
@@ -37,22 +36,25 @@ import {
 import { bundleLogEntry, verifyProvenance, type ExpectedRelease } from './provenance/verify.ts';
 import {
   assertReleaseCommit,
-  assertReleaseVersion,
   commitId,
   expectedRelease,
   integrityOf,
   option,
-  parseReleaseDigests,
-  positiveInteger,
   REGISTRY,
-  REGISTRY_OPTIONS,
-  RELEASE_ORDER,
   releaseRunProblems,
   sha512Hex,
-  type ReleaseDigests,
 } from './release-common.ts';
 
 const PROVENANCE = 'https://slsa.dev/provenance/v1';
+
+/** What one package must be on the registry. */
+export interface ExpectedPackage {
+  readonly name: string;
+  readonly version: string;
+  readonly integrity: string;
+  /** The log entry of the approved staging, or undefined when the caller does not know it. */
+  readonly logIndex: number | undefined;
+}
 
 async function get(url: string, fetcher: typeof fetch): Promise<Response> {
   const response = await fetcher(url, { signal: AbortSignal.timeout(60_000) });
@@ -60,17 +62,24 @@ async function get(url: string, fetcher: typeof fetch): Promise<Response> {
   return response;
 }
 
+/** Whether `version` is a release version after `than`. */
+function isNewer(version: string, than: string): boolean {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const parts = (text: string): number[] => text.split('.').map(Number);
+  const [a, b] = [parts(version), parts(than)];
+  const index = a.findIndex((part, i) => part !== b[i]);
+  return index !== -1 && (a[index] ?? 0) > (b[index] ?? 0);
+}
+
 /** Problems with one published package. */
 export async function publishedProblems(
-  name: string,
-  digests: ReleaseDigests,
+  { name, version, integrity: approved, logIndex }: ExpectedPackage,
   expected: ExpectedRelease,
   trust: TrustedRoot,
   fetcher: typeof fetch = fetch,
 ): Promise<string[]> {
-  const { version } = digests;
   const problems: string[] = [];
-  const attempt = async (check: () => Promise<void>): Promise<void> => {
+  const attempt = async (check: () => Promise<void> | void): Promise<void> => {
     try {
       await check();
     } catch (error) {
@@ -85,17 +94,17 @@ export async function publishedProblems(
     };
     const latest = document['dist-tags']?.latest;
     if (latest !== version) problems.push(`latest is ${String(latest)}, expected ${version}`);
-    const dist = document.versions?.[version]?.dist;
+    const newer = Object.keys(document.versions ?? {}).filter((item) => isNewer(item, version));
+    if (newer.length > 0) problems.push(`there is a newer version: ${newer.join(', ')}`);
+    const served = document.versions?.[version];
+    const dist = served?.dist;
     if (dist?.tarball === undefined) throw new Error(`${version} is not on the registry`);
     if (!dist.tarball.startsWith(`${REGISTRY}/`)) throw new Error('unexpected tarball location');
 
     const tarball = Buffer.from(await (await get(dist.tarball, fetcher)).arrayBuffer());
-    const recorded = digests.packages.find((item) => item.name === name)?.integrity;
     const integrity = integrityOf(tarball);
-    if (dist.integrity !== recorded) {
-      problems.push('dist.integrity differs from the digest the release recorded');
-    }
-    if (integrity !== recorded) problems.push('the published tarball is not the checked tarball');
+    if (dist.integrity !== approved) problems.push('dist.integrity is not the approved digest');
+    if (integrity !== approved) problems.push('the published tarball is not the approved tarball');
 
     await attempt(async () => {
       const answer = (await (
@@ -108,123 +117,86 @@ export async function publishedProblems(
       if (provenance.length !== 1) {
         throw new Error(`${String(provenance.length)} provenance attestations, expected one`);
       }
-      verifyProvenance(
-        bundleLogEntry(provenance[0]?.bundle),
-        { name, version, sha512: sha512Hex(integrity) },
-        expected,
-        trust,
-      );
+      const entry = bundleLogEntry(provenance[0]?.bundle);
+      verifyProvenance(entry, { name, version, sha512: sha512Hex(integrity) }, expected, trust);
+      if (logIndex !== undefined && entry.logIndex !== logIndex) {
+        problems.push(
+          `the provenance is log entry ${String(entry.logIndex)}, but ${String(logIndex)} was approved`,
+        );
+      }
     });
-
-    const pkg = PUBLISHED.find((item) => item.name === name);
-    if (pkg === undefined) throw new Error(`${name} is not a published package`);
-    const entries = readTarball(tarball);
-    const manifest = JSON.parse(entries.get('package.json')?.toString('utf8') ?? '{}') as Manifest;
-    const found = manifestProblems(pkg, manifest, version, new Set(entries.keys()));
-    problems.push(...found.map((problem) => problem.replace(`${name}: `, '')));
+    await attempt(() => {
+      problems.push(...tarballProblems(name, version, tarball));
+      problems.push(...registryManifestProblems(served, tarball));
+    });
   });
   return problems;
 }
 
-/**
- * npm options for installing a release made minutes ago: third-party dependencies keep the
- * repository's 7-day rule (TD-02), and only the seven packages are exempt from it.
- */
-export function installOptions(now: Date = new Date()): string {
-  const before = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  return [
-    '--no-audit',
-    '--no-fund',
-    '--ignore-scripts',
-    `--before=${before}`,
-    ...RELEASE_ORDER.map((name) => `--min-release-age-exclude=${name}`),
-  ].join(' ');
-}
-
-/** Differences between what npm installed, by its lockfile, and the recorded digests. */
-export function installedProblems(lockfile: unknown, digests: ReleaseDigests): string[] {
-  const { packages = {} } = (lockfile ?? {}) as {
-    packages?: Record<string, { resolved?: string; integrity?: string }>;
-  };
-  const problems: string[] = [];
-  for (const { name, integrity } of digests.packages) {
-    const copies = Object.entries(packages).filter(([path]) =>
-      `/${path}`.endsWith(`/node_modules/${name}`),
-    );
-    if (copies.length !== 1) {
-      problems.push(`${name} is installed ${String(copies.length)} times, expected once`);
-    }
-    for (const [, copy] of copies) {
-      if (copy.integrity !== integrity || copy.resolved?.startsWith(`${REGISTRY}/`) !== true) {
-        problems.push(`npm installed another ${name} than the verified one`);
-      }
-    }
-  }
-  return problems;
-}
-
-/** Install all seven from the registry, check their signatures, and use the CLI. */
-function installProblems(digests: ReleaseDigests): string[] {
-  const { version } = digests;
-  const project = mkdtempSync(join(tmpdir(), 'ys-verify-published-'));
-  const npm = (command: string): void => {
-    execSync(`npm ${command} ${REGISTRY_OPTIONS}`, { cwd: project, stdio: 'inherit' });
-  };
-  try {
-    writeFileSync(
-      join(project, 'package.json'),
-      `${JSON.stringify({ name: 'verify-published', private: true, type: 'module' }, null, 2)}\n`,
-    );
-    const specs = RELEASE_ORDER.map((name) => `${name}@${version}`).join(' ');
-    npm(`install ${installOptions()} ${specs}`);
-    const lockfile = readFileSync(join(project, 'package-lock.json'), 'utf8');
-    const problems = installedProblems(JSON.parse(lockfile), digests);
-    if (problems.length > 0) return problems;
-    npm('audit signatures');
-    return runCli(project, version);
-  } catch (error) {
-    return [`registry installation: ${(error as Error).message}`];
-  } finally {
-    rmSync(project, { recursive: true, force: true, maxRetries: 5 });
-  }
+/** Problems with what is still staged for a package, by the answer of `npm stage list`. */
+export function leftoverProblems(answer: unknown, stageId: string): string[] {
+  if (!Array.isArray(answer)) return ['npm did not list the staged versions'];
+  return (answer as unknown[]).map((item) => {
+    const { id, version, status } = (item ?? {}) as Record<string, unknown>;
+    const which = id === stageId ? 'the approved staging is' : 'another staging is';
+    return `${which} still listed: ${String(id)}, version ${String(version)}, status ${String(status)}`;
+  });
 }
 
 async function main(): Promise<void> {
-  const version = assertReleaseVersion(option('version'));
-  const runId = positiveInteger(option('run'), '--run');
-  const path = option('digests');
-  if (path === undefined) throw new Error('--digests <file> is required');
   const commit = commitId(option('commit'), '--commit');
+  const verifier = commitId(option('verifier'), '--verifier');
+  assertVerifierCheckout(verifier, commit);
+  const path = option('approval');
+  if (path === undefined) throw new Error('--approval <file> is required');
+  const approval = parseApprovalRecord(readFileSync(path, 'utf8'));
+  const { version, runId, runAttempt, packages } = approval;
+  if (approval.commit !== commit) {
+    throw new Error(`the approval record is for commit ${approval.commit}, expected ${commit}`);
+  }
+  const approvedBy = option('approved-by') ?? verifier;
+  if (approval.verifier !== approvedBy || approval.verifier === commit) {
+    throw new Error(
+      `the approval record is by verifier ${approval.verifier}, expected ${approvedBy}`,
+    );
+  }
   assertReleaseCommit(version, commit);
-  // The digests come from the run's artifact, so establish first that it is the release run.
   const runProblems = await releaseRunProblems(runId, version, commit);
   if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
-  const digests = parseReleaseDigests(readFileSync(path, 'utf8'));
-  if (digests.version !== version) throw new Error(`the digests are for ${digests.version}`);
   await assertTrustedRootCurrent();
 
+  console.log(`Release   v${version}, commit ${commit}`);
+  console.log(`Run       ${String(runId)}, attempt ${String(runAttempt)}`);
+  console.log(`Verifier  commit ${verifier}, approval by ${approval.verifier}`);
   const trust = loadTrustedRoot();
-  const expected = expectedRelease(version, commit, runId);
-  const problems: string[] = [];
-  for (const name of RELEASE_ORDER) {
-    const found = await publishedProblems(name, digests, expected, trust);
-    console.log(`${name}@${version}: ${found.length === 0 ? 'verified' : 'FAILED'}`);
-    problems.push(...found.map((problem) => `${name}: ${problem}`));
+  const expected = expectedRelease(version, commit, runId, runAttempt);
+  let failed = 0;
+  for (const { name, stageId, integrity, logIndex } of packages) {
+    const problems = await publishedProblems(
+      { name, version, integrity, logIndex },
+      expected,
+      trust,
+    );
+    try {
+      problems.push(...leftoverProblems(listStaged(name), stageId));
+    } catch (error) {
+      problems.push(`cannot list the staged versions: ${(error as Error).message}`);
+    }
+    if (problems.length > 0) failed++;
+    console.log(`\n${name}@${version}: ${problems.length === 0 ? 'verified' : 'FAILED'}`);
+    for (const problem of problems) console.log(`  ${problem}`);
+    console.log(`  stage id   ${stageId}`);
+    console.log(`  integrity  ${integrity}`);
+    console.log(`  log index  ${String(logIndex)}`);
   }
-  if (problems.length === 0) {
-    // The packages and their dependencies do not need the workflow's token.
-    delete process.env.GH_TOKEN;
-    problems.push(...installProblems(digests));
-  } else {
-    problems.push('nothing was installed, because the checks above failed');
-  }
-  if (problems.length > 0) {
-    console.error(`Release verification failed: ${String(problems.length)} problem(s)`);
-    for (const problem of problems) console.error(`  ${problem}`);
+  if (failed > 0) {
+    console.log(
+      `\nRELEASE VERIFICATION FAILED for ${String(failed)} of seven packages. See RELEASING.md, "Recovery".`,
+    );
     process.exitCode = 1;
     return;
   }
-  console.log(`All seven packages of ${version} are verified on the registry.`);
+  console.log(`\nAll seven published packages of ${version} are the approved ones.`);
 }
 
 if (isMain(import.meta.url)) {

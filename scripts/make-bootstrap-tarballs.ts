@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { PUBLISHED } from './check-packages.ts';
+import { PUBLISHED } from './package-manifest.ts';
 import { isMain } from './main-module.ts';
 import { REPOSITORY, tarballName } from './release-common.ts';
 

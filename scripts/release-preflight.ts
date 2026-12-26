@@ -16,7 +16,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PUBLISHED } from './check-packages.ts';
+import { PUBLISHED } from './package-manifest.ts';
 import { versionModules } from './generate-versions.ts';
 import { isMain } from './main-module.ts';
 import { githubApi, option, RELEASE_ORDER } from './release-common.ts';

@@ -3,14 +3,10 @@
  * (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6.7). It only reads; it never approves:
  *
  *   node scripts/verify-staged.ts --verifier <commit> --commit <commit>
- *     --digests <file> --record <file>
+ *     --digests <file> --record <file> --approval <new file>
  *
- * The release must not bring its own verifier, or a tampered release could approve itself. So
- * this runs from a separate clone at a commit that was reviewed before the release, named by
- * `--verifier`, and never at the release commit. The script imports nothing but Node.js and the
- * files next to it, so that clone needs no installation. It checks its own checkout, but that
- * only catches mistakes, because a tampered script could skip the check. The protection is that
- * the maintainer keeps the verifier's commit id outside GitHub and checks out exactly that.
+ * It runs from a separate clone at the pinned commit `--verifier`, never from the release
+ * (pinned-verifier.ts explains why).
  *
  * `--commit` is the release commit as the maintainer noted it when tagging. `--digests` holds
  * the digests from the summary of the release run's `verify` job, `--record` the stage record
@@ -20,14 +16,22 @@
  * Every package must have exactly one pending staged version, the recorded one, whose tarball
  * is byte for byte the checked tarball and has complete, valid provenance for this release
  * (scripts/provenance/verify.ts). One failure blocks all seven. A successful stage run or a
- * visible attestation is not enough. The result holds for the printed stage ids only.
+ * visible attestation is not enough. The result holds for the printed stage ids only. They are
+ * written to `--approval`, which verify-published.ts needs after the approval.
  */
-import { execSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 
 import { isMain } from './main-module.ts';
+import { tarballProblems } from './package-manifest.ts';
+import {
+  assertVerifierCheckout,
+  listStaged,
+  npm,
+  parseStageRecord,
+  type ApprovalRecord,
+  type StageRecord,
+} from './pinned-verifier.ts';
 import { fetchLogEntry } from './provenance/log-entry.ts';
 import {
   assertTrustedRootCurrent,
@@ -37,56 +41,18 @@ import {
 import { verifyProvenance } from './provenance/verify.ts';
 import {
   assertReleaseCommit,
-  assertReleaseVersion,
   CHECKOUT,
   commitId,
   expectedRelease,
-  git,
   integrityOf,
   option,
   parseReleaseDigests,
-  REGISTRY_OPTIONS,
-  RELEASE_ORDER,
   RELEASE_WORKFLOW,
   releaseRunProblems,
   REPOSITORY,
   sha512Hex,
   type ReleaseDigests,
 } from './release-common.ts';
-
-/** What the `publish` job of release.yml writes to its summary. */
-export interface StageRecord {
-  readonly version: string;
-  readonly runId: number;
-  readonly runAttempt: number;
-  readonly packages: ReadonlyArray<{
-    readonly name: string;
-    readonly stageId: string;
-    readonly logIndex: number;
-  }>;
-}
-
-const STAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-
-export function parseStageRecord(text: string): StageRecord {
-  const record = JSON.parse(text) as Partial<StageRecord>;
-  assertReleaseVersion(record.version);
-  if (!isCount(record.runId) || !isCount(record.runAttempt)) {
-    throw new Error('the stage record names no release run');
-  }
-  const names = (record.packages ?? []).map((item) => item.name);
-  if (JSON.stringify(names) !== JSON.stringify(RELEASE_ORDER)) {
-    throw new Error('the stage record does not list exactly the seven packages');
-  }
-  for (const { name, stageId, logIndex } of record.packages ?? []) {
-    if (!STAGE_ID.test(stageId) || !isCount(logIndex)) {
-      throw new Error(`the stage record has no valid entry for ${name}`);
-    }
-  }
-  return record as StageRecord;
-}
 
 /** The two read-only npm commands this check uses. */
 export interface StagedPackages {
@@ -137,7 +103,8 @@ export async function verifyStaged(
           problems.push(`staged ${key} is ${String(item[key])}, expected ${value}`);
         }
       }
-      integrity = integrityOf(staged.download(stageId));
+      const tarball = staged.download(stageId);
+      integrity = integrityOf(tarball);
       if (integrity !== digests.packages[index]?.integrity) {
         problems.push('the staged tarball is not the checked tarball');
       }
@@ -147,6 +114,7 @@ export async function verifyStaged(
         expected,
         trust,
       ));
+      problems.push(...tarballProblems(name, record.version, tarball));
     } catch (error) {
       problems.push((error as Error).message);
     }
@@ -155,31 +123,10 @@ export async function verifyStaged(
   return checks;
 }
 
-/**
- * npm through the shell (it is a script on Windows); arguments are fixed or validated. It runs
- * in an empty directory, and always against the registry on which the maintainer approves.
- */
-function npm<T>(command: string, read: (output: string, directory: string) => T): T {
-  const cwd = mkdtempSync(join(tmpdir(), 'ys-staged-'));
-  try {
-    const output = execSync(`npm ${command} ${REGISTRY_OPTIONS}`, {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['inherit', 'pipe', 'inherit'],
-    });
-    return read(output, cwd);
-  } finally {
-    rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
-  }
-}
-
 const stagedOnNpm: StagedPackages = {
-  list(name) {
-    if (!(RELEASE_ORDER as readonly string[]).includes(name)) throw new Error(`unknown ${name}`);
-    return npm(`stage list ${name} --json`, (output) => JSON.parse(output) as unknown);
-  },
+  list: listStaged,
+  // The id comes from the stage record, whose parser accepts only a UUID.
   download(stageId) {
-    if (!STAGE_ID.test(stageId)) throw new Error('invalid stage id');
     return npm(`stage download ${stageId}`, (_, directory) => {
       const [file, ...others] = readdirSync(directory);
       if (file === undefined || others.length > 0) throw new Error('npm downloaded no tarball');
@@ -188,19 +135,16 @@ const stagedOnNpm: StagedPackages = {
   },
 };
 
-/** Refuse to judge a release with its own scripts, or with others than the reviewed ones. */
-function assertVerifierCheckout(verifier: string, release: string): void {
-  if (verifier === release) {
-    throw new Error('the verifier must come from another commit than the release it judges');
+/** The path for the approval record: a new file, outside the clone, which must stay unchanged. */
+function newApprovalFile(): string {
+  const path = option('approval');
+  if (path === undefined) throw new Error('--approval <new file> is required');
+  const file = resolve(path);
+  if (existsSync(file)) throw new Error(`${file} exists already; name a new file`);
+  if (file.startsWith(`${CHECKOUT}${sep}`)) {
+    throw new Error('keep the approval record outside the verifier clone');
   }
-  const top = git('rev-parse', '--show-toplevel');
-  if (realpathSync.native(top) !== realpathSync.native(CHECKOUT)) {
-    throw new Error(`${CHECKOUT} is not a git checkout of its own`);
-  }
-  const head = git('rev-parse', 'HEAD');
-  if (head !== verifier) throw new Error(`this verifier is at ${head}, expected ${verifier}`);
-  const changes = git('status', '--porcelain', '--untracked-files=normal');
-  if (changes !== '') throw new Error(`this verifier has local changes:\n${changes}`);
+  return file;
 }
 
 async function main(): Promise<void> {
@@ -212,6 +156,7 @@ async function main(): Promise<void> {
   const commit = commitId(option('commit'), '--commit');
   const verifier = commitId(option('verifier'), '--verifier');
   assertVerifierCheckout(verifier, commit);
+  const approvalFile = newApprovalFile();
   const digests = parseReleaseDigests(file('digests'));
   const record = parseStageRecord(file('record'));
   assertReleaseCommit(record.version, commit);
@@ -237,8 +182,21 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  const approval: ApprovalRecord = {
+    version: record.version,
+    commit,
+    verifier,
+    runId: record.runId,
+    runAttempt: record.runAttempt,
+    packages: checks.map(({ name, stageId, integrity, logIndex }) => {
+      if (integrity === undefined) throw new Error(`no digest for ${name}`);
+      return { name, stageId, integrity, logIndex };
+    }),
+  };
+  writeFileSync(approvalFile, `${JSON.stringify(approval, null, 2)}\n`, { flag: 'wx' });
   console.log(`\nAll seven staged packages of ${record.version} passed every check.`);
   console.log('Approve exactly these stage ids, right away. Run this again after any delay.');
+  console.log(`Then run verify-published.ts with --approval ${approvalFile}`);
 }
 
 if (isMain(import.meta.url)) {

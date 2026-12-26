@@ -47,10 +47,17 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 
 import { miniSearchBanner } from './build-runtime-browser.ts';
 import { isMain } from './main-module.ts';
+import {
+  INTERNAL,
+  manifestProblems,
+  PUBLISHED,
+  readTarball,
+  type Manifest,
+  type PublishedPackage,
+} from './package-manifest.ts';
 import {
   digestProblems,
   digestTarballs,
@@ -60,7 +67,6 @@ import {
 } from './release-common.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPOSITORY = 'git+https://github.com/Mahipkaushal/yoursearch.git';
 
 /** Exact pins for the consumer projects (TD-31 D-12): already used by the repository. */
 export const CONSUMER_PINS = {
@@ -69,96 +75,6 @@ export const CONSUMER_PINS = {
   '@types/react': '19.3.3',
   '@types/node': '22.20.7',
 } as const;
-
-export interface PublishedPackage {
-  /** Folder under packages/. */
-  readonly dir: string;
-  readonly name: string;
-  /** Build-time packages declare engines.node (TD-01). */
-  readonly nodeEngine: boolean;
-  /** The CLI ships no declarations (no importable entry point). */
-  readonly declarations: boolean;
-  /** Source extensions tsc compiles (tsconfig.build.json `include`). */
-  readonly extensions: readonly string[];
-  /** Sources tsc does not compile (tsconfig.build.json `exclude`). */
-  readonly excluded: readonly string[];
-  /** Files besides package.json, README.md, LICENSE, CHANGELOG.md, and the compiled modules. */
-  readonly extras: readonly string[];
-  /** Generated file names (content-hashed chunks) also allowed under dist/. */
-  readonly generated?: RegExp;
-}
-
-export const PUBLISHED: readonly PublishedPackage[] = [
-  {
-    dir: 'core',
-    name: '@yoursearch/core',
-    nodeEngine: false,
-    declarations: true,
-    extensions: ['.ts'],
-    excluded: [],
-    extras: [],
-  },
-  {
-    dir: 'config',
-    name: '@yoursearch/config',
-    nodeEngine: true,
-    declarations: true,
-    extensions: ['.ts'],
-    excluded: [],
-    extras: ['schema/yoursearch.config.schema.json'],
-  },
-  {
-    dir: 'adapters',
-    name: '@yoursearch/adapters',
-    nodeEngine: true,
-    declarations: true,
-    extensions: ['.ts'],
-    excluded: [],
-    extras: [],
-  },
-  {
-    dir: 'indexing',
-    name: '@yoursearch/indexing',
-    nodeEngine: true,
-    declarations: true,
-    extensions: ['.ts'],
-    excluded: [],
-    extras: [],
-  },
-  {
-    dir: 'runtime-browser',
-    name: '@yoursearch/runtime-browser',
-    nodeEngine: false,
-    declarations: true,
-    extensions: ['.ts'],
-    excluded: ['worker.ts'],
-    extras: [
-      'THIRD_PARTY_NOTICES.md',
-      'dist/worker.js',
-      'dist/standalone/client.js',
-      'dist/standalone/worker.js',
-    ],
-    generated: /^dist\/standalone\/(?:chunk|local-executor)-[A-Z0-9]+\.js$/,
-  },
-  {
-    dir: 'ui',
-    name: '@yoursearch/ui',
-    nodeEngine: false,
-    declarations: true,
-    extensions: ['.ts', '.tsx'],
-    excluded: [],
-    extras: ['dist/styles.css', 'dist/base.css'],
-  },
-  {
-    dir: 'cli',
-    name: 'yoursearch',
-    nodeEngine: true,
-    declarations: false,
-    extensions: ['.ts'],
-    excluded: [],
-    extras: ['schema/yoursearch.config.schema.json'],
-  },
-];
 
 const toPosix = (path: string): string => path.split(sep).join('/');
 
@@ -186,136 +102,6 @@ export function expectedFiles(pkg: PublishedPackage, pkgDir: string): Set<string
     if (pkg.declarations) expected.add(`dist/${base}.d.ts`);
   }
   return expected;
-}
-
-/** Entries of a gzipped tar archive (ustar, with pax extended headers), path -> bytes. */
-export function readTarball(gzipped: Uint8Array): Map<string, Buffer> {
-  const data = gunzipSync(gzipped);
-  const entries = new Map<string, Buffer>();
-  const text = (start: number, length: number): string => {
-    const raw = data.subarray(start, start + length);
-    const end = raw.indexOf(0);
-    return raw.subarray(0, end === -1 ? raw.length : end).toString('utf8');
-  };
-  let offset = 0;
-  let paxPath: string | undefined;
-  while (offset + 512 <= data.length) {
-    if (data.subarray(offset, offset + 512).every((byte) => byte === 0)) break;
-    const name = text(offset, 100);
-    const size = Number.parseInt(text(offset + 124, 12).trim() || '0', 8);
-    const type = text(offset + 156, 1);
-    const prefix = text(offset + 345, 155);
-    const body = data.subarray(offset + 512, offset + 512 + size);
-    offset += 512 + Math.ceil(size / 512) * 512;
-    if (type === 'x') {
-      const match = /\d+ path=([^\n]*)\n/.exec(body.toString('utf8'));
-      paxPath = match?.[1];
-      continue;
-    }
-    if (type === 'g') continue;
-    const path = paxPath ?? (prefix === '' ? name : `${prefix}/${name}`);
-    paxPath = undefined;
-    if (type === '0' || type === '' || type === '\0') {
-      entries.set(path.replace(/^package\//, ''), Buffer.from(body));
-    }
-  }
-  return entries;
-}
-
-export interface Manifest {
-  readonly name?: string;
-  readonly version?: string;
-  readonly private?: boolean;
-  readonly license?: string;
-  readonly homepage?: string;
-  readonly bugs?: { readonly url?: string };
-  readonly repository?: {
-    readonly type?: string;
-    readonly url?: string;
-    readonly directory?: string;
-  };
-  readonly publishConfig?: { readonly access?: string };
-  readonly engines?: Record<string, string>;
-  readonly bin?: Record<string, string>;
-  readonly exports?: Record<string, unknown>;
-  readonly dependencies?: Record<string, string>;
-  readonly peerDependencies?: Record<string, string>;
-  readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>;
-  readonly devDependencies?: Record<string, string>;
-  readonly optionalDependencies?: Record<string, string>;
-}
-
-const INTERNAL = new Set(PUBLISHED.map((p) => p.name));
-
-/** Every string target of an `exports` or `bin` value. */
-function targets(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (value === null || typeof value !== 'object') return [];
-  return Object.values(value).flatMap(targets);
-}
-
-/** Problems with one packed manifest. */
-export function manifestProblems(
-  pkg: PublishedPackage,
-  manifest: Manifest,
-  version: string,
-  files: ReadonlySet<string>,
-): string[] {
-  const problems: string[] = [];
-  const add = (message: string): void => {
-    problems.push(`${pkg.name}: ${message}`);
-  };
-  if (manifest.name !== pkg.name) add(`name is ${String(manifest.name)}`);
-  if (manifest.version !== version)
-    add(`version ${String(manifest.version)} is not the lockstep ${version}`);
-  if (manifest.private !== undefined) add('"private" is set');
-  if (manifest.license !== 'MIT') add(`license is ${String(manifest.license)}`);
-  const repo = manifest.repository;
-  if (repo?.type !== 'git' || repo.url !== REPOSITORY || repo.directory !== `packages/${pkg.dir}`) {
-    add(`repository is ${JSON.stringify(repo)}`);
-  }
-  if (
-    manifest.homepage !==
-    `https://github.com/Mahipkaushal/yoursearch/tree/main/packages/${pkg.dir}#readme`
-  ) {
-    add(`homepage is ${String(manifest.homepage)}`);
-  }
-  if (manifest.bugs?.url !== 'https://github.com/Mahipkaushal/yoursearch/issues')
-    add('bugs.url missing');
-  const scoped = pkg.name.startsWith('@');
-  if (scoped && manifest.publishConfig?.access !== 'public')
-    add('publishConfig.access is not "public"');
-  if (!scoped && manifest.publishConfig !== undefined) add('unexpected publishConfig');
-  const engine = manifest.engines?.node;
-  if (pkg.nodeEngine ? engine !== '>=22.18' : engine !== undefined)
-    add(`engines.node is ${String(engine)}`);
-  for (const field of [
-    'dependencies',
-    'peerDependencies',
-    'devDependencies',
-    'optionalDependencies',
-  ] as const) {
-    for (const [dep, spec] of Object.entries(manifest[field] ?? {})) {
-      if (/^(?:workspace|catalog):/.test(spec)) add(`${field}.${dep} is "${spec}"`);
-    }
-  }
-  for (const [dep, spec] of Object.entries(manifest.dependencies ?? {})) {
-    if (INTERNAL.has(dep) && spec !== version)
-      add(`dependency ${dep} is "${spec}", not exactly ${version}`);
-  }
-  for (const [dep, spec] of Object.entries(manifest.peerDependencies ?? {})) {
-    if (INTERNAL.has(dep) && spec !== `^${version}`)
-      add(`peer ${dep} is "${spec}", not ^${version}`);
-  }
-  if (pkg.dir === 'ui') {
-    if (manifest.peerDependencies?.react !== '^18.3 || ^19') add('react peer changed');
-    if (manifest.peerDependenciesMeta?.react?.optional !== true) add('react peer is not optional');
-    if (manifest.peerDependencies?.['react-dom'] !== undefined) add('unexpected react-dom peer');
-  }
-  for (const target of [...targets(manifest.exports), ...targets(manifest.bin)]) {
-    if (!files.has(target.replace(/^\.\//, ''))) add(`target ${target} is not in the tarball`);
-  }
-  return problems;
 }
 
 /** Problems with one tarball's file list and contents (manifest excluded). */
