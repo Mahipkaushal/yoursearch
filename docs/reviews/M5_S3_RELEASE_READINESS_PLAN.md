@@ -1169,14 +1169,23 @@ Also fixed: the tag lookup matched other refs whose names end the same way; padd
 - After that, 62 changes stay unnoticed. Three of them (a changed, missing, or extra tarball) are caught by `check-packages.test.ts`, which was not part of the run. The others were read one by one: 42 are in `scripts/provenance/`, 17 in the scripts. As far as that reading goes, none lets wrong evidence pass: another check rejects the same input, or the script stops with a less clear error. For malformed certificates it was confirmed that OpenSSL refuses them first.
 - This kind of test finds checks that nobody would miss. It cannot find a check that was never written.
 
-**Checks.** Locally on Windows, all of these passed: format, lint, types, dependency boundaries, licenses, audit, all Vitest tests, bundle sizes, the publishing build, and `check-packages` with its installs. The check of the trusted root also passed against Sigstore's live repository, and it failed as it should with a clock set after the metadata's expiry. A new full CI run, with macOS and the determinism comparison, is needed for these commits.
+**Checks.** Locally on Windows, all of these passed: format, lint, types, dependency boundaries, licenses, audit, all Vitest tests, bundle sizes, the publishing build, and `check-packages` with its installs. The check of the trusted root also passed against Sigstore's live repository, and it failed as it should with a clock set after the metadata's expiry.
+
+**Full CI.** The maintainer started the full tier on `892d3b2`, the commit with all fixes: run [51843615225](https://github.com/Mahipkaushal/yoursearch/actions/runs/51843615225). It passed on the first attempt, with no failed or skipped jobs:
+
+- the tests on Linux, Windows, and macOS, each with Node.js 22 and 24;
+- the browser tests, the package-content checks, and the cross-platform determinism comparison (Linux and Node.js 24 for the first two).
+
+This run tests the verifier with synthetic evidence and recorded public packages only. **The release workflows (`release.yml`, `release-verify.yml`) have not been run on GitHub.** Tests only check their files and scripts.
 
 **What remains:**
 
-- **U-14 and U-15 stay open.** No package of this project has been verified, staged or published. The evidence for this project's own identity, with its ids, tag, and environment, is synthetic.
+- **U-14 stays open.** No package of this project has passed real provenance verification, and none has been staged or published. The evidence for this project's own identity, with its ids, tag, and environment, is synthetic.
+- **U-15 stays open.** The verifier is not accepted until the maintainer approves it explicitly. Neither this review nor the CI result is that approval.
 - The verifier clone protects the check only if the maintainer really takes both commit ids from a note outside GitHub. The script cannot prove its own integrity.
 - The first pin is the commit accepted with U-15. Nothing independent of the maintainer's review vouches for it.
-- The verification **after** the approval runs from `main`, which contains the release, so it is not independent of it.
+- **The verification after the approval is not independent.** It currently runs from `main`, which contains the release that it verifies. A separately pinned verifier is still required for it before the first release. This is not implemented.
+- **The environment claim in the certificate proves no approval.** It identifies the environment that the job named, not that GitHub enforced protection rules or that a person approved.
 - Metadata of Sigstore's repository can be withheld until its signed timestamp expires, about a week. No state is kept between runs, so an older file that is still valid is not noticed.
 - Only the current version of Sigstore's log and P-256 keys are supported. If npm moves to another log, every verification fails until the verifier is extended.
 - Provenance shows which job of which commit staged the bytes. It does not show that the build before it was clean.
