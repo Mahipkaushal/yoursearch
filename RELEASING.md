@@ -10,6 +10,8 @@ Rules that never bend:
 - **No release is complete until `scripts/verify-published.ts` passed for all seven packages after the approval.** Until then: no GitHub Release, no announcement, and no "released" in any document. Nothing replaces it: not npm's page, not `npm audit signatures`, and not the **Published install check** workflow, which runs the release's own code.
 - **Run both scripts only from the [verifier clone](#the-verifier-clone), never from the release's own files or from `main`.** Otherwise a tampered release could bring a verifier that approves it.
 - **Approve only the stage ids it printed, right after it passed.** The result says nothing about any other staging.
+- **The seven packages are one release.** Approving or publishing only some of them, `@yoursearch/core` first for example, is neither a completed nor a verified YourSearch release.
+- **The first staging is for verification only.** It ends before any approval; see [First staging](#first-staging-verification-only).
 - Never run `changeset publish`, `changeset git-tag`, `npm publish`, or `pnpm publish`. Direct publishing is not pre-authorized, not even as a fallback.
 - Every publication needs the maintainer's explicit authorization, and so do the npm organization, the bootstrap (phase A), and the trusted publishers.
 - Stay logged in to npm only while a step needs it. Then run `npm logout`, and check that `~/.npmrc` holds no token. A logged-in session can publish.
@@ -18,10 +20,10 @@ Rules that never bend:
 
 These block the first approval. Close each one in TD-31, not here.
 
-| Gate | What is missing                                                                                                                                                                                                      |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| U-15 | The maintainer's acceptance of how the verifier checks Sigstore evidence: own code on `node:crypto`, and a pinned copy of Sigstore's trusted root (`scripts/provenance/`)                                            |
-| U-14 | Proof that the verifier works on this project's own staged packages. Only the first stage run can give it, so **the first staged release is for verification only** until all seven packages pass the complete check |
+| Gate | What is missing                                                                                                                                                                                                                                          |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| U-15 | The maintainer's acceptance of the verifier (`scripts/provenance/`, own code on `node:crypto`): its exact commit, its trust anchor and how it is pinned, its known limits, and what the first staging showed. All conditions: release plan, section 19.8 |
+| U-14 | Proof that the verifier works on this project's own staged packages. Only the first stage run can give it, so **the first staged release is for verification only** until all seven packages pass the complete check                                     |
 
 ## One-time setup
 
@@ -42,7 +44,7 @@ The exact settings are in the release plan, section 9 (M-0 to M-9).
 
 The checks before and after the approval are worth something only if the release cannot change them. So both run from a separate clone, at a commit that was reviewed on its own before the release.
 
-1. When gate U-15 is accepted, write down the full id of the accepted commit **outside GitHub** (in a password manager, for example). This note is the pin. Git guarantees that a commit id always means the same files.
+1. Before the first staging, confirm which reviewed commit is the verifier, and write down its full id **outside GitHub** (in a password manager, for example). This note is the pin. Git guarantees that a commit id always means the same files. Until gate U-15 is accepted, the pin is only a candidate: it may be used for the [first staging](#first-staging-verification-only), but not for an approval. If the verifier changes after that, review and pin the new commit, and repeat the check of the staged packages with it.
 2. Make the clone, outside any other checkout:
 
    ```sh
@@ -91,7 +93,7 @@ Example version: `0.1.0`.
 
 ### First release only: bootstrap, phase B
 
-Do this on the day of the release. A new trusted publisher expires if nothing is published within **2 days**, so staging and approval must both finish in that window.
+Do this on the day of the first staging. A new trusted publisher expires if nothing is published within **2 days**, and npm does not document whether a staging counts. So plan for the staging and the approval to finish in that window, but never skip the stop in [First staging](#first-staging-verification-only) to meet it. An expired trusted publisher can be created again (see [Recovery](#recovery)).
 
 1. Check again that the `npm-publish` environment has all its protections. Then `npm login`.
 2. For each package, configure the trusted publisher, for staging only (confirm the options with `npm trust --help` first, and never use `--allow-publish`):
@@ -104,7 +106,32 @@ Do this on the day of the release. A new trusted publisher expires if nothing is
 
 3. `npm stage reject <id>` for each placeholder. `npm stage list <package>` must then show nothing pending for any of the seven.
 
+### First staging: verification only
+
+The first real staging tests the process. **It is not an authorization to publish**, and nothing in it leads to an approval by itself. How npm stages packages of this project has not been observed yet.
+
+1. Finish everything in [Preparing a release](#preparing-a-release), and phase B above.
+2. Stage only after the maintainer has explicitly authorized this staging, and always all seven packages.
+3. Do steps 1 to 5 of [Staging and verifying](#staging-and-verifying).
+4. **Stop. Approve nothing**, although the script prints that the stage ids can be approved right away. Run `npm logout` when the observations below are complete.
+5. Record in TD-31 what npm really did:
+
+   | Question                                                   | How to answer it                                                                                                                                                                                                                                                                    |
+   | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Can all seven packages be staged as expected?              | The `publish` job passed, the stage record names all seven, and `npm stage list <package>` shows each of them                                                                                                                                                                       |
+   | Do the stage ids and digests match the verifier's records? | Compare `approval.json` with `stage-record.json` and `digests.json`                                                                                                                                                                                                                 |
+   | Is the provenance evidence there, and does it stay there?  | `verify-staged.ts` passed for all seven, and passes again some hours later with a new `--approval` file                                                                                                                                                                             |
+   | Does npm's list of stagings behave as the scripts assume?  | The rejected placeholders disappeared from it, and each package then shows exactly one staging. That an **approved** staging disappears too cannot be seen before an approval: record it as open                                                                                    |
+   | Does the verifier reject altered or substituted packages?  | Run it with a copy of `digests.json` in which the `integrity` values of two packages are exchanged, then with a copy of `stage-record.json` in which two `stageId` values are exchanged. Each run must end with `BLOCKED` and write no approval record. This changes nothing on npm |
+   | Does the verifier reject missing or unexpected packages?   | Only the automated tests show this, because a real case would need another change on npm. If the stagings are rejected in the end, run the script once more: it must report 0 pending versions for each package                                                                     |
+
+6. Report every difference from what this runbook or the scripts expect, and settle it before going on. If the stagings cannot be used, reject all seven.
+
+Going on to the approval is a separate decision. It needs both [open gates](#open-gates) closed and the maintainer's explicit authorization. Then continue with step 7 of [Staging and verifying](#staging-and-verifying), which runs the check again.
+
 ## Staging and verifying
+
+All seven packages go through these steps together. There is no partial release: both checks expect the complete set.
 
 1. Run the **Release** workflow **on the tag** `v0.1.0` with `mode: stage`. When `publish` waits, check the tag and the commit, then approve the deployment. The run stages the seven packages; nothing is public yet.
 2. From the run's summary, save two JSON blocks outside the repository: the digests as `digests.json` (job `verify`), and the stage record as `stage-record.json` (job `publish`).
@@ -121,14 +148,17 @@ Do this on the day of the release. A new trusted publisher expires if nothing is
    Only if all seven pass, the script writes `approval.json`: the stage id, digest, and log entry of each package. **Keep this file**, outside the repository and the clone. The check after the approval needs it, and nothing else can replace it once the packages are live.
 
 4. **If anything is rejected, approve nothing** and go to [Recovery](#recovery). Compare the commit and the run it printed with your notes and with the run you approved.
-5. **First release:** passing here is what U-14 asks for. Record the result in TD-31, and approve only after the maintainer has closed both open gates.
-6. If more than a few minutes have passed, run the check again with a new `--approval` file, and delete the older one. Then approve each package by the **stage id it printed**. npm asks for two-factor authentication each time:
+5. Read the complete output and `approval.json`. All seven packages must be there and `verified`, each with the right name and version, the stage id from `stage-record.json`, the digest (`integrity`) from `digests.json`, and a log index with its signing time, which is the provenance evidence.
+6. **First release: stop here** and go back to [First staging](#first-staging-verification-only). Passing for all seven is what U-14 asks for. Record the result in TD-31.
+7. Approve only when all seven passed, both gates are closed, and the maintainer has authorized this publication. If more than a few minutes have passed, run the check again with a new `--approval` file, and delete the older one. Then approve each package by the **stage id it printed**. npm asks for two-factor authentication each time:
 
    ```sh
    npm stage approve <stage id> --registry=https://registry.npmjs.org
    ```
 
-   The order is `@yoursearch/core`, `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, `@yoursearch/runtime-browser`, `@yoursearch/ui`, `yoursearch`, so that no live package needs one that is not live. Approve on npmjs.com instead only if the page shows the same stage id. Check that all seven went live.
+   npm approves every staged version on its own. A batch approval is not atomic either: one version can fail while the others go live. So approve **all seven in one session**, and do not stop at a part of them. After the first approval, do not count on running `verify-staged.ts` again: it expects all seven to be staged.
+
+   Within that session, go through them in this order, so that no live package needs one that is not live: `@yoursearch/core`, `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, `@yoursearch/runtime-browser`, `@yoursearch/ui`, `yoursearch`. This is only the order of the approvals, not a release of core before the rest. Approve on npmjs.com instead only if the page shows the same stage id. Check that all seven went live. If not, see [Recovery](#recovery).
 
 Stay logged in: the check after the approval needs it.
 
@@ -161,7 +191,7 @@ Stay logged in: the check after the approval needs it.
 | "cannot check that the pinned trusted root is current"                        | Sigstore could not be reached, or its signed metadata was expired or invalid. Run it again later. If it stays, approve nothing and look for an announcement by Sigstore                                                                                                                                   |
 | The fix needs a new commit                                                    | See [Moving a tag](#moving-a-tag)                                                                                                                                                                                                                                                                         |
 | A trusted publisher expired                                                   | Delete it and create it again. That starts a new 2-day window                                                                                                                                                                                                                                             |
-| Only some of the seven are live                                               | Approve the rest: they passed the same check. If one cannot be approved, deprecate the live ones where appropriate, and release a new version of all seven                                                                                                                                                |
+| Only some of the seven are live                                               | This is not a release yet, and `verify-published.ts` fails until all seven are live. Approve the rest: they passed the same check. If one cannot be approved, deprecate the live ones where appropriate, and release a new version of all seven                                                           |
 | `verify-published.ts` finds **missing or invalid provenance**                 | The release verification has failed. Never waive it. Record it in TD-31, deprecate the affected versions where appropriate, and publish a corrective release under a new version. If npm drops the provenance of staged versions in general, staging again does not help, and another path needs approval |
 | `verify-published.ts` finds other bytes, another manifest, or a newer version | **Stop, and treat it as an attack until you know better.** Somebody or something else published. Deprecate the affected versions, check the npm account, its tokens, and the trusted publishers, and record it in TD-31                                                                                   |
 | `verify-published.ts` still lists a staging                                   | The approved one: its approval did not go through, so look at it on npmjs.com. Another one: approve nothing, find out who staged it, and reject it. If npm lists approved stagings in general, the script needs a reviewed change; do not skip the check                                                  |
@@ -185,7 +215,11 @@ The corrected commit goes through a pull request, a new full CI run, and a new d
 
 ### Updating the trusted root
 
-`scripts/provenance/trusted-root.json` says which Sigstore keys and certificates are trusted. The scripts ask Sigstore's repository which file is current, check the signatures and expiry dates of the answer, and stop when it is another one. They never adopt it by themselves. To update it:
+`scripts/provenance/trusted-root.json` says which Sigstore keys and certificates are trusted. The scripts ask Sigstore's repository which file is current, check the signatures and expiry dates of the answer, and stop when it is another one. They never adopt it by themselves.
+
+**Known limit (P2, open until the maintainer accepts it with U-15):** the scripts give no complete TUF rollback protection. They check signatures and expiry dates in every run, but they remember nothing between runs. So they cannot notice when somebody serves them older metadata that is still valid, although newer metadata exists. The release plan, section 19.8, explains the risk and what a later milestone should add.
+
+To update the trusted root:
 
 1. Get the new `trusted_root.json` target with a TUF client that checks the repository's signatures. A plain download proves nothing. The pinned copy was authenticated with the client that npm bundles (release plan, section 19).
 2. Review what changed: added logs or authorities, and end dates on old ones. Compare it with Sigstore's announcements.
