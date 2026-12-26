@@ -322,8 +322,10 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
  maintainer: local verify-staged script (sha512 of each staged tarball vs the recorded values;
              complete attestation verification: inclusion proof, signature, certificate chain,
              issuer, workflow identity, tag, commit, digest); blocked until that verifier is tested
- maintainer: npm batch approval with 2FA on npmjs.com       (versions go live); npm logout
- maintainer: release-verify.yml dispatch (version, release run id) (registry checks, including provenance; read-only)
+ maintainer: npm batch approval with 2FA on npmjs.com       (versions go live)
+ maintainer: local verify-published script, from the pinned verifier clone (section 19.7): MANDATORY,
+             all seven on npm are the approved stagings, with valid provenance; npm logout
+ maintainer: release-verify.yml dispatch (version, release commit, release run id) (installation check only; read-only)
  maintainer: GitHub Release from tag v0.1.0
 ```
 
@@ -489,10 +491,12 @@ publish:
 
   **Missing or invalid evidence for any package blocks approval of all seven.** The stagings are rejected and the next step is decided. An npm version that changes the statement's layout also fails this check: it fails closed.
 - **The first staged release is a verification-only gate (amendment 3, maintainer decision).** It stays unapproved until all seven packages pass the complete verification above. Successful staging, or an attestation that is merely visible (in npm, the job log, or the transparency log), is never sufficient for approval. If the verification cannot be completed, the stagings are rejected.
-- **After approval (amendment 3, maintainer decision):** `release-verify.yml` must confirm that the registry still associates the provenance with each package, by the **same complete cryptographic verification** as before approval (section 6.8). If it is missing or invalid, the **release verification has failed**. It is never waived silently: the finding is recorded, the affected versions are deprecated where appropriate, and a corrective release follows (section 6.11).
+- **After approval (amendment 3, maintainer decision; how it runs was replaced by section 19.7):** the pinned verifier (originally `release-verify.yml`) must confirm that the registry still associates the provenance with each package, by the **same complete cryptographic verification** as before approval (section 6.8). If it is missing or invalid, the **release verification has failed**. It is never waived silently: the finding is recorded, the affected versions are deprecated where appropriate, and a corrective release follows (section 6.11).
 - **Direct publishing is not pre-authorized (amendments 2 and 3).** If the registry turns out to drop provenance from staged versions in general (U-1), a corrective release through the same staged path would lose it too. The alternative, a trust configuration that allows direct publish with `npm publish --provenance --access public` (documented to attach provenance [N1]), leaves the GitHub environment approval as the only human gate. It needs a separate maintainer approval at that point.
 
 ### 6.8 Workflow 5: post-publication verification (`release-verify.yml`)
+
+> **Replaced by section 19.7 (2026-12-26).** The verification after the approval is no longer a workflow. The maintainer runs `verify-published.ts` from the pinned verifier clone, and no release is complete without it. `release-verify.yml` remains as an installation check only, with the script `check-published-install.ts`. The rest of this section describes the first version.
 
 It is separate, because the versions go live only after the maintainer approves the stagings on npmjs.com.
 
@@ -549,7 +553,7 @@ Steps:
 5. `node scripts/verify-staged.ts` (V-12): the seven OIDC stagings exist, nothing else is pending, each staged tarball's sha512 equals the value recorded by the release run (V-5), and each passes the complete attestation verification for that exact digest, repository, workflow, tag, and commit (amendment 3, section 6.7). Without a complete, tested verifier this step cannot pass. The first staged release exists only to be verified here: successful staging or a visible attestation is not enough (section 6.7).
 6. Approve the seven stagings with 2FA, by the stage ids that step 5 printed (section 19.6), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. Otherwise reject them and decide the next step (the direct-publish fallback needs a separate approval).
 7. `npm logout`; confirm `~/.npmrc` holds no token.
-8. `release-verify.yml` with `version` and `release_run_id`, the same day. If it fails, follow section 6.11. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
+8. `verify-published.ts` from the pinned verifier clone, right after the approval and before step 7's logout (section 19.7). **Mandatory:** the release is not complete without it. Then `release-verify.yml`, which only checks the installation. If either fails, follow section 6.11. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
 
 Alternatives (section 16, S3-D6):
 
@@ -623,7 +627,7 @@ Alternatives (section 16, S3-D6):
 | Staged tarballs equal the recorded sha512 before approval (V-12) | maintainer's local `verify-staged.ts` | hard (by procedure) |
 | Provenance generated (`--provenance`, V-2) | `release.yml` publish | hard |
 | Before approval: complete attestation verification (inclusion proof, signature, certificate chain, issuer, workflow identity) for the exact digest, repository, workflow, tag, and commit (amendment 3) | maintainer's local `verify-staged.ts` | hard (by procedure); blocks approval. **Not implemented:** approval is blocked until it is complete and tested |
-| After approval: the registry serves valid provenance for all seven; `npm audit signatures` in addition (amendment 3) | `release-verify.yml` | hard; a failure needs deprecation where appropriate and a corrective release |
+| After approval: the registry serves valid provenance for all seven, from the approved stagings (amendment 3, section 19.7); `npm audit signatures` in addition | `verify-published.ts` in the pinned verifier clone; `release-verify.yml` for `npm audit signatures` | hard; a failure needs deprecation where appropriate and a corrective release |
 | `npm-publish` environment protections present (amendment 3) | `release.yml` preflight | hard in `stage` mode |
 | No publish command outside the publish job (V-7) | workflow test in Vitest | hard |
 | SHA-pinned actions; "Require actions to be pinned" setting | workflows; repository setting (M-4) | hard (after M-4) |
@@ -716,9 +720,9 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | M-9 | Dependency graph | Settings > Security and quality > Advanced Security > Dependency graph: confirm enabled (Dependabot and any later dependency review rely on it) | With S3-D14 | - |
 | M-10 | **First-publication bootstrap** (needs S3-D6) | Section 6.9. Phase A: `make-bootstrap-tarballs.ts`, `npm stage publish --access public --tag bootstrap` x7 of the code-free placeholders, `npm stage list`, `npm logout`. Phase B: `npm trust github ... --allow-stage-publish` x7, `npm stage reject` x7 of the placeholders, `npm stage list` empty | Phase A: after M-3, authorized separately, before the merge to `main` (amendment 2). Phase B: release day, before the stage run | first publish |
 | M-11 | Trusted publishers | Part of M-10 phase B step 2: `release.yml`, `Mahipkaushal/yoursearch`, environment `npm-publish`, stage only. **The stage run and the approval must both finish within 2 days** (V-4) | Release day | publish |
-| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings with 2FA by their verified stage ids (section 19.6), in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15); `npm logout` | Each release | going live |
+| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings with 2FA by their verified stage ids (section 19.6), in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15). Then run `verify-published.ts` from the same clone, which must pass for all seven (section 19.7); `npm logout` | Each release | going live |
 | M-13 | Disallow tokens | Each package > Settings > Publishing access > "Require two-factor authentication and disallow tokens" | After `0.1.0` is live | - |
-| M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | After `release-verify.yml` | - |
+| M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | Only after `verify-published.ts` passed from the pinned verifier clone (section 19.7), and after `release-verify.yml` | - |
 | M-15 | Dispatches and merges | Full CI dispatch on the release commit (IST morning, TD-27); `release.yml` dry-run, then stage; `release-verify.yml`; merging the milestone PR and the version PR | Release sequence | - |
 | M-16 | Decisions | **Done 2026-12-25** (amendments 2 and 3, sections 16.1 and 16.2). What remains is the separate authorizations listed in section 16.2 | - | - |
 
@@ -783,7 +787,7 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | --- | --- |
 | `release.yml` dry-run green on `main` (verify, node-lanes, rehearsal), first as a pipeline check after the merge, then as the release candidate on the version-PR commit (amendment 3) | the merge; the version PR |
 | Bootstrap phase A (any time after the org) | M-0, M-3, M-10 |
-| Bootstrap phase B, stage run, `verify-staged.ts` match, approvals, `release-verify.yml` green: integrity equal, valid provenance served for all seven, `npm audit signatures` clean | M-5, M-10, M-11, M-12 |
+| Bootstrap phase B, stage run, `verify-staged.ts` match, approvals, `verify-published.ts` passed from the pinned verifier clone (section 19.7), `release-verify.yml` green: integrity equal, valid provenance served for all seven, `npm audit signatures` clean | M-5, M-10, M-11, M-12 |
 | The GitHub Release | M-14 |
 
 ## 12. Outstanding Engineering Decisions
@@ -1184,9 +1188,52 @@ This run tests the verifier with synthetic evidence and recorded public packages
 - **U-15 stays open.** The verifier is not accepted until the maintainer approves it explicitly. Neither this review nor the CI result is that approval.
 - The verifier clone protects the check only if the maintainer really takes both commit ids from a note outside GitHub. The script cannot prove its own integrity.
 - The first pin is the commit accepted with U-15. Nothing independent of the maintainer's review vouches for it.
-- **The verification after the approval is not independent.** It currently runs from `main`, which contains the release that it verifies. A separately pinned verifier is still required for it before the first release. This is not implemented.
+- **The verification after the approval was not independent.** At `892d3b2` it ran from `main`, which contains the release that it verifies. *Implemented since, section 19.7.*
 - **The environment claim in the certificate proves no approval.** It identifies the environment that the job named, not that GitHub enforced protection rules or that a person approved.
 - Metadata of Sigstore's repository can be withheld until its signed timestamp expires, about a week. No state is kept between runs, so an older file that is still valid is not noticed.
 - Only the current version of Sigstore's log and P-256 keys are supported. If npm moves to another log, every verification fails until the verifier is extended.
 - Provenance shows which job of which commit staged the bytes. It does not show that the build before it was clean.
 - The answers of the live `npm stage` commands, approval by stage id included, are known from npm's source and documentation only. That a stage id always means the same bytes is an assumption.
+
+### 19.7 Independent verification after the approval (2026-12-26)
+
+The maintainer made this a condition for every release and authorized its implementation. Before, the check after the approval was a workflow on `main`, with verifier code that the release itself could have changed.
+
+**How it works now**
+
+1. `verify-staged.ts` checks the seven stagings from the pinned verifier clone, as before. Only if all pass, it writes an **approval record** to a new file outside the clone: version, release commit, run, attempt, verifier commit, and for each package the stage id, the SHA-512 of the staged tarball, and the transparency-log index of its attestation.
+2. The maintainer approves those stage ids.
+3. `verify-published.ts` runs from the same clone: `--verifier`, `--commit` (both from the maintainer's note), and `--approval`. It needs only Node.js, git, and npm, installs nothing, and runs nothing of the release.
+4. Only then come the installation check (`release-verify.yml`) and the GitHub Release.
+
+**What `verify-published.ts` requires**
+
+| Subject | Requirement |
+| --- | --- |
+| Verifier | An own git checkout at the pinned commit, without local changes, and not the release commit (`scripts/pinned-verifier.ts`, the same code for both checks) |
+| Release | The tag is on the noted commit, here and on GitHub, and the commit is on `main`. The run is the successful `release.yml` run on that tag |
+| Approval record | Complete, for this commit, by this verifier (or by one that the maintainer names with `--approved-by`), and never by the release commit |
+| Trusted root | Current, by Sigstore's signed metadata |
+| Each package: bytes | The downloaded tarball and the registry's `dist.integrity` both have the approved digest |
+| Each package: provenance | Exactly one attestation, which passes the complete verification of section 6.7 for the approved run **and attempt**, and is **the approved log entry** |
+| Each package: manifest | The manifest in the tarball is right for this package and version. The registry serves the same name, version, dependencies, peers, bin, engines, and scripts, and no install script |
+| Each package: registry | The version is `latest`, no newer release version exists, and nothing of the package is left in staging |
+
+Anything that cannot be established counts as a failure, and one failure fails the release. `verify-staged.ts` now checks the manifest too, so that a manifest that this verifier refuses is found before the approval and not after it.
+
+**Tests**
+
+- `release-entry-points.test.ts` runs both verifiers as programs, in a clone without dependencies. Both refuse a wrong or short pin, the release commit as verifier, local changes, a copy inside another checkout, a moved tag, a commit that is not on `main`, a failed or unknown run, and a trusted root that is not current or cannot be checked. `verify-published.ts` also fails for a missing, substituted, modified, or badly signed package, another digest, log entry, or attempt, a staging that is left, an npm that does not answer, and a record that is missing, damaged, or for something else. A test also hands the record that `verify-staged.ts` wrote to `verify-published.ts`.
+- `release-verification.test.ts` covers the parts: each field of the record, each field of the registry's manifest, newer versions, and genuine provenance of another staging.
+- `workflows.test.ts` forbids workflows to run either verifier.
+- **On the live registry,** with a genuine package of another project (`@biomejs/biome` 2.6.12): the bytes, the manifest comparison, and the provenance passed. Another digest, log entry, or commit was rejected, and so was a package that does not exist. For eight packages of other projects, the registry's manifest fields equalled those in the tarball.
+- **Mutation test,** as in section 19.6, for the five changed files: 110 changes. The first run caught 85. Most of the others were rules for the packed manifest that had no test, which they have now. 15 stay unnoticed. Read one by one, they are variants of the tar format, and guards after which the next line fails anyway (a missing option, for example).
+
+**What this does not show**
+
+- **U-14 and U-15 stay open.** No package of this project has been staged, published, or verified. The maintainer has not accepted the verifier. The pin does not exist until then.
+- **How npm behaves after an approval is not known from evidence.** The check assumes that an approved staging disappears from `npm stage list`, and that npm publishes the attestation of the staging unchanged. If either is wrong, the check fails for a good release. That is the safe direction, but the script would then need a reviewed change after the packages are live. npm's source shows that a listed staging has a `status`; its values are not documented.
+- The public registry does not show stage ids. The link from a stage id to a published package is the approval record: the stage id's bytes and log entry were checked before the approval, and must be found again after it. The two checks trust npm that the id they saw is the one that was approved.
+- The approval record is an ordinary file of the maintainer. Changing it cannot make a package pass that the release run did not sign, because the provenance is verified again. Whoever controls the maintainer's computer can defeat both checks.
+- The check looks at one moment. It does not watch the registry afterwards.
+- Installation is still tested by code from `main`. It proves nothing about the origin of the packages.

@@ -2,12 +2,13 @@
 
 This is the maintainer's runbook. The reasons behind each step are in [TECHNICAL_DECISIONS TD-31](docs/TECHNICAL_DECISIONS.md) and the [release plan](docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md).
 
-How a release works: seven packages share one version and one tag. GitHub Actions builds, checks, and packs them once, then **stages** exactly those tarballs on npm through trusted publishing, with provenance and without any npm token. A staged version is not public. The maintainer verifies the staged packages locally, with a verifier that does not come from the release, and approves them with two-factor authentication.
+How a release works: seven packages share one version and one tag. GitHub Actions builds, checks, and packs them once, then **stages** exactly those tarballs on npm through trusted publishing, with provenance and without any npm token. A staged version is not public. The maintainer verifies the staged packages locally, with a verifier that does not come from the release, and approves them with two-factor authentication. The same pinned verifier then checks what npm really published. Only after that is the release complete.
 
 Rules that never bend:
 
 - **Approve nothing unless `scripts/verify-staged.ts` passed for all seven packages.** A green stage run, or an attestation you can see on npm or in the log, is not enough.
-- **Run it only from the [verifier clone](#the-verifier-clone), never from the release's own files.** Otherwise a tampered release could bring a verifier that approves it.
+- **No release is complete until `scripts/verify-published.ts` passed for all seven packages after the approval.** Until then: no GitHub Release, no announcement, and no "released" in any document. Nothing replaces it: not npm's page, not `npm audit signatures`, and not the **Published install check** workflow, which runs the release's own code.
+- **Run both scripts only from the [verifier clone](#the-verifier-clone), never from the release's own files or from `main`.** Otherwise a tampered release could bring a verifier that approves it.
 - **Approve only the stage ids it printed, right after it passed.** The result says nothing about any other staging.
 - Never run `changeset publish`, `changeset git-tag`, `npm publish`, or `pnpm publish`. Direct publishing is not pre-authorized, not even as a fallback.
 - Every publication needs the maintainer's explicit authorization, and so do the npm organization, the bootstrap (phase A), and the trusted publishers.
@@ -39,7 +40,7 @@ The exact settings are in the release plan, section 9 (M-0 to M-9).
 
 ### The verifier clone
 
-The check before the approval is worth something only if the release cannot change it. So it runs from a separate clone, at a commit that was reviewed on its own before the release.
+The checks before and after the approval are worth something only if the release cannot change them. So both run from a separate clone, at a commit that was reviewed on its own before the release.
 
 1. When gate U-15 is accepted, write down the full id of the accepted commit **outside GitHub** (in a password manager, for example). This note is the pin. Git guarantees that a commit id always means the same files.
 2. Make the clone, outside any other checkout:
@@ -50,11 +51,11 @@ The check before the approval is worth something only if the release cannot chan
    git switch --detach <verifier commit from your note>
    ```
 
-   Do not install dependencies there. The script needs only Node.js 22.18 or later, npm 11.15.0 or later (`npm stage`; Node.js 22 comes with an older one), and git.
+   Do not install dependencies there. The scripts need only Node.js 22.18 or later, npm 11.15.0 or later (`npm stage`; Node.js 22 comes with an older one), and git.
 
 3. Move the pin only after reading every change: `git diff <old commit> <new commit> -- scripts package.json .gitattributes`. A release that also changes the verifier is still checked with the old one.
 
-The script refuses to run at another commit, at the release commit, or with local changes. That catches mistakes, not attacks: a tampered script would leave those checks out. What protects you is that you check out the id from your own note.
+The scripts refuse to run at another commit, at the release commit, or with local changes. That catches mistakes, not attacks: a tampered script would leave those checks out. What protects you is that you check out the id from your own note.
 
 ### Bootstrap, phase A: create the packages
 
@@ -112,14 +113,16 @@ Do this on the day of the release. A new trusted publisher expires if nothing is
    ```sh
    git fetch --tags origin
    git switch --detach <verifier commit from your note>
-   node scripts/verify-staged.ts --verifier <verifier commit from your note> --commit <release commit from your note> --digests <path>/digests.json --record <path>/stage-record.json
+   node scripts/verify-staged.ts --verifier <verifier commit from your note> --commit <release commit from your note> --digests <path>/digests.json --record <path>/stage-record.json --approval <path>/approval.json
    ```
 
-   Take both ids from your own notes, not from GitHub. The tag must be on the release commit, here and on GitHub, and the commit must be on `main`. For every package the script then requires exactly one pending staged version, the checked bytes, and complete provenance: the transparency log's inclusion proof and signed timestamp, the certificate chain, the issuer, the signature, and this repository (name and id), workflow, tag, commit, run, and the `npm-publish` environment.
+   Take both ids from your own notes, not from GitHub. The tag must be on the release commit, here and on GitHub, and the commit must be on `main`. For every package the script then requires exactly one pending staged version, the checked bytes, and complete provenance: the transparency log's inclusion proof and signed timestamp, the certificate chain, the issuer, the signature, and this repository (name and id), workflow, tag, commit, run, and the `npm-publish` environment. The manifest in each tarball must be right too.
+
+   Only if all seven pass, the script writes `approval.json`: the stage id, digest, and log entry of each package. **Keep this file**, outside the repository and the clone. The check after the approval needs it, and nothing else can replace it once the packages are live.
 
 4. **If anything is rejected, approve nothing** and go to [Recovery](#recovery). Compare the commit and the run it printed with your notes and with the run you approved.
 5. **First release:** passing here is what U-14 asks for. Record the result in TD-31, and approve only after the maintainer has closed both open gates.
-6. If more than a few minutes have passed, run the check again. Then approve each package by the **stage id it printed**. npm asks for two-factor authentication each time:
+6. If more than a few minutes have passed, run the check again with a new `--approval` file, and delete the older one. Then approve each package by the **stage id it printed**. npm asks for two-factor authentication each time:
 
    ```sh
    npm stage approve <stage id> --registry=https://registry.npmjs.org
@@ -127,32 +130,46 @@ Do this on the day of the release. A new trusted publisher expires if nothing is
 
    The order is `@yoursearch/core`, `@yoursearch/config`, `@yoursearch/adapters`, `@yoursearch/indexing`, `@yoursearch/runtime-browser`, `@yoursearch/ui`, `yoursearch`, so that no live package needs one that is not live. Approve on npmjs.com instead only if the page shows the same stage id. Check that all seven went live.
 
-7. `npm logout`, and check `~/.npmrc`.
+Stay logged in: the check after the approval needs it.
 
 ## After the approval
 
-1. **The same day**, run the **Release verification** workflow on `main` with the version, the release commit from your note, and the id of the Release run (the number in its URL). It checks the bytes, `latest`, the internal versions, and the complete provenance of all seven packages on the registry. Only if everything passes, it installs them in a new project and uses the CLI. Its verifier comes from `main`, so unlike the check before the approval it is not independent of the release.
-2. If it fails, go to [Recovery](#recovery).
-3. Create the GitHub Release from the tag, with the notes from the changelogs.
-4. First release: on npmjs.com, set "Require two-factor authentication and disallow tokens" for each package.
-5. Update the supported versions in `SECURITY.md`.
+1. **Right away**, in the same [verifier clone](#the-verifier-clone) at the same commit, and still logged in to npm:
+
+   ```sh
+   git switch --detach <verifier commit from your note>
+   node scripts/verify-published.ts --verifier <verifier commit from your note> --commit <release commit from your note> --approval <path>/approval.json
+   ```
+
+   Every one of the seven must be on the registry with exactly the approved bytes, as `latest`, with the manifest that its tarball holds, and with valid provenance from the very log entry that was approved. Nothing may be left in staging, and no newer version may exist. The script installs nothing and runs nothing of the release. A new version can take a few minutes to appear; then run it again.
+
+2. **If it fails, the release has failed.** Do not go on; see [Recovery](#recovery).
+3. `npm logout`, and check `~/.npmrc`.
+4. Run the **Published install check** workflow on `main` with the version, the release commit from your note, and the id of the Release run (the number in its URL). It installs the packages in a new project and uses the CLI. **It does not verify the release**, because its code comes from `main`, which contains the release. It shows only that the packages work.
+5. Create the GitHub Release from the tag, with the notes from the changelogs.
+6. First release: on npmjs.com, set "Require two-factor authentication and disallow tokens" for each package.
+7. Update the supported versions in `SECURITY.md`.
 
 ## Recovery
 
-| Situation                                                          | What to do                                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The stage run failed part way                                      | Some versions may be staged. Find them with `npm stage list <package>` for all seven (the stage record can miss the one that failed). `npm stage reject` those, then re-run the failed jobs. Use the stage record of the new attempt                                                                      |
-| `verify-staged.ts` rejects a package                               | Approve none of the seven. If the log or Sigstore could not be reached, run it again. Otherwise reject all seven stagings, record the reason, and find the cause before you stage again                                                                                                                   |
-| `verify-staged.ts` says that the tag is not on the expected commit | **Stop.** Someone may have moved the tag. Compare your note, the clone, and GitHub before anything else, and approve nothing                                                                                                                                                                              |
-| "Sigstore now serves another trusted root"                         | See [Updating the trusted root](#updating-the-trusted-root). Nothing can be verified until then                                                                                                                                                                                                           |
-| "cannot check that the pinned trusted root is current"             | Sigstore could not be reached, or its signed metadata was expired or invalid. Run it again later. If it stays, approve nothing and look for an announcement by Sigstore                                                                                                                                   |
-| The fix needs a new commit                                         | See [Moving a tag](#moving-a-tag)                                                                                                                                                                                                                                                                         |
-| A trusted publisher expired                                        | Delete it and create it again. That starts a new 2-day window                                                                                                                                                                                                                                             |
-| Only some of the seven are live                                    | Approve the rest: they passed the same check. If one cannot be approved, deprecate the live ones where appropriate, and release a new version of all seven                                                                                                                                                |
-| Release verification finds **missing or invalid provenance**       | The release verification has failed. Never waive it. Record it in TD-31, deprecate the affected versions where appropriate, and publish a corrective release under a new version. If npm drops the provenance of staged versions in general, staging again does not help, and another path needs approval |
-| Release verification fails because the registry could not respond  | Re-run it. A new version can take a few minutes to appear                                                                                                                                                                                                                                                 |
-| A live version is broken                                           | Do not unpublish. `npm deprecate <package>@<version> "<reason>"`, and release a patch the same way. Move `latest` with `npm dist-tag` only if waiting for the patch is worse                                                                                                                              |
-| `pnpm audit` blocks the release                                    | Update the dependency. An advisory without a fix may pass only as an exception that the maintainer approved, recorded in TD-31 with a reason and a review date                                                                                                                                            |
+| Situation                                                                     | What to do                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The stage run failed part way                                                 | Some versions may be staged. Find them with `npm stage list <package>` for all seven (the stage record can miss the one that failed). `npm stage reject` those, then re-run the failed jobs. Use the stage record of the new attempt                                                                      |
+| `verify-staged.ts` rejects a package                                          | Approve none of the seven. If the log or Sigstore could not be reached, run it again. Otherwise reject all seven stagings, record the reason, and find the cause before you stage again                                                                                                                   |
+| `verify-staged.ts` says that the tag is not on the expected commit            | **Stop.** Someone may have moved the tag. Compare your note, the clone, and GitHub before anything else, and approve nothing                                                                                                                                                                              |
+| "Sigstore now serves another trusted root"                                    | See [Updating the trusted root](#updating-the-trusted-root). Nothing can be verified until then                                                                                                                                                                                                           |
+| "cannot check that the pinned trusted root is current"                        | Sigstore could not be reached, or its signed metadata was expired or invalid. Run it again later. If it stays, approve nothing and look for an announcement by Sigstore                                                                                                                                   |
+| The fix needs a new commit                                                    | See [Moving a tag](#moving-a-tag)                                                                                                                                                                                                                                                                         |
+| A trusted publisher expired                                                   | Delete it and create it again. That starts a new 2-day window                                                                                                                                                                                                                                             |
+| Only some of the seven are live                                               | Approve the rest: they passed the same check. If one cannot be approved, deprecate the live ones where appropriate, and release a new version of all seven                                                                                                                                                |
+| `verify-published.ts` finds **missing or invalid provenance**                 | The release verification has failed. Never waive it. Record it in TD-31, deprecate the affected versions where appropriate, and publish a corrective release under a new version. If npm drops the provenance of staged versions in general, staging again does not help, and another path needs approval |
+| `verify-published.ts` finds other bytes, another manifest, or a newer version | **Stop, and treat it as an attack until you know better.** Somebody or something else published. Deprecate the affected versions, check the npm account, its tokens, and the trusted publishers, and record it in TD-31                                                                                   |
+| `verify-published.ts` still lists a staging                                   | The approved one: its approval did not go through, so look at it on npmjs.com. Another one: approve nothing, find out who staged it, and reject it. If npm lists approved stagings in general, the script needs a reviewed change; do not skip the check                                                  |
+| `approval.json` is lost, or was not written                                   | The release cannot be verified after the approval, so it counts as failed. If nothing is approved yet, run `verify-staged.ts` again. Never write the file by hand                                                                                                                                         |
+| The pin had to move after the approval                                        | A new trusted root, for example. Review the new verifier as always, and run it with `--approved-by <old verifier commit from your note>`                                                                                                                                                                  |
+| `verify-published.ts` or the install check cannot reach a server              | Run it again. A new version can take a few minutes to appear                                                                                                                                                                                                                                              |
+| A live version is broken                                                      | Do not unpublish. `npm deprecate <package>@<version> "<reason>"`, and release a patch the same way. Move `latest` with `npm dist-tag` only if waiting for the patch is worse                                                                                                                              |
+| `pnpm audit` blocks the release                                               | Update the dependency. An advisory without a fix may pass only as an exception that the maintainer approved, recorded in TD-31 with a reason and a review date                                                                                                                                            |
 
 ### Moving a tag
 

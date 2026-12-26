@@ -790,6 +790,11 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - **Approval is by stage id**, for exactly the stagings the script printed, right after it passed.
   - The signing job must have named the `npm-publish` environment. This shows which job signed; that the environment is protected is still checked by the preflight only.
   - After the approval, nothing of a package that failed verification is installed or run.
+- **Independent verification after the approval is a mandatory release condition** (maintainer decision, 2026-12-26; S3 plan section 19.7). No release is complete, and no GitHub Release is created, until `scripts/verify-published.ts` has passed for all seven packages.
+  - It runs from the same pinned verifier clone as the check before the approval, never from the release or from `main`, and has no dependencies. Its first version ran in a workflow on `main`, so a release could have changed it.
+  - It compares npm with the **approval record**, which `verify-staged.ts` writes only after all seven stagings passed: stage id, digest, and log entry of each. A record that is missing, damaged, or for another release or verifier is a failure, and so is anything that npm, GitHub, or Sigstore does not answer.
+  - It also requires that the registry serves the manifest that the tarball holds, because npm installs dependencies by the registry's copy.
+  - `release-verify.yml` remains, as an installation check only (`scripts/check-published-install.ts`). It is not evidence for the release.
 - **U-14 stays open.** The verifier accepted published packages of other projects. It has never seen a staged package or a package of this project. The first staged release remains a verification-only gate.
 - **Dependency admission, `@changesets/cli` 3.2.0** (exact, development only; approved as D-12): MIT; released more than 7 days before; adds 31 packages to the lockfile, all MIT, all at least 14 days old, none with an install script. It versions packages and writes changelogs. Nothing it installs is part of a published package. No other dependency was added.
 
