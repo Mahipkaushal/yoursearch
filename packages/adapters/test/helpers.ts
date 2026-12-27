@@ -5,6 +5,7 @@ import type {
   IngestionLimits,
   SafeFileSystem,
 } from '@yoursearch/core';
+import { unified } from 'unified';
 
 export const LIMITS: IngestionLimits = {
   markdownFileBytes: 2 * 1024 * 1024,
@@ -90,4 +91,27 @@ export async function run<O>(
     drafts.push(draft);
   }
   return { drafts, logged };
+}
+
+/**
+ * Runs `work` and records every text that reaches a unified parser meanwhile, in order. It
+ * replaces the `parse` method that all processors share, so it sees the adapters' parsers without
+ * their help. This is how a test shows that a hostile text was rejected before parsing: how long
+ * that took would depend on the machine and its load.
+ */
+export async function recordParses<T>(
+  work: () => Promise<T>,
+): Promise<{ readonly value: T; readonly parsed: readonly string[] }> {
+  const shared = Object.getPrototypeOf(unified()) as { parse: (file: unknown) => unknown };
+  const original = shared.parse;
+  const parsed: string[] = [];
+  shared.parse = function (this: unknown, file: unknown): unknown {
+    parsed.push(String(file));
+    return original.call(this, file);
+  };
+  try {
+    return { value: await work(), parsed };
+  } finally {
+    shared.parse = original;
+  }
 }

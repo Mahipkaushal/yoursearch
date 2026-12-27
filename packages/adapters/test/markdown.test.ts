@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { builtinAdapters, markdownAdapter, mdxAdapter } from '@yoursearch/adapters';
 import { markdownAdapter as markdownSubpath } from '@yoursearch/adapters/markdown';
 
-import { run } from './helpers.ts';
+import { recordParses, run } from './helpers.ts';
 
 const opts = { include: ['docs/**/*.md'] };
 
@@ -297,12 +297,16 @@ describe('markdown adapter: hostile input', () => {
   // M5 S1 (SECURITY_AND_PERFORMANCE 2.4): 20,000 nested list markers on one line (39 KiB) take
   // about four minutes in the parser. The work estimate rejects the file before parsing.
   it('rejects a document over the parsing work budget before parsing it, keeping the others', async () => {
-    const started = performance.now();
-    const { drafts, logged } = await run(markdownAdapter, opts, {
-      'docs/hostile.md': `# Hostile\n\n${'- '.repeat(20_000)}x\n`,
-      'docs/fine.md': '# Fine\n\nStill indexed.',
-    });
-    expect(performance.now() - started).toBeLessThan(5000);
+    const fine = '# Fine\n\nStill indexed.';
+    const { value, parsed } = await recordParses(() =>
+      run(markdownAdapter, opts, {
+        'docs/hostile.md': `# Hostile\n\n${'- '.repeat(20_000)}x\n`,
+        'docs/fine.md': fine,
+      }),
+    );
+    // The hostile file never reached the parser; the other one did.
+    expect(parsed).toEqual([fine]);
+    const { drafts, logged } = value;
     expect(drafts.map((d) => d.title)).toEqual(['Fine']);
     expect(logged).toEqual([
       expect.objectContaining({
@@ -339,14 +343,19 @@ describe('markdown adapter: hostile input', () => {
   // and over 1 GiB of heap, 100,000 tight list items 7 to 8 s, and 7,071 setext headings
   // (28 KiB) about 7 s. Each is rejected by the estimate, without being parsed.
   it('rejects many short blocks and many setext headings before parsing them', async () => {
-    const started = performance.now();
-    const { drafts, logged } = await run(markdownAdapter, opts, {
-      'docs/list.md': '- a list item\n'.repeat(100_000),
-      'docs/paragraphs.md': 'A short paragraph.\n\n'.repeat(100_000),
-      'docs/setext.md': 'a\n=\n'.repeat(7071),
-      'docs/fine.md': `# Fine\n\n${'A short paragraph.\n\n'.repeat(1000)}`,
-    });
-    expect(performance.now() - started).toBeLessThan(5000);
+    const fine = `# Fine\n\n${'A short paragraph.\n\n'.repeat(1000)}`;
+    const { value, parsed } = await recordParses(() =>
+      run(markdownAdapter, opts, {
+        'docs/list.md': '- a list item\n'.repeat(100_000),
+        'docs/paragraphs.md': 'A short paragraph.\n\n'.repeat(100_000),
+        'docs/setext.md': 'a\n=\n'.repeat(7071),
+        'docs/fine.md': fine,
+      }),
+    );
+    // Lengths first, so that a failure does not print megabytes.
+    expect(parsed.map((text) => text.length)).toEqual([fine.length]);
+    expect(parsed[0] === fine).toBe(true);
+    const { drafts, logged } = value;
     expect(drafts.map((d) => d.title)).toEqual(['Fine']);
     expect(
       logged.map((l) => [l.code, l.location, /\((\w+) estimate/.exec(l.message)?.[1]]),

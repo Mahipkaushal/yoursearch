@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { jsonAdapter, mdxAdapter } from '@yoursearch/adapters';
 
-import { run } from './helpers.ts';
+import { recordParses, run } from './helpers.ts';
 
 describe('mdx adapter', () => {
   const opts = { include: ['content/**/*.mdx'] };
@@ -244,23 +244,26 @@ describe('json adapter', () => {
     const emphasis = `${'*a '.repeat(4000)}x${' a*'.repeat(4000)}`;
     // About four minutes in the parser; rejected before parsing.
     const lists = `${'- '.repeat(20_000)}x`;
-    const started = performance.now();
-    const { drafts, logged } = await run(
-      jsonAdapter,
-      {
-        include: ['d.json'],
-        contentFormat: 'markdown',
-        map: { title: 't', content: 'body', code: 'snippet' },
-      },
-      {
-        'd.json': JSON.stringify([
-          { t: 'ok', body: 'Some *emphasis* and a [link](/x).' },
-          { t: 'bad content', body: emphasis },
-          { t: 'bad code', body: 'fine', snippet: lists },
-        ]),
-      },
+    const { value, parsed } = await recordParses(() =>
+      run(
+        jsonAdapter,
+        {
+          include: ['d.json'],
+          contentFormat: 'markdown',
+          map: { title: 't', content: 'body', code: 'snippet' },
+        },
+        {
+          'd.json': JSON.stringify([
+            { t: 'ok', body: 'Some *emphasis* and a [link](/x).' },
+            { t: 'bad content', body: emphasis },
+            { t: 'bad code', body: 'fine', snippet: lists },
+          ]),
+        },
+      ),
     );
-    expect(performance.now() - started).toBeLessThan(5000);
+    // Neither hostile text reached the parser; the fields next to them did.
+    expect(parsed).toEqual(['Some *emphasis* and a [link](/x).', 'fine']);
+    const { drafts, logged } = value;
     expect(drafts.map((d) => [d.title, d.content])).toEqual([['ok', 'Some emphasis and a link.']]);
     expect(logged.map((l) => [l.level, l.code, l.location, l.pointer])).toEqual([
       ['invalid', 'MARKDOWN_TOO_COMPLEX', 'd.json', '/1'],

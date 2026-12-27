@@ -36,18 +36,22 @@ const unmetered = unified()
   .use(remarkMdx);
 
 // Independent spy: every acorn invocation constructs one parser instance and tokenizes with
-// it, whichever object made the call (the metered parser or remark-mdx's default one).
+// it, whichever object made the call (the metered parser or remark-mdx's default one). It counts
+// the invocations that really ran, and their work by the rule of the budget, without the meter.
 const proto = Parser.prototype as unknown as { nextToken: (...args: unknown[]) => unknown };
 const originalNextToken = proto.nextToken;
 let seen = new WeakSet();
 let acornRuns = 0;
+let acornWork = 0;
 beforeEach(() => {
   seen = new WeakSet();
   acornRuns = 0;
-  proto.nextToken = function (this: object, ...args: unknown[]): unknown {
+  acornWork = 0;
+  proto.nextToken = function (this: { readonly input: string }, ...args: unknown[]): unknown {
     if (!seen.has(this)) {
       seen.add(this);
       acornRuns += 1;
+      acornWork += this.input.length + MDX_ACORN_CALL_COST;
     }
     return originalNextToken.apply(this, args);
   };
@@ -99,6 +103,7 @@ describe('MDX acorn work budget: instrumentation', () => {
       const meteredRuns = acornRuns;
       // Every call the meter charged ran acorn exactly once, and nothing ran acorn unmetered.
       expect(meteredRuns).toBe(result.calls);
+      expect(acornWork).toBe(result.work);
 
       acornRuns = 0;
       const plainTree = unmetered.parse(text);
@@ -129,13 +134,26 @@ describe('MDX acorn work budget: instrumentation', () => {
 
   it('interrupts parsing at the call that passes the limit', () => {
     // The audited size: about 10 seconds to parse without the budget.
-    const text = RETRY_SHAPES['closing braces in a string'](8000);
-    const started = performance.now();
+    const n = 8000;
+    const text = RETRY_SHAPES['closing braces in a string'](n);
+    // No limit on the duration, for the reason given in the adapter test below. Attempt k sees k
+    // characters (see the test above), so the attempts that fit into the budget are known exactly.
+    let fitting = 0;
+    let fittingWork = 0;
+    while (fittingWork + fitting + 1 + MDX_ACORN_CALL_COST <= MDX_ACORN_WORK_LIMIT) {
+      fitting += 1;
+      fittingWork += fitting + MDX_ACORN_CALL_COST;
+    }
+    expect(fitting).toBeLessThan(n / 4);
+
     const result = withMdxWorkBudget(() => metered.parse(text));
-    expect(performance.now() - started).toBeLessThan(5000);
     if (result.ok) throw new Error('expected a rejection');
-    // The call that passed the limit did not run acorn, and no call came after it.
-    expect(acornRuns).toBe(result.calls - 1);
+    // Exactly those attempts ran. The call that passed the limit did not run acorn, and no call
+    // came after it, although the text has thousands of closing braces left to retry at.
+    expect(acornRuns).toBe(fitting);
+    expect(acornWork).toBe(fittingWork);
+    expect(result.calls).toBe(fitting + 1);
+    expect(result.excess.value).toBe(fittingWork + fitting + 1 + MDX_ACORN_CALL_COST);
     expect(result.excess.value).toBeGreaterThan(MDX_ACORN_WORK_LIMIT);
     expect(result.excess.value - MDX_ACORN_WORK_LIMIT).toBeLessThanOrEqual(
       text.length + MDX_ACORN_CALL_COST,
@@ -200,9 +218,26 @@ describe('MDX acorn work budget: the mdx adapter', () => {
     // None of these is caught by the pre-parse estimate: the in-parse budget catches them.
     for (const text of Object.values(files)) expect(checkMarkdownWork(text, true)).toBeUndefined();
 
-    const started = performance.now();
     const { drafts, logged } = await run(mdxAdapter, opts, files);
-    expect(performance.now() - started).toBeLessThan(20_000);
+    // No limit on the duration: it depends on the machine and its load, so it would fail for good
+    // code on a busy machine, and pass for an unbounded parser on a fast one. The guarantee is the
+    // fixed work budget, so this counts the parser's work instead. The timeout of the test only
+    // stops a run that hangs.
+    const rejected = Object.values(files).filter((text) => text !== fine);
+    // Each file has a budget of its own, every invocation costs at least the fixed charge, and
+    // the one that passes the limit never runs.
+    expect(acornRuns).toBeLessThanOrEqual(
+      rejected.length * Math.floor(MDX_ACORN_WORK_LIMIT / MDX_ACORN_CALL_COST),
+    );
+    expect(acornWork).toBeLessThanOrEqual(rejected.length * MDX_ACORN_WORK_LIMIT);
+    // Each file did use up its budget, except for less than the invocation that was refused. So
+    // parsing stopped there and not earlier, and the spy did see the parser of the adapter.
+    expect(acornWork).toBeGreaterThan(
+      rejected.reduce(
+        (sum, text) => sum + MDX_ACORN_WORK_LIMIT - (text.length + MDX_ACORN_CALL_COST),
+        0,
+      ),
+    );
     expect(drafts.map((d) => d.title)).toEqual(['Fine']);
     expect(logged.map((l) => [l.level, l.code, l.location, l.line, l.column])).toEqual([
       ['invalid', 'MARKDOWN_TOO_COMPLEX', 'content/a-strings.mdx', 3, 9],

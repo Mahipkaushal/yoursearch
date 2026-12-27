@@ -83,6 +83,46 @@ describe('FaultServer', () => {
     expect(site.requestsFor('/search/a.json')[0]?.outcome).toBe('sent');
   });
 
+  it('release() leaves a hold armed for a later request; clearFaults() first disarms it', async () => {
+    const site = await start();
+    const path = '/search/a.json';
+    const outcomes = (): string[] => site.requestsFor(path).map((r) => r.outcome);
+
+    site.fault(path, { hold: true, times: 1 });
+    site.release(path); // nothing is held yet, so this frees nothing
+    const late = fetch(`${site.origin}${path}`);
+    await waitFor(() => outcomes().length === 1, 'the late request');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(outcomes()).toEqual(['pending']);
+
+    // clearFaults() does not touch a request that is already held, only release() does.
+    site.clearFaults();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(outcomes()).toEqual(['pending']);
+    site.release(path);
+    expect(await (await late).text()).toHaveLength(1000);
+
+    site.fault(path, { hold: true, times: 1 });
+    site.clearFaults();
+    site.release(path);
+    expect(await (await fetch(`${site.origin}${path}`)).text()).toHaveLength(1000);
+    expect(outcomes()).toEqual(['sent', 'sent']);
+  });
+
+  it('close() ends a request that is still held', async () => {
+    const site = await start();
+    site.fault('/search/a.json', { hold: true });
+    const ended = expect(fetch(`${site.origin}/search/a.json`)).rejects.toThrow(TypeError);
+    await waitFor(() => site.requestsFor('/search/a.json').length === 1, 'the held request');
+    await site.close();
+    server = undefined;
+    await ended;
+    await waitFor(
+      () => site.requestsFor('/search/a.json')[0]?.outcome === 'closed-by-client',
+      'the closed connection',
+    );
+  });
+
   it('resets the connection', async () => {
     const site = await start();
     site.fault('/search/a.json', { reset: true });
