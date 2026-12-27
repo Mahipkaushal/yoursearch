@@ -568,6 +568,9 @@ When npm has confirmed all seven approvals and no request of this release is `UN
 2. **If it fails, the release has failed.** Do not go on; see [Recovery](#recovery). If it passes, the publication is verified, and the steps below remain. First release: record in TD-31 what npm did, as gate C asks, and close U-16 there.
 3. `npm logout`, and check `~/.npmrc`.
 4. Run the **Published install check** workflow on `main` with the version, the release commit from your note, and the id of the Release run (the number in its URL). It installs the packages in a new project and uses the CLI. **It does not verify the release**, because its code comes from `main`, which contains the release. It shows only that the packages work.
+
+   First release, right after this: test the installation from npm in browsers too, as `scripts/consumer-journey.ts` does with the tarballs. **This is open:** the script cannot install from the registry yet (TD-31, "M5 S4 implementation"). Record the result in TD-31.
+
 5. Check that release immutability is enabled (M-8). **It is a prerequisite of this step.** Then create the GitHub Release from the tag, with the notes from the changelogs.
 6. First release: on npmjs.com, set "Require two-factor authentication and disallow tokens" for each package.
 7. Update the supported versions in `SECURITY.md`.

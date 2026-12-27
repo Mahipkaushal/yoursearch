@@ -289,8 +289,11 @@ function typeCheck(pkg: PublishedPackage): string | undefined {
   }
 }
 
-/** Write a small Markdown, MDX, and JSON project and run the installed CLI on it. */
-export function runCli(project: string, version: string): string[] {
+/**
+ * Write a small Markdown, MDX, and JSON project and run the installed CLI on it. `runner` is how
+ * the project's package manager starts an installed command.
+ */
+export function runCli(project: string, version: string, runner = 'npx --no-install'): string[] {
   const problems: string[] = [];
   const write = (path: string, text: string): void => {
     mkdirSync(dirname(join(project, path)), { recursive: true });
@@ -308,9 +311,9 @@ export function runCli(project: string, version: string): string[] {
     'data/errors.json',
     `${JSON.stringify({ errors: [{ code: 'E_RAW', title: 'Raw byte error', body: 'A raw byte was rejected.' }] })}\n`,
   );
-  const npx = (args: string): string => sh(`npx --no-install yoursearch ${args}`, project).trim();
-  if (npx('--version') !== version) problems.push(`yoursearch --version is not ${version}`);
-  npx('init');
+  const cli = (args: string): string => sh(`${runner} yoursearch ${args}`, project).trim();
+  if (cli('--version') !== version) problems.push(`yoursearch --version is not ${version}`);
+  cli('init');
   const configPath = join(project, 'yoursearch.config.json');
   const config = JSON.parse(readFileSync(configPath, 'utf8')) as {
     $schema: string;
@@ -329,14 +332,14 @@ export function runCli(project: string, version: string): string[] {
     },
   });
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-  npx('build --strict');
+  cli('build --strict');
   for (const [query, expected] of [
     ['install', 'Install'],
     ['theme', 'Theming'],
     ['raw byte', 'Raw byte error'],
   ] as const) {
     // Matched terms are marked with ** in the output.
-    if (!npx(`query "${query}"`).replaceAll('**', '').includes(expected))
+    if (!cli(`query "${query}"`).replaceAll('**', '').includes(expected))
       problems.push(`query "${query}" did not find "${expected}"`);
   }
   return problems;

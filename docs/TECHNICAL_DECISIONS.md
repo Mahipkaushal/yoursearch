@@ -593,7 +593,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - `onSelect` through the site's router, then focus on the result's heading;
   - a custom theme (`src/theme.css`): brand tokens, a `.ys-result-heading` class-hook rule, and a type badge through `renderResult`;
   - a System, Light, or Dark choice that sets `data-ys-theme` on the root element.
-- **Worker under Vite (R4):** the production build emits the runtime's Worker as its own same-origin asset. DOC-6 shows `execution: 'worker'` under the strict CSP. The Vite dev server's Worker path is not checked.
+- **Worker under Vite (R4):** the production build emits the runtime's Worker as its own same-origin asset. DOC-6 shows `execution: 'worker'` under the strict CSP. The Vite dev server's Worker path is not checked. *Updated 2026-12-27 (M5 S4):* it is now. With Vite 8.4.0 and its default configuration, `vite dev` runs the search in the Worker, for the packages installed from their tarballs.
 - **Fault switch (M4-D22):** `serve.ts --faults`. A request with `?fault=index-404` makes the next request for a partition's index file answer 404, once. It is off by default, and only the tests and the manual checklist use it.
 - **`ui` change, `base.css`:** the dialog sets `margin-inline: auto` itself. It relied on the browser's default `margin: auto` for `<dialog>`, which CSS resets (Tailwind's included) remove, and the dialog then sat at the left edge. Gzip: `base.css` 1,202 to 1,258 bytes, `styles.css` 3,743 to 3,797 bytes (measurement only).
 - **`ui` change, focus:** on close, `SearchDialog` returns focus to the opener only when focus is lost (on the body) or still in the dialog. Before, the dialog's `close` event, which comes after the commit that closes it, took focus back from an application that had already moved it (review section 8.3: after a selection, focus is the application's job). A new R-2 test covers it. `ui/react` gzip: 9,387 to 9,409 bytes (measurement only).
@@ -754,7 +754,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | Direct-publish fallback | Not pre-authorized; it needs a separate approval when needed |
 | Provenance | Mandatory. The publish command passes `--provenance`, so a generation failure fails the job. *The first form of the approval rule, that npm itself shows the attestation before approval, was replaced the same day by final decision 1 below* |
 | `pnpm audit` | Blocks high and critical advisories in production dependencies. An advisory without a fix may pass only as a documented exception, recorded in this document with a reason and a review date |
-| Package checks in CI | `check-packages --contents-only` on PRs and pushes; the full consumer installation runs in release validation (`release.yml`) |
+| Package checks in CI | `check-packages --contents-only` on PRs and pushes; the full consumer installation runs in release validation (`release.yml`). *Added 2026-12-27 (S4):* the consumer journey runs in the full CI tier, which every release commit needs, and not on PRs and pushes |
 | Merge to `main` | After S6, at RC readiness |
 | Dependabot | Weekly updates for GitHub Actions only; the npm ecosystem stays deferred |
 | Open item 5 | Option B (above) |
@@ -821,12 +821,32 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - **Trust anchor:** `tuf-root.json` (metadata root 16, SHA-256 `27aea7e372aa7864065174f0661784fcf8b0e28b1dbfebeada31a0f1fb19167f`) and `trusted-root.json` (SHA-256 `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66`). The maintainer's independent comparison of both fingerprints is pending, and so is the acceptance of the files.
   - **Pinning procedure:** a candidate procedure is documented (`RELEASING.md`, "The verifier clone"). The maintainer's acceptance is pending.
   - **P2 risk of the initial release, acceptance pending:** the verifier has no persistent TUF rollback protection, so it does not notice replayed older metadata that is still valid. Before any approval, the maintainer either accepts this explicitly or has persistent protection implemented first, which would need a new verifier candidate and review. Neither has happened. If it is accepted, the protection is planned as later hardening.
-  - **S3 acceptance is separate from U-14, U-15, and U-16.** Accepting the implementation closes none of them and authorizes no approval on npm. S3 has not been accepted yet.
+  - **S3 acceptance is separate from U-14, U-15, and U-16.** Accepting the implementation closes none of them and authorizes no approval on npm. *Updated 2026-12-27:* **the maintainer accepted the implementation of S3,** and nothing else with it (below).
   - **The first staging is verification-only.** It covers the staging and the check before the approval. It does not validate the approval or the publication on npm.
   - **All seven packages must pass the check of the staged packages before any single one may be approved.** The approvals stay separate operations on npm and are not atomic. A partly approved release is not a complete release.
 - **Dependency admission, `@changesets/cli` 3.2.0** (exact, development only; approved as D-12): MIT; released more than 7 days before; adds 31 packages to the lockfile, all MIT, all at least 14 days old, none with an install script. It versions packages and writes changelogs. Nothing it installs is part of a published package. No other dependency was added.
 
-**Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1).
+**M5 S3 acceptance (maintainer, 2026-12-27).** The implementation of S3, the release tooling, is accepted at `a694965c2761166115e3791e21728d0479786a2f`. The full CI tier passed on that commit (run [52088766859](https://github.com/Mahipkaushal/yoursearch/actions/runs/52088766859), attempt 1).
+
+- **It accepts the implementation only.** U-14, U-15, and U-16 stay open. No verifier commit is confirmed, the independent review has not been done, and the rules of the gates are still to be accepted. Nothing is authorized on npm.
+- The same day the maintainer enabled private vulnerability reporting (M-1), which was the release blocker C-2.
+
+**M5 S4 implementation (2026-12-27; authorized and accepted by the maintainer the same day): the consumer journey.** `scripts/consumer-journey.ts` does what a user of the packages does, with the seven packed tarballs in new projects outside the repository. The pages are in `fixtures/consumer-journey/`.
+
+| Lane | Installed with | Checked in |
+| --- | --- | --- |
+| React 19.3.1 | npm | Vite production build in Chromium, Firefox, and WebKit; `vite dev` and a page without a bundler in Chromium |
+| React 18.3.1 | npm | Vite production build in Chromium, Firefox, and WebKit |
+| React 19.3.1 | pnpm, with strict peers and its isolated layout | Vite production build in Chromium |
+
+- **What every lane requires:** the installed CLI builds an index from Markdown, MDX, and JSON. The page finds one result from each, on a verified index, and **in a Web Worker**: the fallback to the main thread also finds results, so a broken Worker would show in no other way. No error is reported, and no request goes to another origin. The production builds and the page without a bundler are served with a strict Content-Security-Policy.
+- **J-2 is settled without a change to the runtime.** Vite's pre-bundling was expected to break the Worker under `vite dev`. It does not with Vite 8.4.0, the only version that is tested.
+- **Where it runs:** a job of its own in the full CI tier (D-7). It is not part of the partial tier, because pushes and pull requests install no packages (S3-D12). The release preflight requires a full run that succeeded as a whole, so a failing journey blocks a release.
+- **Versions:** exact pins of React and Vite that the repository already uses (D-12). Nothing was added to the lockfile. Third-party packages must be at least 7 days old, and their install scripts do not run.
+- **Not covered:** the installation from the npm registry. The plan wanted the journey repeated with a published release candidate, but none is published (D-6). `release-verify.yml` installs the published CLI and searches with it in Node.js, not in a browser. **Open (maintainer, 2026-12-27): test the installation from npm in browsers right after the first publication** (`RELEASING.md`, "After the approval", step 4). The script installs tarballs only, so it needs a way to install from the registry first; its 7-day age rule would also refuse a version that was just published. Next.js, webpack, and other bundlers are not tested (J-7), and neither is a browser on macOS or Windows in CI.
+- **The independent review of the verifier goes on at `a694965`** (agreed with the maintainer, 2026-12-27). S4 changed no file that the verifier loads. It did change `scripts/` (`check-packages.ts`, and the new `consumer-journey.ts`), so if a later commit becomes the verifier, these differences are read as well.
+
+**Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker; *enabled by the maintainer and confirmed through the GitHub API on 2026-12-27*); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1).
 
 ## Dependency Admission Policy
 

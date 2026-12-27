@@ -2,15 +2,16 @@ name: CI matrix
 
 # The validation matrix, called by ci.yml (the only caller). Check names on a commit are
 # "validate / test (<os>, Node <n>)", "validate / browsers (ubuntu-latest, Node 24)",
-# "validate / packages (ubuntu-latest, Node 24)", and "validate / cross-platform determinism".
+# "validate / packages (ubuntu-latest, Node 24)", "validate / consumer (ubuntu-latest, Node 24)",
+# and "validate / cross-platform determinism".
 #
 # Two tiers (TECHNICAL_DECISIONS TD-27):
 # - partial (default; ordinary pushes and pull requests): Linux and Windows x Node 22, 24.
 #   No macOS job is created, so no macOS check exists, and the cross-platform
-#   determinism comparison is reported as skipped, never as passed.
+#   determinism comparison and the consumer journey are reported as skipped, never as passed.
 # - full (manual run of the CI workflow, required before milestone acceptance and release
 #   candidates): Linux, macOS, and Windows x Node 22, 24, then the determinism comparison
-#   over all six reports.
+#   over all six reports, and the consumer journey.
 #
 # In both tiers (TD-28 M3-D11, M3-D12, T5): the bundle-size gate runs in the Linux Node 24
 # test job, the authoritative measurement; every other test job records its own report for
@@ -19,7 +20,7 @@ name: CI matrix
 #
 # Also in both tiers (TD-31, M5 S3): the licence allowlist runs in the Linux Node 24 test job,
 # and "packages (ubuntu-latest, Node 24)" checks the contents of the seven tarballs. Installing
-# them as a consumer happens only in release validation (release.yml).
+# them as a consumer happens only in the full tier (M5 S4) and in release.yml.
 #
 # Actions are pinned to full commit SHAs; Dependabot updates the SHA and its version comment.
 on:
@@ -211,6 +212,63 @@ jobs:
 
       - name: Package contents
         run: pnpm check-packages --contents-only
+
+  # A user's project (M5 S4, TD-31 D-7): the packed packages installed with npm and pnpm, React 19
+  # and 18.3, a Vite build, `vite dev`, and a page without a bundler, searched in browsers. Full
+  # tier only, because it installs third-party packages (S3-D12). The release preflight requires a
+  # full run that succeeded as a whole, so a failure here blocks a release.
+  consumer:
+    name: consumer (ubuntu-latest, Node 24)
+    if: inputs.full
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright version
+        id: playwright
+        shell: bash
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install browsers
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # The cache holds the browsers, not the operating-system packages they need.
+      - name: Install browser system dependencies
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium firefox webkit
+
+      - name: Publishing build
+        run: pnpm build:publish
+
+      - name: Pack and check the packages
+        shell: bash
+        run: node scripts/check-packages.ts --contents-only --out "$RUNNER_TEMP/tarballs"
+
+      - name: Consumer journey
+        shell: bash
+        run: node scripts/consumer-journey.ts --from "$RUNNER_TEMP/tarballs"
 
   # Runs only in a full run, and only after every test job succeeded. In a partial run it is
   # reported as skipped: Linux and Windows alone are not cross-platform validation.
