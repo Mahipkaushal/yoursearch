@@ -8,7 +8,7 @@ The programmatic YourSearch build pipeline: it runs injected adapters, applies t
 npm install --save-dev @yoursearch/indexing @yoursearch/adapters @yoursearch/config
 ```
 
-Requires Node.js 22.18 or later. The CLI (`yoursearch`) runs this pipeline; install it directly for programmatic builds.
+Requires Node.js 22.18 or later. The CLI (`yoursearch`) runs this pipeline; install it directly for programmatic builds. To build an index for a site, start with the [user guide](https://github.com/Mahipkaushal/yoursearch/tree/main/docs/guide#readme).
 
 ## Usage
 

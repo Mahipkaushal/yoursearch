@@ -27,9 +27,18 @@ const filesIn = (dir: string): string[] =>
     .sort();
 
 describe('DOC-1 content preparation', () => {
-  it('plans the six design documents and the seven package READMEs, never docs/reviews', () => {
+  it('plans the user guide, the six design documents, and the seven package READMEs, never docs/reviews', () => {
     const files = plannedFiles();
-    expect(files.map((f) => f.source)).toEqual([
+    // Every page of the guide is on the site, and nothing else from its folder.
+    const guide = readdirSync(join(REPO_ROOT, 'docs', 'guide')).map((name) => `docs/guide/${name}`);
+    expect(guide).toHaveLength(12);
+    expect(
+      files
+        .slice(0, 12)
+        .map((f) => f.source)
+        .sort(),
+    ).toEqual(guide.sort());
+    expect(files.slice(12).map((f) => f.source)).toEqual([
       'docs/PRODUCT_VISION.md',
       'docs/ARCHITECTURE.md',
       'docs/CONTENT_MODEL.md',
@@ -44,6 +53,7 @@ describe('DOC-1 content preparation', () => {
       'packages/indexing/README.md',
       'packages/adapters/README.md',
     ]);
+    expect(files.map((f) => f.target)).toContain('guide/overview.md');
     expect(files.map((f) => f.target)).toContain('docs/security-and-performance.md');
     expect(files.map((f) => f.target)).toContain('packages/runtime-browser.md');
   });

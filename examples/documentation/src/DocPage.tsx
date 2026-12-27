@@ -13,6 +13,7 @@
  */
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { withBase } from './base.ts';
 import { Diagram } from './Diagram.tsx';
 import { SECTION_TITLES, type BlockNode, type InlineNode, type PageData } from './page-data.ts';
 import { fetchPageData, peekPrepared, takePrepared, type Loaded } from './page-loading.ts';
@@ -37,7 +38,7 @@ function inline(nodes: readonly InlineNode[]): ReactNode[] {
         return (
           <a
             key={index}
-            href={node.href}
+            href={withBase(node.href)}
             {...(node.internal ? {} : { rel: 'noopener noreferrer' })}
           >
             {inline(node.children)}

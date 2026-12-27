@@ -18,7 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "pnpm build && playwright test -c packages/runtime-browser/playwright.config.ts && playwright test -c examples/basic/playwright.config.ts && playwright test -c packages/ui/playwright.config.ts && playwright test -c examples/documentation/playwright.config.ts",
+    "test:e2e": "pnpm build && playwright test -c packages/runtime-browser/playwright.config.ts && playwright test -c examples/basic/playwright.config.ts && playwright test -c packages/ui/playwright.config.ts && playwright test -c examples/documentation/playwright.config.ts && playwright test -c examples/documentation/playwright.pages.config.ts",
     "check-deps": "node scripts/check-deps.ts",
     "check-licenses": "node scripts/check-licenses.ts",
     "determinism": "pnpm build && node scripts/determinism-report.ts determinism-local.json",

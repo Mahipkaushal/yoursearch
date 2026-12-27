@@ -40,7 +40,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(image).toHaveCount(1);
       await expect(image).toHaveAttribute(
         'src',
-        new RegExp(`^/diagrams/[0-9a-f]{16}-${colorScheme}\\.svg$`),
+        new RegExp(`^(?:/yoursearch)?/diagrams/[0-9a-f]{16}-${colorScheme}\\.svg$`),
       );
       await expect(image).toHaveAttribute('alt', /, described by its Mermaid source below$/);
       await loaded(image);

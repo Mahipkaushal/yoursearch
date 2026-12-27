@@ -12,6 +12,8 @@ Requires Node.js 22.18 or later. The CLI (`yoursearch`) depends on it; install i
 
 ## Usage
 
+The options of each adapter are in [Content sources](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/content-sources.md) in the user guide.
+
 ```ts
 import { builtinAdapters, markdownAdapter, mdxAdapter, jsonAdapter } from '@yoursearch/adapters';
 import { mdxAdapter } from '@yoursearch/adapters/mdx'; // a single adapter

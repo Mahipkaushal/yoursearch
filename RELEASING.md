@@ -573,7 +573,9 @@ When npm has confirmed all seven approvals and no request of this release is `UN
 
 5. Check that release immutability is enabled (M-8). **It is a prerequisite of this step.** Then create the GitHub Release from the tag, with the notes from the changelogs.
 6. First release: on npmjs.com, set "Require two-factor authentication and disallow tokens" for each package.
-7. Update the supported versions in `SECURITY.md`.
+7. Update the supported versions in `SECURITY.md`, and for the first release also the status in `README.md`.
+
+The documentation site is separate, and the release is complete without it. To update the site, run the **Documentation site** workflow (`pages.yml`) on `main`.
 
 ## Recovery
 

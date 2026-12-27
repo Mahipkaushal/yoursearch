@@ -10,6 +10,8 @@ npm install @yoursearch/ui @yoursearch/runtime-browser
 
 `@yoursearch/runtime-browser` is a peer dependency: the application creates the search client and owns the runtime's version. For `@yoursearch/ui/react`, also install React 18.3 or 19 (an optional peer dependency); TypeScript users need `@types/react` as usual. `@yoursearch/ui/controller` needs no React.
 
+**Guides.** [React components](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/react.md) and [Styling and theming](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/styling.md) show the common tasks step by step. This page is the full reference.
+
 **Accessibility.** Automated accessibility checks (axe, WCAG 2.0, 2.1, and 2.2 A and AA) run in Chromium, Firefox, and WebKit for every state. Zero axe violations are not WCAG conformance, and a manual screen-reader pass has not been done yet.
 
 ## `@yoursearch/ui/controller`

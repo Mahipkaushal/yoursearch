@@ -6,7 +6,8 @@
  *   pnpm build:publish                      replaces the development `dist` folders
  *   node scripts/check-packages.ts --contents-only --out <dir>
  *   node scripts/consumer-journey.ts --from <dir>
- *   ... --lane <id>                         only one lane: react-19, react-18, or pnpm
+ *   ... --lane <id>                         only one lane: react-19, react-18, pnpm, or
+ *                                           getting-started
  *
  * Each lane is a fresh project in the system temporary directory, outside the repository. It
  * installs the seven tarballs (compared with their recorded digests first) and exact pins of
@@ -17,6 +18,9 @@
  *              bundler in Chromium
  *   react-18   npm; Vite production build in three browsers
  *   pnpm       pnpm with strict peers and its isolated layout; Vite production build in Chromium
+ *   getting-started   docs/guide/getting-started.md, step by step (M5 S5, criterion E.2): every
+ *              command and file of that page, in order, in an empty folder. Chromium searches
+ *              the page while `npx vite` runs, and again in the production build
  *
  * The production builds and the page without a bundler come from a plain static server that
  * sends a strict Content-Security-Policy. `vite dev` serves itself, with its default
@@ -37,6 +41,7 @@ import { chromium, expect, firefox, webkit, type Browser, type Page } from '@pla
 
 import { serve, STRICT_CSP } from '../examples/basic/scripts/serve.ts';
 import { CONSUMER_PINS, recordedTarballs, runCli } from './check-packages.ts';
+import { guideSteps } from './guide-steps.ts';
 import { isMain } from './main-module.ts';
 import { option } from './release-common.ts';
 
@@ -75,6 +80,8 @@ const LANES: readonly Lane[] = [
   },
 ];
 
+const GETTING_STARTED = 'getting-started';
+
 /** What a user names in their package.json. The other packages arrive as dependencies. */
 const DIRECT = ['yoursearch', '@yoursearch/ui', '@yoursearch/runtime-browser'];
 
@@ -84,6 +91,14 @@ const SEARCHES = [
   { source: 'MDX', query: 'theme', title: 'Theming' },
   { source: 'JSON', query: 'raw byte', title: 'Raw byte error' },
 ] as const;
+
+/** Only packages that are old enough (TECHNICAL_DECISIONS TD-02), without their install scripts. */
+const installOptions = (): string => {
+  const before = new Date(Date.now() - RELEASE_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  return `--no-audit --no-fund --ignore-scripts --before=${before}`;
+};
+
+const fileSpec = (path: string): string => `file:${path.replaceAll('\\', '/')}`;
 
 async function sh(command: string, cwd: string): Promise<string> {
   try {
@@ -101,7 +116,7 @@ async function install(
   tarballs: ReadonlyMap<string, string>,
 ): Promise<void> {
   mkdirSync(project, { recursive: true });
-  const file = (name: string): string => `file:${(tarballs.get(name) ?? '').replaceAll('\\', '/')}`;
+  const file = (name: string): string => fileSpec(tarballs.get(name) ?? '');
   // npm takes the packages that a user does not name from here too: before the first release the
   // registry has none of them. For pnpm, overrides do the same without making them importable.
   const named = lane.manager === 'npm' ? [...tarballs.keys()] : DIRECT;
@@ -118,8 +133,7 @@ async function install(
   };
   if (lane.manager === 'npm') {
     writeFileSync(join(project, 'package.json'), JSON.stringify(manifest, null, 2));
-    const before = new Date(Date.now() - RELEASE_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    await sh(`npm install --no-audit --no-fund --ignore-scripts --before=${before}`, project);
+    await sh(`npm install ${installOptions()}`, project);
     return;
   }
   const { packageManager } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
@@ -267,12 +281,92 @@ async function withViteDev(project: string, use: (url: string) => Promise<void>)
   }
 }
 
+/**
+ * An `npm install` line of the guide, with the packages under test: our packages come from the
+ * tarballs, and the others in the pinned versions. npm takes the packages that ours depend on
+ * from the tarballs too, because before the first release the registry has none of them.
+ */
+function installLine(command: string, tarballs: ReadonlyMap<string, string>): string {
+  const pins: Readonly<Record<string, string>> = { ...CONSUMER_PINS, vite: VITE };
+  const words = command.split(' ').slice(2);
+  const specs = words.map((word) => {
+    if (word.startsWith('--')) return word;
+    const tarball = tarballs.get(word);
+    if (tarball !== undefined) return `"${fileSpec(tarball)}"`;
+    if (pins[word] === undefined) throw new Error(`no pinned version of ${word}: ${command}`);
+    return `${word}@${pins[word]}`;
+  });
+  const implied = [...tarballs.keys()].filter((name) => !words.includes(name));
+  const files = implied.map((name) => `"${fileSpec(tarballs.get(name) ?? '')}"`);
+  return ['npm install', installOptions(), ...specs, ...files].join(' ');
+}
+
+/** What the guide says the reader sees: Ctrl+K, a word, a result, and its page after Enter. */
+async function searchAsInGuide(browser: Browser, url: string): Promise<void> {
+  const { page, errors, requests } = await openPage(browser, url);
+  const trigger = page.locator('.ys-dialog-trigger');
+  // The shortcut works once its label is there (it appears after the page has mounted).
+  await within(trigger.locator('.ys-shortcut')).toBeVisible();
+  expect(
+    requests.filter((item) => item.includes('/yoursearch/')),
+    'index requests before the search is opened',
+  ).toEqual([]);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('.ys-input').fill('dark');
+  await within(page.locator('.ys-result-title')).toHaveText(['Theming']);
+  await within.poll(() => page.workers().length).toBe(1);
+  expect(errors, 'errors reported by the page').toEqual([]);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/docs/theming#dark-mode');
+  await page.close();
+}
+
+/** Follow docs/guide/getting-started.md in an empty folder. */
+async function followGuide(
+  project: string,
+  tarballs: ReadonlyMap<string, string>,
+  chromiumBrowser: () => Promise<Browser>,
+): Promise<void> {
+  mkdirSync(project, { recursive: true });
+  const text = readFileSync(join(root, 'docs', 'guide', `${GETTING_STARTED}.md`), 'utf8');
+  let searched = 0;
+  for (const step of guideSteps(text)) {
+    if (step.kind === 'file') {
+      const file = join(project, step.path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, step.content);
+    } else if (step.command.startsWith('npm install ')) {
+      await sh(installLine(step.command, tarballs), project);
+    } else if (step.command === 'npx vite') {
+      await withViteDev(project, async (url) => {
+        await searchAsInGuide(await chromiumBrowser(), url);
+      });
+      searched++;
+    } else {
+      // Never fetch a package that the guide did not install.
+      const output = await sh(step.command.replace(/^npx /, 'npx --no-install '), project);
+      if (step.command.includes(' query ')) {
+        expect(output, step.command).toContain('/docs/theming#dark-mode');
+      }
+      if (step.command === 'npx vite build') {
+        await withStatic(join(project, 'dist'), async (url) => {
+          await searchAsInGuide(await chromiumBrowser(), url);
+        });
+        searched++;
+      }
+    }
+  }
+  expect(searched, 'pages searched').toBe(2);
+}
+
 async function main(): Promise<void> {
   const from = option('from');
   if (from === undefined) throw new Error('--from <dir> is required (see the header)');
   const only = option('lane');
   const lanes = LANES.filter((lane) => only === undefined || lane.id === only);
-  if (lanes.length === 0) throw new Error(`no lane ${String(only)}`);
+  const guide = only === undefined || only === GETTING_STARTED;
+  if (lanes.length === 0 && !guide) throw new Error(`no lane ${only}`);
   const { version } = JSON.parse(
     readFileSync(join(root, 'packages', 'core', 'package.json'), 'utf8'),
   ) as { version: string };
@@ -351,6 +445,12 @@ async function main(): Promise<void> {
           await searchWithoutBundler(await browserFor('chromium'), url);
         });
       });
+    }
+
+    if (guide) {
+      await attempt('getting-started: every step of the guide', () =>
+        followGuide(join(base, GETTING_STARTED), tarballs, () => browserFor('chromium')),
+      );
     }
   } finally {
     for (const browser of browsers.values()) await browser.close();

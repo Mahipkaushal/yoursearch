@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { writeRouteShells } from '../scripts/build.ts';
+import { siteBase } from '../scripts/site-base.ts';
 import { INDEX_404, resolvePath, serve, STRICT_CSP, type RunningServer } from '../scripts/serve.ts';
 
 describe('resolvePath', () => {
@@ -57,6 +58,29 @@ describe('serve with route shells', () => {
     expect(readFileSync(join(dir, 'reference', 'errors', 'core-aborted', 'index.html'))).toEqual(
       shell,
     );
+  });
+
+  it('answers unknown paths with the 404 page of the site, and still with status 404', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'yoursearch-doc-base-'));
+    const site = join(root, 'project');
+    mkdirSync(site);
+    writeFileSync(join(site, 'index.html'), '<!doctype html><title>shell</title>');
+    writeRouteShells([], site);
+    const running = await serve({ dir: root });
+    try {
+      for (const path of ['/project/unknown', '/project/docs/deep/unknown', '/project/x.json']) {
+        const page = await fetch(`${running.origin}${path}`);
+        expect(page.status, path).toBe(404);
+        expect(await page.text(), path).toContain('<title>shell</title>');
+      }
+      // Outside the site, the page is not known.
+      const outside = await fetch(`${running.origin}/unknown`);
+      expect(outside.status).toBe(404);
+      expect(await outside.text()).toBe('not found');
+    } finally {
+      await running.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('serves routes, files, and headers; refuses the rest', async () => {
@@ -118,6 +142,17 @@ describe('serve with route shells', () => {
       expect(await statuses(faulty.origin, [index, index])).toEqual([200, 200]);
     } finally {
       await faulty.close();
+    }
+  });
+
+  it('takes one folder name as the base path, and keeps that build apart', () => {
+    expect(siteBase('')).toMatchObject({ base: '/' });
+    const pages = siteBase('yoursearch');
+    expect(pages.base).toBe('/yoursearch/');
+    expect(pages.distDir).toBe(join(pages.serveDir, 'yoursearch'));
+    expect(pages.serveDir).not.toBe(siteBase('').serveDir);
+    for (const name of ['/yoursearch/', '..', '.', 'a/b', 'a\\b', 'C:']) {
+      expect(() => siteBase(name), name).toThrow('DOCS_BASE');
     }
   });
 

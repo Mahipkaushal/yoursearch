@@ -12,6 +12,8 @@ Requires Node.js 22.18 or later. The CLI (`yoursearch`) depends on it; install i
 
 ## Configuration files
 
+Every key and its default is in the [configuration reference](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/configuration.md) of the user guide.
+
 - **`yoursearch.config.json`** is the default. It is data only: it is parsed, validated against a strict schema (unknown keys are errors), and never executed. For editor autocompletion, point `"$schema"` at the JSON Schema: `yoursearch init` writes `./node_modules/yoursearch/schema/yoursearch.config.schema.json` (the copy shipped in the CLI package), and this package exports the same file as `@yoursearch/config/schema.json`.
 - **`yoursearch.config.ts` / `.mts` / `.mjs` / `.js`** are code. They are loaded only when you opt in explicitly (`loadConfig({ allowCodeConfig: true })`, CLI `--allow-code-config`). Loading one executes it with the full permissions of the current process. It is not sandboxed, so only load configurations you trust. A code configuration is never loaded because it exists, and an invalid JSON configuration never falls back to one.
 

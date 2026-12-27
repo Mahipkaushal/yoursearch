@@ -7,8 +7,10 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import { withoutBase } from './base.ts';
+
 export interface SiteLocation {
-  /** The path without a trailing slash (except `/`). */
+  /** The route: the path below the site's base, without a trailing slash (except `/`). */
   readonly path: string;
   /** The decoded fragment without `#`, or ''. */
   readonly hash: string;
@@ -16,8 +18,9 @@ export interface SiteLocation {
   readonly key: number;
 }
 
-export function normalizePath(path: string): string {
-  return path.length > 1 ? path.replace(/\/+$/, '') || '/' : path;
+/** The route of a URL path of this site, or undefined for a path outside the site. */
+export function routeOf(pathname: string): string | undefined {
+  return withoutBase(pathname)?.replace(/(?!^)\/+$/, '');
 }
 
 function decodeHash(hash: string): string {
@@ -29,7 +32,8 @@ function decodeHash(hash: string): string {
 }
 
 const read = (key: number): SiteLocation => ({
-  path: normalizePath(location.pathname),
+  // The host serves this page only below the base; anything else has no page.
+  path: routeOf(location.pathname) ?? location.pathname,
   hash: decodeHash(location.hash),
   key,
 });
@@ -63,7 +67,7 @@ export function navigate(href: string): void {
 
 /**
  * Handle primary-button clicks without modifier keys on links to pages of this site
- * (`isPage` decides, by normalized path). Other links keep the browser's behaviour.
+ * (`isPage` decides, by route). Other links keep the browser's behaviour.
  */
 export function interceptLinks(isPage: (path: string) => boolean): () => void {
   const onClick = (event: MouseEvent): void => {
@@ -77,7 +81,8 @@ export function interceptLinks(isPage: (path: string) => boolean): () => void {
     ) {
       return;
     }
-    if (link.origin !== location.origin || !isPage(normalizePath(link.pathname))) return;
+    const route = link.origin === location.origin ? routeOf(link.pathname) : undefined;
+    if (route === undefined || !isPage(route)) return;
     event.preventDefault();
     navigate(link.href);
   };

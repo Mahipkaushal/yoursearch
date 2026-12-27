@@ -1,9 +1,10 @@
 /**
  * Copies the repository's documentation into content/generated/ (M4 planning review section
  * 9.3, M4-D18). The example's configuration can only read files inside the example (path
- * confinement), so the design documents and package READMEs are copied in at build time,
+ * confinement), so the user guide, design documents, and package READMEs are copied in at build time,
  * byte for byte, under lowercase names:
  *
+ *   docs/guide/styling.md       -> content/generated/guide/styling.md
  *   docs/ARCHITECTURE.md        -> content/generated/docs/architecture.md
  *   packages/ui/README.md       -> content/generated/packages/ui.md
  *
@@ -21,6 +22,22 @@ import { fileURLToPath } from 'node:url';
 const exampleDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO_ROOT = resolve(exampleDir, '..', '..');
 export const GENERATED_DIR = join(exampleDir, 'content', 'generated');
+
+/** The user guide (docs/guide/*.md), in the order the site lists it. */
+export const GUIDE = [
+  'README',
+  'getting-started',
+  'installation',
+  'content-sources',
+  'configuration',
+  'cli',
+  'react',
+  'browser-runtime',
+  'styling',
+  'hosting',
+  'security',
+  'troubleshooting',
+] as const;
 
 /** The design documents (docs/*.md), in the order the site lists them. */
 export const DOCS = [
@@ -52,6 +69,11 @@ export interface PreparedFile {
 /** The files to copy, in a fixed order. */
 export function plannedFiles(): PreparedFile[] {
   return [
+    ...GUIDE.map((name) => ({
+      source: `docs/guide/${name}.md`,
+      // The README is the start page of the folder on GitHub, and an ordinary page here.
+      target: `guide/${name === 'README' ? 'overview' : name}.md`,
+    })),
     ...DOCS.map((name) => ({
       source: `docs/${name}.md`,
       target: `docs/${name.toLowerCase().replaceAll('_', '-')}.md`,

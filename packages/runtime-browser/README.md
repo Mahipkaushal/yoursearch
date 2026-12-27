@@ -12,6 +12,8 @@ Build the index with the CLI ([`yoursearch`](https://github.com/Mahipkaushal/you
 
 ## Usage
 
+The [browser runtime guide](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/browser-runtime.md) explains the options, states, and use without a bundler. See also [Hosting and caching](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/hosting.md) and [Troubleshooting](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/troubleshooting.md).
+
 ```ts
 import { createSearchClient, SearchClientError } from '@yoursearch/runtime-browser';
 

@@ -1,6 +1,6 @@
 /**
  * DOC-2 (M4 planning review section 11.7) on the real content: the prepared repository
- * documents, the MDX guides, and the JSON error reference. Every page has github-slugger
+ * documents (user guide included), the MDX page, and the JSON error reference. Every page has github-slugger
  * anchors equal to the ones the index stores, only the closed node set, and only
  * allowlisted components; and every document of the index has a page at its URL.
  *
@@ -38,7 +38,7 @@ describe('DOC-2 page data', () => {
     expect(site.pages.map((p) => p.route).sort()).toEqual(
       [...documents.map((d) => d.url), ERRORS_ROUTE].sort(),
     );
-    expect(documents).toHaveLength(32);
+    expect(documents).toHaveLength(41);
   });
 
   it('every document: same title, and every stored heading anchor exists on its page', () => {
@@ -70,16 +70,21 @@ describe('DOC-2 page data', () => {
     }
   });
 
-  it('pages hold only the closed node set; the guides render their Callouts and nothing else', () => {
+  it('pages hold only the closed node set; the MDX page renders its Callout and nothing else', () => {
     for (const page of site.pages) expect(openNodes(page.body), page.route).toEqual([]);
-    const guides = site.pages.filter((p) => p.section === 'guides');
-    expect(guides).toHaveLength(4);
-    for (const guide of guides) {
-      expect(
-        guide.body.filter((b) => b.type === 'callout'),
-        guide.route,
-      ).toHaveLength(1);
-    }
+    const about = site.pages.filter((p) => p.section === 'about');
+    expect(about.map((p) => p.route)).toEqual(['/about/this-site']);
+    expect(about[0]?.body.filter((b) => b.type === 'callout')).toHaveLength(1);
+  });
+
+  it('lists the user guide first, in reading order', () => {
+    const guide = site.pages.filter((p) => p.section === 'guide').map((p) => p.route);
+    expect(guide.slice(0, 3)).toEqual([
+      '/guide/overview',
+      '/guide/getting-started',
+      '/guide/installation',
+    ]);
+    expect(site.pages[0]?.route).toBe('/guide/overview');
   });
 
   it('rendered pages contain no element or attribute from the source', () => {

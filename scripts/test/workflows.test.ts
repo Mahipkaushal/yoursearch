@@ -44,6 +44,7 @@ interface Job {
   readonly environment?: unknown;
   readonly uses?: string;
   readonly if?: string;
+  readonly needs?: unknown;
   readonly steps?: readonly Step[];
 }
 interface Workflow {
@@ -92,10 +93,11 @@ const verifiersIn = (run: string): string[] =>
     .match(/\b(?:verify-(?:staged|published|partial)|check-assessment)\b/g) ?? [];
 
 describe('workflows: security rules', () => {
-  it('are the four known workflows', () => {
+  it('are the five known workflows', () => {
     expect([...sources.keys()].sort()).toEqual([
       'ci-matrix.yml',
       'ci.yml',
+      'pages.yml',
       'release-verify.yml',
       'release.yml',
     ]);
@@ -118,30 +120,51 @@ describe('workflows: security rules', () => {
       if (action === undefined || sha === undefined) continue;
       pins.set(action, (pins.get(action) ?? new Set()).add(sha));
     }
-    expect(pins.size).toBe(6);
+    expect(pins.size).toBe(8);
     for (const [action, shas] of pins) expect(shas.size, action).toBe(1);
   });
 
-  it('have no privileged trigger, and the release workflows run only by hand', () => {
+  it('have no privileged trigger, and the release and site workflows run only by hand', () => {
     for (const [file, { on }] of workflows) {
       const triggers = Object.keys(on as object).sort();
-      if (file.startsWith('release')) expect(triggers, file).toEqual(['workflow_dispatch']);
+      if (/^(?:release|pages)/.test(file)) expect(triggers, file).toEqual(['workflow_dispatch']);
       for (const trigger of ['pull_request_target', 'workflow_run', 'issue_comment']) {
         expect(triggers, file).not.toContain(trigger);
       }
     }
   });
 
-  it('grant the identity token to the publish job only, and no other write permission', () => {
+  it('grant write permissions to the publish job and the site deployment only', () => {
+    const allowed: Readonly<Record<string, unknown>> = {
+      'release.yml publish': [['id-token', 'write']],
+      'pages.yml deploy': [
+        ['pages', 'write'],
+        ['id-token', 'write'],
+      ],
+    };
     for (const { id, file, job: item } of jobs) {
       expect(item.permissions, id).toBeDefined();
       const writes = Object.entries(item.permissions ?? {}).filter(([, level]) => level !== 'read');
-      expect(writes, id).toEqual(id === 'release.yml publish' ? [['id-token', 'write']] : []);
+      expect(writes, id).toEqual(allowed[id] ?? []);
       const defaults = workflows.get(file)?.permissions;
-      expect(defaults, file).toEqual(file.startsWith('release') ? {} : { contents: 'read' });
+      expect(defaults, file).toEqual(/^(?:release|pages)/.test(file) ? {} : { contents: 'read' });
     }
     expect(job('release.yml publish').permissions).toEqual({ 'id-token': 'write' });
     expect(job('release.yml rehearsal').permissions).toEqual({});
+  });
+
+  // The token of the site deployment must never help to publish a package.
+  it('deploy the site from main only, in an environment of its own, without repository code', () => {
+    expect(job('pages.yml build').if).toBe("github.ref == 'refs/heads/main'");
+    const deploy = job('pages.yml deploy');
+    expect(deploy.needs).toBe('build');
+    // No condition: one like always() would deploy after a skipped or failed build.
+    expect(deploy.if).toBeUndefined();
+    expect(deploy.environment).toMatchObject({ name: 'github-pages' });
+    expect(deploy.steps?.map((step) => step.uses?.split('@')[0])).toEqual(['actions/deploy-pages']);
+    const site = workflows.get('pages.yml')?.jobs ?? {};
+    expect(Object.keys(site)).toEqual(['build', 'deploy']);
+    expect(sources.get('pages.yml')).not.toMatch(/npm publish|npm stage|environment: npm-publish/);
   });
 
   it('use no secret except the workflow token, and no npm token', () => {
@@ -180,7 +203,12 @@ describe('workflows: security rules', () => {
     const publish = job('release.yml publish');
     expect(publish.if).toBe("inputs.mode == 'stage' && github.ref_type == 'tag'");
     expect(publish.environment).toBe('npm-publish');
-    expect(jobs.filter((item) => item.job.environment !== undefined)).toHaveLength(1);
+    expect(
+      jobs
+        .filter((item) => item.job.environment !== undefined)
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual(['pages.yml deploy', 'release.yml publish']);
     const actions = (id: string): string[] =>
       (job(id).steps ?? []).flatMap((step) => step.uses?.split('@')[0] ?? []);
     for (const id of ['release.yml publish', 'release.yml rehearsal']) {

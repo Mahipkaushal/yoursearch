@@ -20,7 +20,8 @@ name: CI matrix
 #
 # Also in both tiers (TD-31, M5 S3): the licence allowlist runs in the Linux Node 24 test job,
 # and "packages (ubuntu-latest, Node 24)" checks the contents of the seven tarballs. Installing
-# them as a consumer happens only in the full tier (M5 S4) and in release.yml.
+# them as a consumer happens only in the full tier (M5 S4) and in release.yml. The same journey
+# follows docs/guide/getting-started.md (M5 S5).
 #
 # Actions are pinned to full commit SHAs; Dependabot updates the SHA and its version comment.
 on:
@@ -176,6 +177,8 @@ jobs:
           path: |
             packages/runtime-browser/test-results
             examples/basic/test-results
+            packages/ui/test-results
+            examples/documentation/test-results
           retention-days: 7
 
   # What would be published (TD-31, S3-D12): the publishing build, then the exact file list and

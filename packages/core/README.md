@@ -10,7 +10,7 @@ It runs unchanged in browsers, Web Workers, and Node.js. Its only dependency is 
 npm install @yoursearch/core
 ```
 
-Most projects do not install it directly: the CLI (`yoursearch`) and the browser runtime (`@yoursearch/runtime-browser`) depend on it. Install it to write a custom adapter (its adapter contract is exported as types) or to build and open indexes in your own code.
+To add search to a site, start with the [user guide](https://github.com/Mahipkaushal/yoursearch/tree/main/docs/guide#readme). Most projects do not install this package directly: the CLI (`yoursearch`) and the browser runtime (`@yoursearch/runtime-browser`) depend on it. Install it to write a custom adapter (its adapter contract is exported as types) or to build and open indexes in your own code.
 
 ## Usage sketch
 

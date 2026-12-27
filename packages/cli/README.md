@@ -18,9 +18,11 @@ npx yoursearch build    # builds and publishes the index (default outDir: public
 npx yoursearch query "install"
 ```
 
-The generated `yoursearch.config.json` points `"$schema"` to the JSON Schema shipped in this package (`node_modules/yoursearch/schema/yoursearch.config.schema.json`, also exported as `yoursearch/schema.json`), so editors offer completion and validation.
+The [getting started guide](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/getting-started.md) goes on from here to a search dialog on a page. The generated `yoursearch.config.json` points `"$schema"` to the JSON Schema shipped in this package (`node_modules/yoursearch/schema/yoursearch.config.schema.json`, also exported as `yoursearch/schema.json`), so editors offer completion and validation.
 
 ## Commands
+
+Every option is in the [command line guide](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/cli.md), and every configuration key in the [configuration reference](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/configuration.md).
 
 | Command                                                         | Purpose                                                                                          |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -34,7 +36,7 @@ Exit codes: 0 success, 1 build or validation failure, 2 usage or configuration e
 
 **Configuration trust.** `yoursearch.config.json` never runs code. A code configuration (`yoursearch.config.ts` and similar), which you need to register custom adapters, is loaded only with `--allow-code-config`. It runs with the full permissions of this process and is not sandboxed, and the CLI prints a warning before executing it. Never build untrusted pull requests with a code configuration in a CI job that has secrets.
 
-**Content exposure.** Everything a build publishes can be downloaded by anyone who can reach the site. Review it with `yoursearch inspect --publication --format md`.
+**Content exposure.** Everything a build publishes can be downloaded by anyone who can reach the site. Review it with `yoursearch inspect --publication --format md`. See [Security and public content](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/guide/security.md).
 
 **Limits.** Files, records, and parsing work are bounded per document; documents over a limit are reported, not indexed. See the [content model](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/CONTENT_MODEL.md) and [security and performance](https://github.com/Mahipkaushal/yoursearch/blob/main/docs/SECURITY_AND_PERFORMANCE.md).
 

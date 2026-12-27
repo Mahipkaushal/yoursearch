@@ -4,7 +4,16 @@ A self-hosted, static-first search engine for developer content: documentation s
 
 > **Status: early development.** Milestones M0 to M4 are accepted. The search core, configuration, the Markdown, MDX, and JSON adapters, the build pipeline, the `yoursearch` CLI, the browser runtime (`@yoursearch/runtime-browser`), the search UI (`@yoursearch/ui`: a framework-free controller and React components), a basic browser example, and a documentation-site example exist. The first release, v0.1.0, is being prepared (M5). Nothing is published to npm yet.
 
-## Documentation
+## User guide
+
+The [user guide](docs/guide/README.md) shows how to add YourSearch to your site.
+
+- [Getting started](docs/guide/getting-started.md): from an empty folder to a working search dialog in six steps.
+- [Content sources](docs/guide/content-sources.md) and the [configuration reference](docs/guide/configuration.md).
+- [React components](docs/guide/react.md), the [browser runtime](docs/guide/browser-runtime.md) without React, and [styling](docs/guide/styling.md).
+- [Hosting](docs/guide/hosting.md), [security and public content](docs/guide/security.md), and [troubleshooting](docs/guide/troubleshooting.md).
+
+## Design documents
 
 | Document                                                     | Contents                                                |
 | ------------------------------------------------------------ | ------------------------------------------------------- |
@@ -27,11 +36,11 @@ packages/runtime-browser/  @yoursearch/runtime-browser: browser loader, Worker, 
 packages/ui/         @yoursearch/ui: search controller, React components, CSS (M4)
 examples/            m1-playground: an interactive terminal prompt for trying the core;
                      basic: a vanilla TypeScript search page on the browser runtime (M3);
-                     documentation: a React and Vite site that indexes this repository's docs (M4)
+                     documentation: a React and Vite site with the user guide and these docs (M4)
 fixtures/            test corpora and fixture projects (mixed sources, adversarial inputs)
 benchmarks/          core algorithm and browser smoke benchmarks, and their results
 scripts/             runtime and UI builds with size checks, dependency-boundary and determinism checks
-docs/                architecture documents and milestone reviews
+docs/                the user guide (guide/), design documents, and milestone reviews
 ```
 
 ## Development

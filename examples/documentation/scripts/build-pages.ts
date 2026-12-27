@@ -441,9 +441,10 @@ interface SourceConfig {
 }
 
 const SECTIONS: Readonly<Record<string, Section>> = {
+  guide: 'guide',
   docs: 'docs',
   packages: 'packages',
-  guides: 'guides',
+  about: 'about',
   errors: 'reference',
 };
 
@@ -501,6 +502,10 @@ export function planPages(
     prepared.map((f) => [toPosix(relative(REPO_ROOT, join(generatedDir, f.target))), f.source]),
   );
   const exampleRel = toPosix(relative(REPO_ROOT, exampleDir));
+  /** Copied documents in the order prepare-content.ts lists them; other files stay as sorted. */
+  const order = new Map([...originalOf.keys()].map((path, index) => [path, index]));
+  const position = (file: string): number => order.get(`${exampleRel}/${file}`) ?? order.size;
+  const inPreparedOrder = (a: string, b: string): number => position(a) - position(b);
   const pages: Array<
     Omit<PlannedPage, 'build'> & { readonly make: (links: LinkResolver) => PlannedPage['build'] }
   > = [];
@@ -509,7 +514,7 @@ export function planPages(
   for (const source of config.sources) {
     const section = SECTIONS[source.id];
     if (section === undefined) throw new Error(`no site section for source ${source.id}`);
-    for (const file of source.options.include.flatMap(filesOf)) {
+    for (const file of source.options.include.flatMap(filesOf).sort(inPreparedOrder)) {
       const repoPath = `${exampleRel}/${file}`;
       if (source.adapter === 'json') {
         const data = JSON.parse(readFileSync(join(exampleDir, file), 'utf8')) as Record<

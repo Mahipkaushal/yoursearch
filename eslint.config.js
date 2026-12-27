@@ -71,7 +71,13 @@ const NO_HTML_PARSING = [
 
 export default defineConfig(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', 'coverage/**', '**/*.tsbuildinfo'],
+    ignores: [
+      '**/dist/**',
+      '**/dist-pages/**',
+      '**/node_modules/**',
+      'coverage/**',
+      '**/*.tsbuildinfo',
+    ],
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
