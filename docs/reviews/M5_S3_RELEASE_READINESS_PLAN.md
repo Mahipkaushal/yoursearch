@@ -5,7 +5,10 @@
 > **Amended again 2026-12-25 (amendment 2):** the maintainer's decisions on the review's section 8 are recorded in [TD-31](../TECHNICAL_DECISIONS.md) ("M5 S3 decisions") and the review's section 8.1, and folded in here (section 16.1, section 18). S3 implementation, the npm organization, and the bootstrap **remain unauthorized**.
 > **Amended a third time 2026-12-25 (amendment 3):** the maintainer's final decisions on all remaining S3 items are recorded in TD-31 ("M5 S3 final decisions"), the review's section 8.2, and here (section 16.2, section 18). S3 implementation, the npm organization, bootstrap phase A, and the trusted-publisher setup **each remain separately unauthorized**.
 > **Implemented 2026-12-25 on the branch, waiting for acceptance:** the maintainer authorized the S3 implementation only. Section 19 records what was built, how it was checked, and what is still open. Sections 1 to 18 keep the plan as approved, so their "not implemented" and "not authorized" remarks describe the state before section 19. The npm organization, bootstrap phase A, and the trusted-publisher setup **remain separately unauthorized**.
-> **Updated 2026-12-26 (documentation only):** section 19.8 records a further review of the verifier, the missing TUF rollback protection as a P2 risk, the approval of all seven packages as one set, the first staging as a verification-only exercise, and the conditions for closing U-14 and U-15. **Both gates remain open, and nothing has been staged, approved, or published.**
+> **Updated 2026-12-26 (documentation only):** section 19.8 records a further review of the verifier, the missing TUF rollback protection as a P2 risk, the rule that all seven packages must pass before any single approval, the first staging as a verification-only exercise, and the conditions for closing U-14 and U-15. **Both gates remain open, and nothing has been staged, approved, or published.**
+> **Updated again 2026-12-26 (documentation only):** section 19.9 records the provisional candidate for the verifier commit and the trust-anchor fingerprints. The maintainer's acceptance of the pinning procedure and of the TUF rollback risk is pending, and so is the comparison of the fingerprints. U-14 and U-15 remain open, and S3 has not been accepted.
+> **Updated a third time 2026-12-26 (documentation, the messages and the approval record of the two release checks, and a third check):** section 19.10 puts the conditions of the first approval into three gates and moves what only an approval can show from U-15 to the new U-16. It also describes `verify-partial.ts`, for an approval that stopped halfway. The changed scripts end the provisional candidate of section 19.9; there is no new one yet. U-14, U-15, and U-16 are open.
+> **Updated 2026-12-27:** section 19.11 records strict quarantine of the affected release as the default for an approval request without a clear answer, and what npm's client repeats. Whether it blocks other versions is not decided. Section 19.12 adds the assessment that gate B needs about such requests of other versions, and `check-assessment.ts`. U-14, U-15, and U-16 are open.
 > Related: [M5 planning review](./M5_PLANNING_REVIEW.md) (findings C-1 to C-13, N-1 to N-4, G-1 to G-6), [M5 S2 plan](./M5_S2_PLAN.md), [TECHNICAL_DECISIONS TD-19, TD-27, TD-31](../TECHNICAL_DECISIONS.md), [SECURITY_AND_PERFORMANCE](../SECURITY_AND_PERFORMANCE.md).
 
 **Evidence tags.**
@@ -288,7 +291,7 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
 7. The pin-enforcement setting accepts the local reusable workflow call `./.github/workflows/ci-matrix.yml`. Checked by a short trial of the setting (V-11, amendment 3): GitHub documents that "Reusable workflows can still be referenced by tag" [G2], but says nothing about local calls.
 8. A dispatched run uses the workflow file of the **selected** branch or tag, not that of the default branch (review sections 2.1 and 5.5). The GitHub pages read do not state it. The design assumes it, which is the safe assumption (section 6.10). (amendment 3)
 
-**Unresolved:** see section 14 (U-1 to U-15).
+**Unresolved:** see section 14 (U-1 to U-16).
 
 ## 6. Proposed Architecture
 
@@ -323,7 +326,8 @@ For S3, `check-packages` needs two small additions: keep the tarballs it checked
  maintainer: local verify-staged script (sha512 of each staged tarball vs the recorded values;
              complete attestation verification: inclusion proof, signature, certificate chain,
              issuer, workflow identity, tag, commit, digest); blocked until that verifier is tested
- maintainer: npm batch approval with 2FA on npmjs.com       (versions go live)
+ maintainer: only after all seven passed: approve each package on npm with 2FA
+             (separate operations, not atomic; versions go live)
  maintainer: local verify-published script, from the pinned verifier clone (section 19.7): MANDATORY,
              all seven on npm are the approved stagings, with valid provenance; npm logout
  maintainer: release-verify.yml dispatch (version, release commit, release run id) (installation check only; read-only)
@@ -548,11 +552,11 @@ The bootstrap has two phases. Phase A creates the packages with **code-free plac
 Steps:
 
 1. Confirm that the `npm-publish` environment exists **with its protections** (M-5). GitHub would otherwise create it unprotected on first use, and its name alone would satisfy npm (amendment 3). Then `npm login` again (security key).
-2. For each package: `npm trust github <pkg> --file release.yml --repo Mahipkaushal/yoursearch --env npm-publish --allow-stage-publish`, never `--allow-publish` (or the npmjs.com form). npm does not check the configuration when it is saved; an error appears only in the stage run. The exact flags are confirmed against `npm trust --help` at that time. **The 2-day (48-hour) window starts here (V-4).** An expired configuration must be deleted and created again, which starts a new window. The stage run and the approval must both finish within it, because it is not documented whether staging alone counts as the "first successful publish".
+2. For each package: `npm trust github <pkg> --file release.yml --repo Mahipkaushal/yoursearch --env npm-publish --allow-stage-publish`, never `--allow-publish` (or the npmjs.com form). npm does not check the configuration when it is saved; an error appears only in the stage run. The exact flags are confirmed against `npm trust --help` at that time. **The 2-day (48-hour) window starts here (V-4).** An expired configuration must be deleted and created again, which starts a new window. The stage run and the approval must both finish within it, because it is not documented whether staging alone counts as the "first successful publish". *Updated (section 19.8):* on the first staging, the stop before the approval has priority over this window.
 3. `npm stage reject <id>` (2FA) for each placeholder staging. Then confirm that `npm stage list` shows nothing pending for the seven packages.
 4. Dispatch `release.yml` `mode=stage` on `v0.1.0`, and approve the `npm-publish` environment.
 5. `node scripts/verify-staged.ts` (V-12): the seven OIDC stagings exist, nothing else is pending, each staged tarball's sha512 equals the value recorded by the release run (V-5), and each passes the complete attestation verification for that exact digest, repository, workflow, tag, and commit (amendment 3, section 6.7). Without a complete, tested verifier this step cannot pass. The first staged release exists only to be verified here: successful staging or a visible attestation is not enough (section 6.7).
-6. Approve the seven stagings with 2FA, by the stage ids that step 5 printed (section 19.6), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. *Clarified (section 19.8):* the order applies within one session, after all seven passed. It is not a release of `core` before the rest, and on the first staging the process stops before this step. If step 5 did not pass, reject them and decide the next step (the direct-publish fallback needs a separate approval).
+6. Approve the seven stagings with 2FA, by the stage ids that step 5 printed (section 19.6), **only if step 5 passed in full**. One by one, the order is `core`, `config`, `adapters`, `indexing`, `runtime-browser`, `ui`, `yoursearch`, so no live package depends on one that is not live yet. A batch is not atomic: check that all seven went live, and see section 6.11 if not. *Updated (section 19.10):* a pass of step 5 is not enough. The maintainer has to authorize the approval after gate A, and an interrupted session is not continued without a new authorization. *Clarified (section 19.8):* no package may be approved before all seven have passed. The approvals stay separate operations, and the order applies to them within one session. It is not a release of `core` before the rest, and on the first staging the process stops before this step. If step 5 did not pass, reject them and decide the next step (the direct-publish fallback needs a separate approval).
 7. `npm logout`; confirm `~/.npmrc` holds no token.
 8. `verify-published.ts` from the pinned verifier clone, right after the approval and before step 7's logout (section 19.7). **Mandatory:** the release is not complete without it. Then `release-verify.yml`, which only checks the installation. If either fails, follow section 6.11. Then set "Require two-factor authentication and disallow tokens" on each package (M-13).
 
@@ -583,8 +587,8 @@ Alternatives (section 16, S3-D6):
 | --- | --- |
 | Partial stage run (amendment 3) | Some packages were staged and the job failed. A plain re-run would collide with the versions already staged: `npm stage reject` those first, then re-run the job |
 | Before approval | `npm stage reject` each staging. Nothing went live. If the fix needs a new commit, the retag rule of section 6.3 applies |
-| Partial approval (amendment 3) | Some of the seven are live. Approve the rest. If one cannot be approved, fix forward: deprecate the live versions where appropriate and release a new version of all seven. The tag never moves |
-| Provenance missing or invalid after approval (amendment 3) | Release verification failure, never waived silently. Record it, `npm deprecate` the affected versions where appropriate, and publish a corrective release under a new version. If the cause is the staged path itself, the corrective path needs a separate approval (section 6.7) |
+| Partial approval (amendment 3) | Some of the seven are live. *Replaced (section 19.10):* the rest is not simply approved. Stop, check all seven with `verify-partial.ts`, and go on only if it passes and with a new authorization. If the maintainer decides against it, or one cannot be approved, fix forward: deprecate the live versions where appropriate and release a new version of all seven. The tag never moves |
+| Provenance missing or invalid after approval (amendment 3) | Release verification failure, never waived silently. Record it, `npm deprecate` the affected versions where appropriate, and publish a corrective release under a new version, which passes gates A and B like any other (section 19.10). If the cause is the staged path itself, the corrective path needs a separate approval (section 6.7) |
 | After approval | Never unpublish to "fix" a release. Run `npm deprecate <pkg>@<version> "<reason>"`, release a patch through the same path, and move `latest` with `npm dist-tag` only if needed |
 | GitHub Release or tag | Immutable once the release is published (M-8). Fix forward with a new version |
 
@@ -713,17 +717,17 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | M-1 | **Enable private vulnerability reporting** | Repository Settings > Security and quality > Advanced Security > Private vulnerability reporting > Enable. Check: `GET /repos/Mahipkaushal/yoursearch/private-vulnerability-reporting` returns `"enabled": true` | Now (release blocker C-2) | RC |
 | M-2 | npm account hygiene | 2FA enabled for authorization and writes; local npm >= 11.15.0 (`npm --version`; local 11.21.3 qualifies) | Before M-3 | M-3, M-10 |
 | M-3 | **Create the free npm org `yoursearch`** (needs S3-D7, which changes D-2's "no org yet") | npmjs.com > profile menu > Add Organization > name `yoursearch` > Free plan. If refused or taken: stop; a fallback needs a new decision (D-2) | When the maintainer is ready to claim the namespace, and **before `milestone/m5-release` merges to `main`** (amendment 2) | M-10, any publish |
-| M-4 | Actions settings | Settings > Actions > General: (a) Actions permissions: allow only actions by GitHub plus `pnpm/action-setup` (an allowlist), and tick **Require actions to be pinned to a full-length commit SHA**, *only after the SHA-pinned workflows are on `main`*. Whether it accepts the local reusable call `./.github/workflows/ci-matrix.yml` can only be seen with the setting on (V-11, amendment 3): enable it, run CI once, and turn it off again if the call is refused; (b) Fork PR approval: **Require approval for all external contributors**; (c) Workflow permissions: **Read repository contents and packages permissions**; (d) untick **Allow GitHub Actions to create and approve pull requests** | (a) after the S3 merge to `main`; (b) to (d) now | - |
+| M-4 | Actions settings | Settings > Actions > General: (a) Actions permissions: allow only actions by GitHub plus `pnpm/action-setup` (an allowlist), and tick **Require actions to be pinned to a full-length commit SHA**, *only after the SHA-pinned workflows are on `main`*. Whether it accepts the local reusable call `./.github/workflows/ci-matrix.yml` can only be seen with the setting on (V-11, amendment 3): enable it, run CI once, and turn it off again if the call is refused; (b) Fork PR approval: **Require approval for all external contributors**; (c) Workflow permissions: **Read repository contents and packages permissions**; (d) untick **Allow GitHub Actions to create and approve pull requests** | (a) after the S3 merge to `main`; (b) to (d) now | - *Added 2026-12-26:* whether it blocks an approval is not decided; proposal in section 19.10 |
 | M-5 | **Create environment `npm-publish`** | Settings > Environments > New environment `npm-publish`. Required reviewers: Mahipkaushal. **Prevent self-review: off** (sole maintainer). Wait timer: none. Deployment branches and tags: Selected branches and tags > Add deployment branch or tag rule > Tag > `v*`. **Deselect** "Allow administrators to bypass configured protection rules". No secrets, no variables | Before tagging, and always **before any trusted publisher is configured** (amendment 3): GitHub creates a missing environment without protection | M-11, publish job |
-| M-6 | Tag ruleset | Settings > Rules > Rulesets > New ruleset > New tag ruleset: name `release-tags`, enforcement Active, target `v*`, restrict creations, updates, deletions, block force pushes; bypass: repository admin (the owner). The bypass is also what permits a recreated tag under the retag rule (section 6.3) | Before tagging `v0.1.0` | - |
-| M-7 | Branch ruleset for `main` | New branch ruleset: target default branch; require a pull request (0 approvals); required checks `validate / test (ubuntu-latest, Node 22)`, `(ubuntu-latest, Node 24)`, `(windows-latest, Node 22)`, `(windows-latest, Node 24)`, `validate / browsers (ubuntu-latest, Node 24)`, `validate / packages (ubuntu-latest, Node 24)`; block force pushes; restrict deletions. Not macOS or determinism (TD-27) | After S3 merges (the `packages` check must exist) | - |
-| M-8 | Release immutability | Settings > General > Releases > Enable release immutability | Before the `v0.1.0` GitHub Release | - |
-| M-9 | Dependency graph | Settings > Security and quality > Advanced Security > Dependency graph: confirm enabled (Dependabot and any later dependency review rely on it) | With S3-D14 | - |
+| M-6 | Tag ruleset | Settings > Rules > Rulesets > New ruleset > New tag ruleset: name `release-tags`, enforcement Active, target `v*`, restrict creations, updates, deletions, block force pushes; bypass: repository admin (the owner). The bypass is also what permits a recreated tag under the retag rule (section 6.3) | Before tagging `v0.1.0` | - *Added 2026-12-26:* whether it blocks an approval is not decided; proposal in section 19.10 |
+| M-7 | Branch ruleset for `main` | New branch ruleset: target default branch; require a pull request (0 approvals); required checks `validate / test (ubuntu-latest, Node 22)`, `(ubuntu-latest, Node 24)`, `(windows-latest, Node 22)`, `(windows-latest, Node 24)`, `validate / browsers (ubuntu-latest, Node 24)`, `validate / packages (ubuntu-latest, Node 24)`; block force pushes; restrict deletions. Not macOS or determinism (TD-27) | After S3 merges (the `packages` check must exist) | - *Added 2026-12-26:* whether it blocks an approval is not decided; proposal in section 19.10 |
+| M-8 | Release immutability | Settings > General > Releases > Enable release immutability | Before the `v0.1.0` GitHub Release | The GitHub Release (M-14), and not the approval on npm |
+| M-9 | Dependency graph | Settings > Security and quality > Advanced Security > Dependency graph: confirm enabled (Dependabot and any later dependency review rely on it) | With S3-D14 | - *Added 2026-12-26:* whether it blocks an approval is not decided; proposal in section 19.10 |
 | M-10 | **First-publication bootstrap** (needs S3-D6) | Section 6.9. Phase A: `make-bootstrap-tarballs.ts`, `npm stage publish --access public --tag bootstrap` x7 of the code-free placeholders, `npm stage list`, `npm logout`. Phase B: `npm trust github ... --allow-stage-publish` x7, `npm stage reject` x7 of the placeholders, `npm stage list` empty | Phase A: after M-3, authorized separately, before the merge to `main` (amendment 2). Phase B: release day, before the stage run | first publish |
 | M-11 | Trusted publishers | Part of M-10 phase B step 2: `release.yml`, `Mahipkaushal/yoursearch`, environment `npm-publish`, stage only. **The stage run and the approval must both finish within 2 days** (V-4) | Release day | publish |
-| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings with 2FA by their verified stage ids (section 19.6), in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15). All seven are approved in one session, and the first staging stops before this action (section 19.8). Then run `verify-published.ts` from the same clone, which must pass for all seven (section 19.7); `npm logout` | Each release | going live |
+| M-12 | Approvals | Approve the `npm-publish` deployment in the run; run `verify-staged.ts` (V-12); approve the seven stagings with 2FA by their verified stage ids (section 19.6), in dependency order, only if all seven match, nothing else is pending, and each passes the complete attestation verification (amendment 3). **Blocked until that verifier is implemented and tested** (U-14, U-15). No single approval before all seven have passed; then seven separate approvals in one session, not atomic. The first staging stops before this action (section 19.8), and it needs the maintainer's own authorization after gate A (section 19.10). Then run `verify-published.ts` from the same clone, which must pass for all seven (section 19.7); `npm logout` | Each release | going live |
 | M-13 | Disallow tokens | Each package > Settings > Publishing access > "Require two-factor authentication and disallow tokens" | After `0.1.0` is live | - |
-| M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | Only after `verify-published.ts` passed from the pinned verifier clone (section 19.7), and after `release-verify.yml` | - |
+| M-14 | GitHub Release | Releases > Draft a new release > tag `v0.1.0` > notes from the changelog > Publish | Only after `verify-published.ts` passed from the pinned verifier clone (section 19.7), after `release-verify.yml`, and with M-8 enabled | - |
 | M-15 | Dispatches and merges | Full CI dispatch on the release commit (IST morning, TD-27); `release.yml` dry-run, then stage; `release-verify.yml`; merging the milestone PR and the version PR | Release sequence | - |
 | M-16 | Decisions | **Done 2026-12-25** (amendments 2 and 3, sections 16.1 and 16.2). What remains is the separate authorizations listed in section 16.2 | - | - |
 
@@ -751,6 +755,8 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 ## 11. Validation and Acceptance Criteria
 
 **S3 implementation acceptance (on the branch):**
+
+*Clarified 2026-12-26:* this acceptance covers the implementation only. It does not close U-14 or U-15, and it authorizes no staging and no approval on npm. Both gates need the first staging, which can happen only after the merge to `main` (section 1, item 6). They block every approval on npm until then. U-16 (section 19.10) needs the approval itself, so it blocks the completion of the release and not the approval.
 
 1. `pnpm run verify`, `pnpm bundle-size`, `pnpm check-licenses`, and `pnpm build:publish && pnpm check-packages` pass locally. `pnpm build` restores the development maps.
 2. The new script tests pass. They cover:
@@ -826,15 +832,15 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | R-18 | The first `stage` run fails, because OIDC, trust, provenance, and staging cannot be rehearsed (amendment 3) | Medium / low (nothing is live) | Reject what was staged, fix, and apply the retag rule (section 6.3). Watch the 2-day trust window |
 | R-19 | The transparency log is unavailable, or a new npm version changes the statement layout, so valid stagings cannot be verified (amendment 3) | Low / low | The check fails closed. Retry, or update the script and its tests; never approve without the evidence |
 | R-20 | The complete attestation verifier takes longer than expected, needs a dependency that is not approved, or does not work on staged packages (U-14, U-15; amendment 3) | Medium / medium (delays the release) | Settle U-15 first. Approval stays blocked; the check is never reduced to the partial test of section 5, item 19 |
-| R-21 | **P2.** Replay of older, still valid Sigstore metadata is not noticed, because the TUF check keeps no state between runs (section 19.8) | Low / medium (a revoked Sigstore key could stay trusted for a time) | Signatures, versions within one run, and expiry dates are checked, which limits the time. To be accepted by the maintainer for the initial release (U-15). Persistent rollback protection in a later hardening milestone |
+| R-21 | **P2.** Replay of older, still valid Sigstore metadata is not noticed, because the TUF check keeps no state between runs (section 19.8) | Low / medium (a revoked Sigstore key could stay trusted for a time) | Signatures, versions within one run, and expiry dates are checked, which limits the time. Documented as a P2 risk of the initial release; **the maintainer's explicit acceptance is pending** (section 19.9). Otherwise persistent rollback protection has to be implemented before the first approval; if the risk is accepted, it is planned as later hardening |
 
 ## 14. Unresolved Questions
 
 | ID | Question | Settled by |
 | --- | --- | --- |
-| U-1 | *Narrowed again (amendment 3):* does the registry keep a staged version's provenance through approval and serve it afterwards? Whether npm shows it **before** approval no longer matters: the complete attestation verification (section 6.7, still to be implemented) replaces that rule | First release, `release-verify.yml`. If not: release verification failure (section 6.11) |
+| U-1 | *Narrowed again (amendment 3):* does the registry keep a staged version's provenance through approval and serve it afterwards? Whether npm shows it **before** approval no longer matters: the complete attestation verification (section 6.7, still to be implemented) replaces that rule | First release, `release-verify.yml`. If not: release verification failure (section 6.11). *Updated 2026-12-26:* now `verify-published.ts` (section 19.7), as part of U-16 |
 | U-2 | *Closed for the client (V-13):* `npm stage publish` accepts a tarball path and uses the same provenance code ([Source] [S1]; [N4]). Remaining only: confirm the bundled npm 11.x CLI help at implementation | Implementation |
-| U-3 | After the bootstrap stagings are rejected, does the `0.0.0-stage` placeholder remain, and with which dist-tag until `0.1.0` is approved? (The phase B order does not depend on it) | Bootstrap phase B (M-10) |
+| U-3 | After the bootstrap stagings are rejected, does the `0.0.0-stage` placeholder remain, and with which dist-tag until `0.1.0` is approved? (The phase B order does not depend on it) | Bootstrap phase B (M-10). *Updated 2026-12-26:* recorded there, before the approval, as an item of gate A. The answer blocks nothing |
 | U-4 | Is the `@yoursearch` scope free? | M-3 |
 | U-5 | Does `yoursearch` pass npm's similarity check? | M-10 |
 | U-6 | Are the SHA-pin policy and the event-policy section available on personal repositories? (Lockfile enforcement: not needed, S3-D13 deferred) | M-4 (the setting is visible or not) |
@@ -842,11 +848,12 @@ Claude Code cannot perform any of these: they need the maintainer's GitHub or np
 | U-8 | Can a job with only `id-token: write` download its run's artifacts? | `rehearsal` job (dry run on `main`) |
 | U-9 | How long does an unapproved staged version last? | npm docs or support; not needed for the plan |
 | U-10 | O-1 and O-5 decisions | *Resolved 2026-12-25 (amendment 2):* O-1 option B, O-5 confirmed (TD-31) |
-| U-11 | What counts as the "first successful publish" for the 2-day trust expiry: a staged publish, or its approval? (V-4) | npm docs or support; the plan assumes approval |
+| U-11 | What counts as the "first successful publish" for the 2-day trust expiry: a staged publish, or its approval? (V-4) *Added 2026-12-26:* does an expiry affect versions that are already staged? | npm docs or support; the plan assumes approval, and assumes nothing about the second question |
 | U-12 | Does the pin-enforcement setting accept the local reusable workflow call? (V-11) GitHub documents that reusable workflows may be referenced by tag, but says nothing about local calls | A CI run with the setting on, during M-4 (a) (amendment 3) |
 | U-13 | Can the `verify` job's token (`contents: read`, `actions: read`) read the environment's protection rules? (amendment 3) | The first dry run after M-5. If not, the check is manual: section 6.9, phase B step 1 |
 | U-14 | **Gate, open (amendment 3).** Does the complete attestation verification work for these seven packages? So far only digest binding was tried, on one published, unscoped package released from a branch. Scoped names, a tag, staged tarballs, and the full verification are untested | The first `stage` run, with the complete verifier. No approval before it passes for all seven. *Still open after the implementation (section 19.3) and after the further review (section 19.8)* |
-| U-15 | **Gate, open (amendment 3).** How does the verifier check the inclusion proof, the certificate chain, and the identity? Candidates: the Sigstore code bundled with npm, a development dependency, or an own implementation. The bundled copy is internal to npm and must not be assumed reusable: its API, versioning, and supportability have to be verified first. TD-31 D-12 admits only `@changesets/cli` for S3 | Before the verifier is written in S3. **Any dependency needs a separate maintainer approval** and an admission record. No approval of a staged package while this is open. *Status (section 19.3):* an own implementation without a dependency exists; the gate stays open until the maintainer accepts it. *Conditions for closing it: section 19.8* |
+| U-15 | **Gate, open (amendment 3).** How does the verifier check the inclusion proof, the certificate chain, and the identity? Candidates: the Sigstore code bundled with npm, a development dependency, or an own implementation. The bundled copy is internal to npm and must not be assumed reusable: its API, versioning, and supportability have to be verified first. TD-31 D-12 admits only `@changesets/cli` for S3 | Before the verifier is written in S3. **Any dependency needs a separate maintainer approval** and an admission record. No approval of a staged package while this is open. *Status (section 19.3):* an own implementation without a dependency exists; the gate stays open until the maintainer accepts it. *Conditions for closing it: section 19.8. What only an approval can show was moved to U-16 on 2026-12-26 (section 19.10)* |
+| U-16 | **Gate after the approval, open (added 2026-12-26, split off from U-15).** Does npm publish exactly what was staged, checked, and authorized: the same bytes, with the expected provenance (U-1), and with no staging left? | The first controlled approval, with `verify-published.ts` passing for all seven. No test and no simulated answer can close it. It blocks the completion of the release, not the approval (section 19.10) |
 
 ## 15. Explicit Non-Goals
 
@@ -929,7 +936,7 @@ Recorded in TD-31 ("M5 S3 final decisions") and the review's section 8.2.
 - S3-D1 -> D17 -> D16 -> D3 -> D4 -> D10: each step relies on evidence from the exact commit of the step before.
 - S3-D8 and M-5 -> trusted publishers (M-11) -> D4: the environment is protected before trust exists.
 - S3-D11 -> M-4 (a): the pinned workflows reach `main` first, or CI there fails.
-- U-15 -> the complete verifier and its tests -> U-14 on the first `stage` run -> the approval (M-12): each is a gate for the next. *Updated (section 19.8):* the first `stage` run now also comes before the acceptance of U-15, with a candidate pin. Both gates still come before the approval.
+- U-15 -> the complete verifier and its tests -> U-14 on the first `stage` run -> the approval (M-12): each is a gate for the next. *Updated (section 19.8):* the first `stage` run now also comes before the acceptance of U-15, with a candidate pin. Both gates still come before the approval. *Updated (section 19.10):* U-16 comes after the approval and before the release is complete.
 - S3-D10 -> S3-D5: if the registry drops staged provenance, a corrective release through staging would lose it too, and the direct-publish alternative needs its own approval.
 
 **Still separately unauthorized:** S3 implementation; the npm organization (M-3); bootstrap phase A (M-10); the trusted-publisher setup (M-11). Publication needs the release-day approvals (M-12).
@@ -1095,6 +1102,16 @@ Authorized by the maintainer on 2026-12-25 as **S3 implementation only**: no npm
 
 The verifier needs to know which Sigstore logs and certificate authorities to trust. `scripts/provenance/trusted-root.json` is the `trusted_root.json` target of Sigstore's TUF repository, byte for byte (6,787 bytes, SHA-256 `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66`, targets version 14).
 
+**Fingerprints of the two trust files** (added 2026-12-26). Both are part of the verifier commit, so its id fixes them:
+
+| File in `scripts/provenance/` | What it is | SHA-256 |
+| --- | --- | --- |
+| `tuf-root.json` | The initial trust anchor for the repository's metadata: root version 16, 5,630 bytes, expires 2027-04-22T19:27:31Z | `27aea7e372aa7864065174f0661784fcf8b0e28b1dbfebeada31a0f1fb19167f` |
+| `trusted-root.json` | The logs and certificate authorities that provenance is judged by | `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66` |
+
+- **Comparison with other sources, by Claude Code on 2026-12-26:** both files equal those in Sigstore's GitHub repository `sigstore/root-signing`. `tuf-root.json` also equals `16.root.json` on Sigstore's download server, and `trusted-root.json` equals the copy in npm 11.21.3. That npm bundles metadata root 14, so it says nothing directly about version 16.
+- **The independent comparison by the maintainer is pending** (`RELEASING.md`, "The verifier clone", step 3). The one above does not replace it.
+- **After the expiry of version 16,** the scripts still work if Sigstore has published newer roots by then, because they follow those from the pinned one, and only the last one must not have expired.
 - **Authentication:** once, on 2026-12-25, with the TUF client that npm bundles, which checks the repository's signatures. The file is identical to the copy embedded in npm. This was done by hand outside the repository; no script uses npm's code.
 - **At run time:** the scripts compare the pinned hash with the one the repository names. A difference, or no answer, stops the verification. *Corrected (section 19.6):* the first version did not check the repository's signatures or expiry dates, and called that safe because the comparison can only block. That was too strong: old metadata could hide a revoked key. Both are checked now.
 - **Limit:** if Sigstore rotates its keys, the file must be updated by a reviewed change before the next verification (`RELEASING.md`, "Updating the trusted root").
@@ -1150,8 +1167,8 @@ The maintainer asked for a read-only security review of `scripts/provenance/` an
 | L-1 | A certificate date that does not exist passed the validity check | Dates are parsed strictly, and a bad one is a rejection | "must have dates that exist", "reads both kinds of time" |
 | L-2 | The repository and owner ids were taken from the evidence | Both are pinned in `release-common.ts` | "rejects evidence of a whole other release" |
 | L-3 | The check that the trusted root is current accepted unsigned and expired metadata | `scripts/provenance/tuf.ts` checks signatures, thresholds, versions, and expiry dates, from a pinned metadata root | `tuf.test.ts`, with test keys and with Sigstore's recorded files |
-| L-4 | The result was not tied to what is approved | Approval by the printed stage ids, right after the check (`RELEASING.md`) | "prints what may be approved" |
-| L-5 | npm's configuration decided which registry was checked | The registry is passed to every npm command | "prints what may be approved" compares the exact commands |
+| L-4 | The result was not tied to what is approved | Approval by the printed stage ids. *Updated (section 19.10):* only with a separate authorization, within one session after a repeated check (`RELEASING.md`) | "prints and records what passed" |
+| L-5 | npm's configuration decided which registry was checked | The registry is passed to every npm command | "prints and records what passed" compares the exact commands |
 | L-6 | Packages that failed verification were still installed and run | Nothing is installed unless all seven pass, and the CLI runs only if npm installed the verified bytes | "installs nothing when one package fails", "does not run the CLI" |
 
 Also fixed: the tag lookup matched other refs whose names end the same way; padded object identifiers were accepted; the owner's URL in the certificate was not compared.
@@ -1203,8 +1220,8 @@ The maintainer made this a condition for every release and authorized its implem
 
 **How it works now**
 
-1. `verify-staged.ts` checks the seven stagings from the pinned verifier clone, as before. Only if all pass, it writes an **approval record** to a new file outside the clone: version, release commit, run, attempt, verifier commit, and for each package the stage id, the SHA-512 of the staged tarball, and the transparency-log index of its attestation.
-2. The maintainer approves those stage ids.
+1. `verify-staged.ts` checks the seven stagings from the pinned verifier clone, as before. Only if all pass, it writes an **approval record** to a new file outside the clone: version, release commit, run, attempt, verifier commit, and for each package the stage id, the SHA-512 of the staged tarball, and the transparency-log index of its attestation. *Updated (section 19.10):* also the time of the check and the signing time of each attestation. The script names the file itself, in the folder `--save-to`, and never replaces one.
+2. The maintainer approves those stage ids. *Updated (section 19.10):* only after an authorization of their own.
 3. `verify-published.ts` runs from the same clone: `--verifier`, `--commit` (both from the maintainer's note), and `--approval`. It needs only Node.js, git, and npm, installs nothing, and runs nothing of the release.
 4. Only then come the installation check (`release-verify.yml`) and the GitHub Release.
 
@@ -1216,8 +1233,8 @@ The maintainer made this a condition for every release and authorized its implem
 | Release | The tag is on the noted commit, here and on GitHub, and the commit is on `main`. The run is the successful `release.yml` run on that tag |
 | Approval record | Complete, for this commit, by this verifier (or by one that the maintainer names with `--approved-by`), and never by the release commit |
 | Trusted root | Current, by Sigstore's signed metadata |
-| Each package: bytes | The downloaded tarball and the registry's `dist.integrity` both have the approved digest |
-| Each package: provenance | Exactly one attestation, which passes the complete verification of section 6.7 for the approved run **and attempt**, and is **the approved log entry** |
+| Each package: bytes | The downloaded tarball and the registry's `dist.integrity` both have the recorded digest |
+| Each package: provenance | Exactly one attestation, which passes the complete verification of section 6.7 for the recorded run **and attempt**, and is **the recorded log entry** |
 | Each package: manifest | The manifest in the tarball is right for this package and version. The registry serves the same name, version, dependencies, peers, bin, engines, and scripts, and no install script |
 | Each package: registry | The version is `latest`, no newer release version exists, and nothing of the package is left in staging |
 
@@ -1227,7 +1244,7 @@ Anything that cannot be established counts as a failure, and one failure fails t
 
 - `release-entry-points.test.ts` runs both verifiers as programs, in a clone without dependencies. Both refuse a wrong or short pin, the release commit as verifier, local changes, a copy inside another checkout, a moved tag, a commit that is not on `main`, a failed or unknown run, and a trusted root that is not current or cannot be checked. `verify-published.ts` also fails for a missing, substituted, modified, or badly signed package, another digest, log entry, or attempt, a staging that is left, an npm that does not answer, and a record that is missing, damaged, or for something else. A test also hands the record that `verify-staged.ts` wrote to `verify-published.ts`.
 - `release-verification.test.ts` covers the parts: each field of the record, each field of the registry's manifest, newer versions, and genuine provenance of another staging.
-- `workflows.test.ts` forbids workflows to run either verifier.
+- `workflows.test.ts` forbids workflows to run either verifier. *Updated (sections 19.10 and 19.12):* also `verify-partial.ts` and `check-assessment.ts`, and package scripts that start one of the three. It finds them by name only, so it is a regression guard and no security boundary (section 19.10).
 - **On the live registry,** with a genuine package of another project (`@biomejs/biome` 2.6.12): the bytes, the manifest comparison, and the provenance passed. Another digest, log entry, or commit was rejected, and so was a package that does not exist. For eight packages of other projects, the registry's manifest fields equalled those in the tarball.
 - **Mutation test,** as in section 19.6, for the five changed files: 110 changes. The first run caught 85. Most of the others were rules for the packed manifest that had no test, which they have now. 15 stay unnoticed. Read one by one, they are variants of the tar format, and guards after which the next line fails anyway (a missing option, for example).
 
@@ -1250,7 +1267,7 @@ This run says nothing about how npm really stages, approves, or publishes. The t
 - **U-15 stays open.** The maintainer has not accepted the verifier. The CI result is not that acceptance, and the pin does not exist until then. *Updated (section 19.8):* a candidate pin may exist before, for the first staging only.
 - **The pinned verifier still needs an independent review.** Its commit cannot be accepted as the pin for release verification before that. *A further review has taken place since; what it does and does not settle is in section 19.8.*
 - **The release workflows have not been exercised in a real release process on GitHub.** Tests only check their files and scripts.
-- **How npm behaves after an approval is not verified** against an actual release of this project, neither the staging list nor the provenance. The check assumes that an approved staging disappears from `npm stage list`, and that npm publishes the attestation of the staging unchanged. If either is wrong, the check fails for a good release. That is the safe direction, but the script would then need a reviewed change after the packages are live. npm's source shows that a listed staging has a `status`; its values are not documented.
+- **How npm behaves after an approval is not verified** against an actual release of this project, neither the staging list nor the provenance. The check assumes that an approved staging disappears from `npm stage list`, and that npm publishes the attestation of the staging unchanged. If either is wrong, the check fails for a good release. That is the safe direction, but the script would then need a reviewed change after the packages are live. npm's source shows that a listed staging has a `status`; its values are not documented. *Added 2026-12-26:* npm's documentation says "Successfully published or rejected versions no longer appear in the list" [N3], but it says so about batch actions in the "Staged Packages" tab on npmjs.com. For `npm stage list` this is a hint, not proof.
 - The public registry does not show stage ids. The link from a stage id to a published package is the approval record: the stage id's bytes and log entry were checked before the approval, and must be found again after it. The two checks trust npm that the id they saw is the one that was approved.
 - The approval record is an ordinary file of the maintainer. Changing it cannot make a package pass that the release run did not sign, because the provenance is verified again. Whoever controls the maintainer's computer can defeat both checks.
 - The check looks at one moment. It does not watch the registry afterwards.
@@ -1271,9 +1288,12 @@ Documentation only: no script, test, workflow, dependency, or setting was change
 | Rollback protection between runs | **Missing.** The verifier stores no versions that it has seen. Each run starts again from the pinned files, so it cannot notice that it is served older metadata than in an earlier run |
 
 - **What can happen:** somebody who controls the download, or the network path to it, replays older metadata that is correctly signed and has not expired, after Sigstore has published or rotated to newer metadata. The verifier then regards the pinned `trusted-root.json` as current although Sigstore has replaced it, so a key that Sigstore has withdrawn could still be trusted.
-- **What limits it:** a replay cannot add trust, because only the pinned file is ever used. Accepting forged provenance would also need a compromised Sigstore key or service. Without any of the repository's signing keys, a replay works only until the signed timestamp expires, about a week. That limit does not hold against somebody who also has a replaced timestamp key and hides the newer metadata root: then the later expiry dates of the other files apply.
-- **Decision needed:** this is a known risk of the initial release, **subject to the maintainer's explicit acceptance**, which has not been given yet. It is one of the conditions of U-15 below.
-- **Later:** a release-hardening milestone after the initial release should consider persistent rollback protection. It should keep the trusted metadata versions, or equivalent authenticated state, between runs, and reject anything older. Even then, metadata that no run has seen yet can be withheld until the older one expires.
+- **What limits it:** a replay cannot add trust, because only the pinned file is ever used. Accepting forged provenance would also need a compromised Sigstore key or service. Without any of the repository's signing keys, a replay works only until the signed timestamp expires, about a week. That limit does not hold against somebody who also has a replaced timestamp key and hides the newer metadata root. *Corrected 2026-12-26, from the code and the real metadata:*
+  - In the pinned root, one key signs both the timestamp and the snapshot, and one signature is enough for each. Its holder can sign new ones with any expiry date.
+  - The targets file needs three of five other keys. The holder of the timestamp key cannot forge it, but the existing one (version 14) is valid until 2036-05-09. The current snapshot (version 166) is valid until 2036-10-04, so neither date is a useful limit.
+  - What ends the replay is the expiry of the metadata root: **2027-04-22** for the pinned version 16, or the date of a later root that is served and still lists the replaced key. The verifier rejects every run after that.
+- **Decision needed:** this is documented as a P2 risk of the initial release, **subject to the maintainer's explicit acceptance**, which is pending. The alternative is to implement persistent protection before the first approval, with a new verifier candidate and review. One of the two is a condition of U-15 below.
+- **Later, if the risk is accepted:** persistent rollback protection is planned for a release-hardening milestone after the initial release. It should keep the trusted metadata versions, or equivalent authenticated state, between runs, and reject anything older. Even then, metadata that no run has seen yet can be withheld until the older one expires.
 - Until then, no document may describe the verifier as having complete TUF rollback protection.
 
 **All seven packages are one release.** Both checks expect the complete set, and neither can treat a part of it as a verified release. The procedure in `RELEASING.md` is therefore:
@@ -1281,10 +1301,10 @@ Documentation only: no script, test, workflow, dependency, or setting was change
 1. Build and validate all seven packages (`release.yml`, job `verify`).
 2. Run `verify-staged.ts` for the complete set.
 3. Inspect its output and the approval record: name, version, stage id, digest, and provenance evidence of each of the seven.
-4. Approve only after all seven passed, and only with the maintainer's authorization.
-5. Run `verify-published.ts` from the pinned verifier clone for all seven.
+4. Only after all seven have passed, and only with the maintainer's authorization for this version, release commit, and all seven stage ids, approve each package. These are seven separate operations.
+5. Run `verify-published.ts` from the pinned verifier clone for all seven. A pass verifies the publication on npm. The release is complete only after the remaining steps in `RELEASING.md`, "After the approval".
 
-Approving `core` first and the rest later is not the procedure. The dependency order of section 6.9 stays, but only as the order of the approvals within one session. npm approves each version separately, and its batch approval is documented as not atomic (section 5, item 21), so a partial result remains possible. **A subset that is approved or live is neither a completed nor a verified YourSearch release;** section 6.11 says how to recover.
+Approving `core` first and the rest later is not the procedure. The dependency order of section 6.9 stays, but only as the order of the approvals within one session. **No single package may be approved before all seven have passed.** That is a rule of this procedure; npm does not enforce it. npm approves each version separately and offers no atomic approval of several packages: its batch action is documented as a set of independent actions (section 5, item 21). So a partial result remains possible. **A subset that is approved or live is neither a completed nor a verified YourSearch release;** section 6.11 says how to recover.
 
 **The first staging is a verification-only exercise.** It confirms the decision of section 6.7 and gives it a fixed end. `RELEASING.md` ("First staging: verification only") has the steps:
 
@@ -1294,24 +1314,239 @@ Approving `core` first and the rest later is not the procedure. The dependency o
 4. **Stop before approving or publishing anything.**
 5. Record what npm really did, and report every discrepancy before going on.
 
-To be recorded: whether all seven can be staged; whether the stage ids and digests match the verifier's records; whether the provenance evidence is available and stays so; whether stagings appear in npm's list and disappear from it as the scripts assume; and whether the verifier identifies missing, altered, substituted, and unexpected packages.
+Three kinds of statements must stay apart:
 
-The exercise cannot answer everything:
+- **Observed in the exercise, and recorded:** whether all seven can be staged; whether the stage ids and digests match the verifier's records; whether the provenance evidence is available and stays so; whether stagings appear in npm's list, and rejected ones disappear from it; and whether the verifier rejects input files that do not match the stagings.
+- **Shown by automated tests only:** that `verify-staged.ts` rejects missing, unexpected, and tampered packages on npm, and that `verify-published.ts` rejects a wrong publication.
+- **Unknown until a separately authorized approval:** whether approving a stage id publishes exactly the staged bytes, as `latest`; whether the registry then serves the provenance (U-1); whether an *approved* staging disappears from the list; and whether `verify-published.ts` passes on a real publication of this project.
 
-- That an *approved* staging disappears from the list, and that the registry then serves its provenance (U-1), can only be seen after an approval.
-- Missing and unexpected packages stay covered by the automated tests, unless the stagings are changed on npm for it.
-- The stop can outlast the 2-day window of a new trusted publisher (U-11). Then the publisher is created again; the stop is not skipped. What the expiry means for versions that are already staged is not documented.
+So a passed exercise does not validate the approval and publication part of the lifecycle. The third group is the subject of U-16 (section 19.10). One more limit concerns its timing:
 
-**U-14 stays open.** The verifier has been tested against genuine provenance of other projects' packages. That does not show that YourSearch packages have been staged, published, or verified. The gate closes only when real evidence of all seven YourSearch packages has been verified. Before an approval, that means the staged packages. The check after the approval stays mandatory for every release in any case.
+- The stop can outlast the 2-day window of a new trusted publisher (U-11). The stop is not skipped for it. npm says that an expired configuration "can no longer be used or edited" [N1], so a new one is needed before anything is staged again. Whether the expiry affects versions that are already staged is not documented. In npm's source, `npm stage approve` uses the maintainer's login and not the trusted publisher, but that does not show how the registry behaves.
 
-**U-15 stays open.** The review supports the architecture, but that is not the acceptance. The gate closes only when all of these hold:
+**U-14 stays open.** The verifier has been tested against genuine provenance of other projects' packages. That does not show that YourSearch packages have been staged, published, or verified. The gate closes only when real evidence of all seven YourSearch packages has been verified. That means the staged packages, before any approval. The published ones are the subject of U-16 (section 19.10), and the check after the approval stays mandatory for every release in any case.
 
-| Condition | State on 2026-12-26 |
+**U-15 stays open.** The review supports the architecture, but that is not the acceptance. The gate closes with these five decisions of the maintainer and nothing else. TD-31 and `RELEASING.md` (gate A) list the same five in the same order:
+
+| Decision | State on 2026-12-26 |
 | --- | --- |
-| The exact verifier commit to be pinned is confirmed | Open |
-| The maintainer has explicitly accepted the trust anchor (`trusted-root.json`, `tuf-root.json`) and the pinning procedure | Open |
-| The TUF rollback limit is documented and accepted as a risk of the initial release | Documented here; acceptance open |
-| npm's staging and approval lifecycle has been tried in practice, as far as that is possible before publication | Open; needs the first staging |
-| The maintainer explicitly accepts the remaining limits (sections 19.6 and 19.7, and this one) | Open |
+| **1. Verifier commit.** The exact verifier commit to be pinned is confirmed, and an independent review covers it (section 19.10) | Open. There is no candidate since the verifier was changed (section 19.10); the commit that the further review covered is unknown |
+| **2. Trust files and pinning.** The maintainer has explicitly accepted the trust anchor (`trusted-root.json`, `tuf-root.json`) and the pinning procedure | Open. The fingerprints and a candidate procedure are documented. The maintainer's acceptance is pending, and so is the independent comparison of both fingerprints |
+| **3. TUF rollback protection.** The limit is documented, and it is explicitly accepted as a risk of the initial release or removed first by implementing persistent protection | Open. Documented here; the maintainer's explicit acceptance is pending |
+| **4. The first staging.** npm's staging has been tried in practice in the first staging, and the maintainer regards every difference from the expected as settled. *Changed (section 19.10):* this condition also named the approval lifecycle, which nobody can try before an approval. That part is U-16 now | Open; needs the first staging |
+| **5. Remaining limits.** The maintainer explicitly accepts the remaining limits (sections 19.6 and 19.7, and this one). For npm's behavior after an approval, that means knowing that it is unknown. It does not mean accepting that it is right: U-16 has to show that | Open |
 
 **Order:** the first staging needs a pinned verifier, and the acceptance of U-15 needs the results of the first staging. So the maintainer first confirms a commit as the *candidate* pin, which is good for the exercise only. No approval is possible before U-15 is accepted. If the verifier has to change after the exercise, the new commit is reviewed and pinned, and it checks the staged packages again.
+
+### 19.9 Status of the maintainer decisions on the release gates (2026-12-26)
+
+This section records what is documented and which decisions of the maintainer are pending. **It authorizes no merge, tag, staging, approval, publication, or GitHub Release. U-14, U-15, and U-16 are open, and S3 has not been accepted.**
+
+| Subject | Documented | Pending |
+| --- | --- | --- |
+| Verifier commit | `78bc6b593f8dc8b2e204043ca5752a12b01b1d77` was the provisional candidate. **It no longer is,** because the verifier was changed after it (section 19.10). There is no new candidate yet | A new candidate that meets the requirements of section 19.10, the reviewed commit (below), and the confirmation right before the first staging |
+| Trust anchor | The two files and their fingerprints are recorded (section 19.2) | The maintainer's independent comparison of both fingerprints, and the acceptance |
+| Pinning procedure | A candidate procedure (`RELEASING.md`, "The verifier clone") | The maintainer's acceptance, and the comparison above |
+| Missing TUF rollback protection | A P2 risk of the initial release (section 19.8). If it is accepted, persistent protection is planned as later hardening | The maintainer's decision: explicit acceptance of the risk, or implementing the protection before the first approval |
+| S3 acceptance | Separate from U-14 and U-15: accepting S3 closes neither gate and authorizes no approval on npm | The acceptance of S3 |
+| Merge, tag, staging, approval, publication, and GitHub Release | The procedure only | Every authorization. None has been given |
+
+**Why `78bc6b5` was the candidate.** `e442450` was the last commit that had changed the verifier. `78bc6b5` follows it, changes only documentation, and is the commit on which the full CI tier passed (section 19.7). Its `scripts` folder has the git tree id `d97ff35cf1f9082b492cf1e5311337a97915f990`. In a new clone without dependencies, both checks accepted this commit as their pin and then stopped at the first missing input. They refused another commit and the release commit.
+
+**The reviewed commit is unknown.** Nobody has recorded which commit the further review of section 19.8 examined, so no document may say that it covered `78bc6b5`. It did only if, for the reviewed commit, `git rev-parse <commit>:scripts` gives the tree id above, and `package.json` and `.gitattributes` are the same as in `78bc6b5`. Even then it does not cover the change after it; see section 19.10.
+
+**A candidate can still change.** S4 to S6 and the merge to `main` come before the first staging. A change to `scripts/`, `package.json`, or `.gitattributes`, or a new trusted root at Sigstore, means that a candidate is looked at again (`RELEASING.md`, "The verifier clone").
+
+**Full CI.** The last full run (51918431404) is on `78bc6b5`. No full run exists for anything later. Section 11, item 6, asks for one on the S3 head, and the older run is not recorded as a substitute. Since the change of section 19.10 it does not cover the current scripts either.
+
+### 19.10 The gates before and after the first approval (2026-12-26)
+
+**The problem.** No package may be approved while U-14 or U-15 is open (TD-31; review, section 8.2). But section 19.8 had made npm's approval lifecycle a condition of U-15, "as far as that is possible before publication", and asked for the acceptance of limits that include npm's untested behavior after an approval. Read strictly, U-15 needed an approval, and the approval needed U-15.
+
+**The solution.** What can be known only after an approval is no longer part of U-15. It is a question of its own, U-16. Nothing was dropped or accepted by this: each condition is now in the gate where its evidence can exist. The rule that U-14 and U-15 block every approval stays as it was. U-15 is again what it was when it was opened: the acceptance of how the verifier works.
+
+| Gate | Contains | Evidence comes from | Blocks |
+| --- | --- | --- | --- |
+| **A: before the approval** | U-14, U-15, and every other prerequisite: S3 to S6 and the merge, private vulnerability reporting (C-2), the one-time setup with M-0, M-2, M-3, M-5, M-10, and, as proposed, M-6 (below), phase B with U-3, the preparation of the release, and an authorized staging | Reviews, the maintainer's decisions and confirmations, scripts, and the first staging | Gate B, and so every approval |
+| **B: controlled approval** | The maintainer's explicit authorization, which names the version, the release commit, and all seven stage ids. It is recorded in TD-31, committed and pushed before the first approval | The maintainer only, after gate A has passed | Every approval |
+| **C: after the approval** | U-16, which includes U-1 | npm's real answers for the approved packages | The completion of the release |
+
+`RELEASING.md`, "Approval gates", is the complete checklist. For gate A it separates what the maintainer confirms by hand, what scripts check, and what is still to be decided. Private vulnerability reporting is in the first group, because the preflight does not check it. The order for the first release is:
+
+1. The implementation of S3 is accepted, S4 to S6 follow, and `milestone/m5-release` is merged to `main`. Each is a decision of its own, and none of them closes a gate.
+2. A verifier commit is confirmed as candidate (below). It is good for the first staging only.
+3. The first staging is authorized and done, and ends without an approval. If all seven packages pass and every difference is settled, U-14 can be closed.
+4. The maintainer decides on the conditions of U-15. The candidate becomes the accepted pin. If another commit is accepted instead, it has to check the staged packages again, and U-14 rests on that check.
+5. **Gate A has passed.** Nothing is authorized by that.
+6. **Gate B:** the maintainer assesses open requests of other versions (section 19.12), and decides whether to authorize the approval of these seven stagings. If yes, the authorization is recorded, `verify-staged.ts` runs once more, and the seven approvals follow in one session (below).
+7. **Gate C:** `verify-published.ts` for all seven, from the same pinned clone. U-16 closes only if it passes, and only with npm's real answers.
+8. The remaining steps in `RELEASING.md`, "After the approval". Only then is the release complete.
+
+**What blocks the first approval, and what cannot:**
+
+| Statement | Before the approval | After it |
+| --- | --- | --- |
+| The five decisions that close U-15 (section 19.8) | Blocks (U-15) | - |
+| The rules of the gates, and the place of M-4, M-6, M-7, and M-9, are decided | Blocks; no part of U-15 | - |
+| All seven stagings pass, with the right stage ids, digests, and provenance | Blocks (U-14) | - |
+| The published bytes are the staged ones, and the version is `latest` | Unknown; recorded as unknown | Must hold (U-16) |
+| npm serves the expected provenance (U-1) | Unknown; recorded as unknown | Must hold (U-16) |
+| An approved staging disappears from `npm stage list` | Unknown; recorded as unknown | Must hold (U-16) |
+| `verify-published.ts` passes for a real publication of all seven | Shown by automated tests only, which is not enough for any gate | Must hold (U-16) |
+| Private vulnerability reporting, the one-time setup with M-0, M-2, M-3, M-5, M-10, and, as proposed, M-6, S3 to S6, and the merge | Blocks | - |
+| Release immutability (M-8) | Does not block | Must be enabled before the GitHub Release |
+| M-4, M-7, and M-9 | Not decided. Proposal: recommended, and they block nothing (below) | - |
+| Which dist-tag the placeholders keep after phase B (U-3) | Recorded in phase B. The record is needed, but the answer blocks nothing | Can no longer be seen reliably |
+| How the 2 days of a new trusted publisher are counted (U-11) | Unknown | Recorded, as observed or as still unknown. It does not block the release |
+
+**If gate C fails,** the packages are live and cannot be taken back. Section 6.11 applies, and U-16 stays open. Nothing is released again by itself. A corrective release is a new release: its staging needs an authorization of its own, and then it passes gates A and B with its own stage ids. It does not wait for U-16; otherwise the same circle would come back. One case is foreseeable: if npm keeps approved stagings in its list, the script fails for a good release. The check is not skipped then. The script needs a reviewed change, and the changed one runs as a new pin with `--approved-by` (`RELEASING.md`, "Recovery").
+
+**One approval session.** A pass must not turn into a permission that never ends, so an authorization is good for one session, which starts with a repeated check. `RELEASING.md`, "One approval session", has the exact rules:
+
+- **Two records.** The authorization names the *authorized record*. The repeated check writes the *session record*. Both are kept, and the second never takes the place of the first.
+- **What must be equal:** `version`, `commit`, `verifier`, `runId`, `runAttempt`, and for each package `name`, `stageId`, `integrity`, `logIndex`, and `signedAt`. The signing time belongs to the log entry, so the same entry always gives the same time. **What changes:** only `verifiedAt`, and with it the file name. So a text comparison of the two files must show exactly one changed line, and a test shows that it does. The maintainer makes this comparison; no script does.
+- **Two limits,** in UTC: at most 24 hours from the time written in the authorization to the `verifiedAt` of the session record, and at most 30 minutes from that `verifiedAt` to npm's confirmation of each approval. Both numbers are proposals of this section. They are controls of the maintainer's process, not limits of npm, and nothing enforces them.
+- **Ten steps in a fixed order:** check the authorization, both commits, and the stage ids; verify the two records; compare them; create the evidence file; `SENT` before each approval command; the actual answer right after it; `NOTE` for anything unusual; `END`; the SHA-256 value of the closed file; and that value in TD-31.
+- **Session evidence.** The maintainer keeps one text file for each session, as an operational append-only record. The procedure keeps it so; a text file is not technically immutable. It is never overwritten or begun again, also after an interruption. It contains both records with their SHA-256 values, the start, the compared fields and the result, and for each package the stage id, when the request was sent, and what npm answered. Its own SHA-256 value goes into TD-31. npm's client shows no time with its answer, so the times are recorded by the maintainer. They are operational evidence, not npm's.
+
+**An interrupted approval, and the check for it.** If some packages are approved and others are not, `verify-staged.ts` can never pass again, and `verify-published.ts` cannot pass yet. The runbook used to say "Approve the rest: they passed the same check". Then, for a short time, it asked the maintainer to run both, read two failures, and compare every package by hand. That was replaced too: a procedure that teaches to read a failure as acceptable is a bad safeguard.
+
+`verify-partial.ts` now checks all seven in one run. It was assessed first whether that is possible without weaker checks and without guesses about npm:
+
+| Question | Answer |
+| --- | --- |
+| Are existing checks weakened? | No. A published package passes the same function as in `verify-published.ts`, and a staged one the same function as in `verify-staged.ts`. Both scripts still require all seven in their own state |
+| Is anything assumed about npm that nobody has observed? | No more than in the other two. The state is what npm shows: published means that the version is on the registry and no staging is listed; staged means that the registry answers without the version and the recorded staging is listed. Both, neither, no answer, or another form of answer fails |
+| What if npm behaves in another way? | Then the check fails for a good package, and the process stops. That is possible, for example if npm keeps approved stagings in its list, or removes a package from the registry whose placeholder was rejected (U-3) |
+| What remains unknown? | How npm answers during an approval. The `status` of a staging has no documented values, so it is recorded and not interpreted; only a difference between the stagings that are left stops the check. A package that was just approved could look staged for a moment. That is why the maintainer compares the result with the session evidence, and why it is one moment only. The next paragraph is about the hardest case |
+
+It writes a record of all seven in every case, also after a failure, never replaces one, and never authorizes anything. It refuses to pass when all seven are in the same state, so it cannot replace either of the other checks, and its record is refused as an approval record. If it does not pass, there is no way to a further approval: the process stops, the maintainer decides about the live packages, and the version is given up. If it passes, the rest may be approved only with a new explicit authorization and a repeated check. **Whether to allow that at all is a pending decision of the maintainer. Until it is accepted, a partial approval means giving up the version.** The tests use stand-ins for npm; the script has never seen a real partial approval. It also stops when npm does not give all stagings that are left the same `status`. That interprets no value: a difference is only a reason to stop, and equal values prove nothing.
+
+**A request without a clear answer.** An approval can be sent and get no answer: a timeout, for example. npm may then still list the staging, although the approval takes effect later. No script can see that, because only the maintainer knows that a request was sent, and npm documents no state for it. So the runbook makes it a state of its own, `UNKNOWN` ("Requests without a clear answer"):
+
+- It is never counted as staged, rejected, or published, whatever a list or a status shows. The request is never sent again, and no other package of that release is approved while it is open.
+- Only two things resolve it: the verified publication of exactly this package and version, with the check of the bytes and the provenance, or npm's explicit confirmation of a final state of this stage id, such as a confirmed rejection or cancellation. A continued listing, an ordinary status, or a version that is missing on the registry is not enough.
+- If neither comes, it stays `UNKNOWN`. It is escalated and monitored. Giving up the version is possible, but does not rule out that the package goes live later. An earlier text of this section said only that the version is given up then, which sounded as if that settled the request.
+- npm 11.21.3 does not repeat an approval request by itself after an error. Section 19.11 has the evidence, and what it does not cover. It prints its message about a rejection after any successful answer, without reading the content, so the runbook does not accept that message as proof of a final state.
+
+`verify-partial.ts` says this in every run, and `verify-staged.ts` too, because it can pass as well when the very first request got no answer. `verify-published.ts` says it after a failure. **This stop is a rule for the maintainer that nothing enforces.** *Updated 2026-12-27:* if npm never settles a request, the quarantine of that release goes on; only a separate emergency override of the maintainer could allow another approval in it (section 19.11).
+
+**What the workflow test can show.** `workflows.test.ts` finds the three verifiers and `check-assessment.ts` by their script names, in the steps of all workflows and in the package scripts of the workspace. That guards against adding such a step by mistake. It is no security boundary: a verifier that was renamed or copied, a name put together at run time, or another script that imports a verifier is not found. The install check already runs verifier code in a workflow this way, on purpose, because `check-published-install.ts` imports a function of `verify-published.ts`. So the test does not prove that no workflow can execute verifier logic. The protection is that a release is verified from the pinned clone only, and that no result of a workflow replaces that.
+
+**Settings that may or may not block an approval.** An earlier version of the runbook listed the whole one-time setup in gate A. That made M-4, M-7, and M-9 blockers, although section 9 gives them no blocking effect, and S3-D19 calls only private vulnerability reporting a blocker. It approved doing all of them before the first release. The assessment:
+
+- **M-4, Actions settings: recommended.** The workflows already pin every action to a commit and limit their own permissions, which `workflows.test.ts` checks. The settings are a second barrier. Part (a) may have to be turned off again if GitHub refuses the local reusable workflow (U-12), so it cannot be an unconditional condition.
+- **M-7, ruleset for `main`: recommended.** It protects against mistakes and is useful. But the release is one commit that the maintainer reviewed and noted, full CI has to pass on exactly that commit, and the verifier compares the tag with the note.
+- **M-9, dependency graph: recommended.** It serves Dependabot. The release run has its own audit.
+- **M-6, tag ruleset: part of gate A.** Section 9 gives it no blocking effect either. But section 6.10 (item 3) relies on it: the environment accepts every `v*` tag, and this ruleset limits who can create one. No script checks it.
+
+"Recommended" means: done before the first release as S3-D19 says, with the state recorded in TD-31, but an open one does not block an approval by itself. **This is a proposal. The maintainer's decision on all four is pending,** and the decision itself is an item of gate A.
+
+**The messages and the approval record.** After a pass, `verify-staged.ts` printed "Approve exactly these stage ids, right away". That contradicted both the stop of the first staging and gate B. What changed in the scripts:
+
+- `verify-staged.ts` says that all seven packages passed, that this does not authorize anyone to approve or publish them, and that "Approval gates" in the runbook says what is needed for that. A test compares the complete closing text.
+- It prints the time at which the check started, and records it as `verifiedAt` (UTC, ISO 8601), together with the signing time of each attestation. **This is operational evidence by the clock of that computer. It is not authenticated and proves no freshness.**
+- It takes a folder (`--save-to`) instead of a file name (`--approval`), and writes `approval-<version>-<time>.json` there. An existing file is never replaced; that is an error. So the record that an authorization rests on stays, and no step asks to delete one.
+- `verify-published.ts` requires both times in the record, in exactly that form, and prints when and by which verifier commit the stagings were verified. It does not judge their age. It speaks of "recorded" stagings, because it cannot know who approved them, and says after a pass that the release is not complete yet.
+
+`verify-partial.ts` is new. For it, the check of one staged package became a function of its own in `verify-staged.ts`, and what both later checks do first (pinned checkout, record, tag, run, trusted root) moved to `pinned-verifier.ts`, together with the code that writes records. It takes the time `checkedAt` before its first check. That is the time by the clock of that computer, and it proves nothing about freshness.
+
+What is verified about a package did not change: the bytes, the stagings on npm, the provenance, the manifests, the trusted root, the release run, the tag, and the pinned checkout are checked as before.
+
+**The candidate is open again.** The changes are in the verifier's own source, so `78bc6b5` is not used any longer, and its review question cannot be carried over unchecked. Until they are committed, there is no commit that could be named. A commit can be confirmed as the new candidate when:
+
+1. it contains the changes, and `git diff 78bc6b5 <commit> -- scripts package.json .gitattributes` was read in full. Today that shows nine files: `verify-staged.ts`, `verify-published.ts`, `pinned-verifier.ts`, and the new `verify-partial.ts` and `check-assessment.ts` in `scripts/`, and `release-entry-points.test.ts`, `release-verification.test.ts`, `workflows.test.ts`, and the new `check-assessment.test.ts` in `scripts/test/`;
+2. an independent review covers it (below);
+3. the full CI tier passed on exactly that commit;
+4. in a new clone without dependencies, all three checks and `check-assessment.ts` accept it as their pin and refuse another commit and the release commit;
+5. its trust files are still the ones of section 19.2, and still Sigstore's current ones;
+6. the maintainer confirms it.
+
+**What the reviews cover.** Three things have to be kept apart:
+
+| | Commit | State |
+| --- | --- | --- |
+| Reviewed independently | **Unknown** (section 19.9) | So no coverage is established for any commit, neither `78bc6b5` nor a later one |
+| Former candidate | `78bc6b5` | Replaced |
+| New candidate | None yet | Needs the six points above |
+
+Compared with `78bc6b5`, these files are byte for byte the same: everything in `scripts/provenance/` (git tree id `bc5d678fc0d47ef65a3449ba500696820dcefd68`), with the cryptography, the TUF check, and both trust files; `scripts/release-common.ts`; `scripts/package-manifest.ts`; and `scripts/main-module.ts`. **Not the same any more:** `scripts/verify-staged.ts`, `scripts/verify-published.ts`, and `scripts/pinned-verifier.ts`, which decide what is compared and what is recorded. **New:** `scripts/verify-partial.ts` and `scripts/check-assessment.ts`. So *if* the reviewed commit turns out to have the scripts of `78bc6b5`, the review still applies to the first group, and the differences in the other three files and the two new files need a review of their own. If it stays unknown or was another one, the new candidate needs a complete review.
+
+**Still pending, all of it with the maintainer:** the acceptance of this gate sequence and of the session rule with its 24 hours and 30 minutes, whether a partial approval may go on at all, the rules for a request without a clear answer as part of the rules of the gates (strict quarantine of the affected release is the default since 2026-12-27, section 19.11), the proposal to block other versions too, the place of M-4, M-6, M-7, and M-9, the comparison of the trust files, the pinning procedure, the TUF risk, the other limits, the new candidate and its review, U-14, U-15, U-16, and the acceptance of S3.
+
+### 19.11 Strict quarantine, and what npm repeats (2026-12-27)
+
+**The policy.** On the maintainer's instruction, strict quarantine of the affected release is the default for an approval request that is `UNKNOWN`. `RELEASING.md`, "Requests without a clear answer", has the procedure:
+
+1. An unresolved `UNKNOWN` approval request blocks every further approval in that release.
+2. The approval request is never sent again.
+3. Giving up the version is not assumed to resolve the request.
+4. The affected stage id is monitored for as long as the request is open.
+5. All operational evidence is preserved.
+6. npm's support is contacted when the state cannot be established conclusively.
+7. A success message of `npm stage reject` is no proof that the staging was finally rejected.
+8. Only a verified publication, or authoritative evidence of a final state of exactly this stage id, resolves `UNKNOWN`.
+
+**What it covers.** Three scopes have to be kept apart:
+
+| Scope | State |
+| --- | --- |
+| The affected release, which contains the open request | Strict quarantine: no further approval in it while the request is `UNKNOWN` |
+| Other versions, a corrective release included | **Decision pending.** The proposal to block their approvals too is no accepted rule. They are not cleared either. The open request may still take effect, so gate B of another version needs an assessment of it (section 19.12) |
+| Emergency override | A separate decision about the affected release, below. It clears no other version |
+
+**What the scripts can say about it.** They check one version. They cannot see whether a request of that version is open, and they do not know about other versions at all. So they cannot tell an affected release from another one, and say so: their message stops further approvals in the release they check if a request of it is open, and says that one in another version has to be assessed. An earlier message said "approve nothing" without a scope, which read like a block of every version.
+
+**The emergency override** is a separate decision of the maintainer for one case in the affected release, and no script has or gets an option for it. It needs an explicit authorization, the exact package and stage id, the reason for going on, an assessment of a delayed publication, an assessment of conflicts between versions and dist-tags, and the recorded acceptance of the residual risk. It resolves nothing. It is no recovery mechanism: npm guarantees none, so this plan claims none. No override has been given.
+
+**Does npm repeat an approval request?** The complete evidence, with sources, scripts, and limits, is in [M5_S3_NPM_STAGE_EVIDENCE.md](./M5_S3_NPM_STAGE_EVIDENCE.md). Five things have to be kept apart:
+
+| Kind of repetition | Finding for `npm stage approve` | Basis |
+| --- | --- | --- |
+| Automatic retry by npm 11.21.3 after an error | **None.** One request after HTTP 408, 429, 500, or 503, after a lost connection, and after a timeout of the client. `fetch-retries` (2 by default) has no effect on it | Source and experiment, below |
+| Another request by npm 11.21.3 that is no retry after an error | **Possible, in two cases.** (a) After the registry has asked for the second factor, the client sends the request once more, with it. (b) The client follows a redirect: with 307 or 308 it sends the `POST` again, to the new address | Source and experiment (307 with the npm command, 308 with npm's HTTP library). Whether npm's registry ever redirects this request is unknown |
+| Retry by a wrapper or a shell script | Not prevented by anything. Each start of the command is a new request. No script or workflow of this repository runs `npm stage approve`; the runbook forbids doing it in a loop | Search in the repository |
+| Manual retry by the maintainer | Not prevented by anything except the rule in the runbook. What the registry does with a second request for the same stage id is unknown | Rule only |
+| A delayed operation in the registry | **Cannot be excluded.** The client only sees that no answer came. Whether the registry, or a proxy in front of it, still completes, queues, or repeats the request is not visible in the client's source, and npm documents nothing about it | Unverified limitation |
+
+*The source.* The published package `npm-11.21.3.tgz` was downloaded on 2026-12-27. Its SHA-512 value equals the registry's (`sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg==`, `gitHead` `29d36eeb0dea9b9ad59a246115045effd4872ca0`). In it:
+
+- `lib/commands/stage/approve.js` sends `POST /-/stage/<stage id>/approve`. It prints its success message when the answer is successful and valid JSON, and does not look at the content.
+- `lib/utils/auth.js`, `otplease`: sends the request a second time only after npm asked for the second factor, and only in a terminal.
+- `make-fetch-happen` 15.0.6, `lib/remote.js`: lines 84 to 89 exclude `POST` from the retry after a bad status, and line 113 from the retry after an error. `lib/fetch.js`, `getRedirect`: 301, 302, and 303 turn a `POST` into a `GET`; 307 and 308 keep it.
+- `lib/commands/stage/reject.js` sends a `DELETE`, which those lines do **not** exclude.
+
+*The experiment.* The same package ran against a stand-in for the registry on `127.0.0.1`, with a made-up stage id, empty configuration files, and no credentials. Nothing was sent to npm. It counted the requests of one command:
+
+| Answer of the stand-in | `approve` | `reject` |
+| --- | --- | --- |
+| 408, 429, 500, or 503 | 1 `POST`, error | 3 `DELETE`, error |
+| Connection closed, or no answer until the client's timeout | 1 `POST`, error | 3 `DELETE`, error |
+| 200 or 202 with any JSON, also one that says "failed" or "pending" | 1 `POST`, **success message** | 1 `DELETE`, **success message** |
+| 200 with something else than JSON | 1 `POST`, error | 1 `DELETE`, **success message** |
+| 307, then 200 | 2 `POST`, success message | 2 `DELETE`, success message |
+| 302, then 200 | 1 `POST` and 1 `GET`, success message | 2 `DELETE`, success message |
+| Second factor asked, then 200 | 2 `POST`, the second with it, success message | 2 `DELETE`, the second with it, success message |
+| Second factor asked, then 500 | 2 `POST`, the second with it, error | 4 `DELETE`, the last three with it, error |
+
+**What follows from it.** Rule 7 is right, and for a stronger reason than before: a rejection is repeated by the client, so even its error does not show that nothing was rejected. The message of `npm stage approve` proves just as little about a publication, which is why `verify-published.ts` is mandatory. And an approval that ended with an error, although the answer was a success that the client could not read, is `UNKNOWN` and not `FAILED`.
+
+**What it does not show.** It shows the behavior of this client version only. It says nothing about how npm's registry behaves. Another version of npm needs a new look.
+
+### 19.12 Gate B: open requests of other versions (2026-12-27)
+
+**The requirement,** on the maintainer's instruction: before gate B, the maintainer identifies and assesses all known open approval requests of other versions that could reasonably affect the release. `RELEASING.md`, "Open requests of other versions", has the fields and the procedure.
+
+| Outcome | When | Gate B |
+| --- | --- | --- |
+| A | No known request could affect the release | May go on, subject to all other conditions |
+| B | Each one that could is resolved, and has no identified impact | May go on, subject to all other conditions |
+| C | A potential impact, insufficient evidence, or a request that could affect the release and is still `UNKNOWN` | Blocked. No exception exists or is authorized |
+
+**Manual or automated.** Gate B had no record that a script could read: the authorization is a text in TD-31, and no script looks at it. That stays so. New is only the assessment as a JSON file and `scripts/check-assessment.ts`, which reads it in the pinned clone. It requires every field and refuses unknown ones, repeated ones, unknown words, texts of the template, and a request of the release itself, so nothing incomplete can pass as clean. The outcome follows from the fields; the maintainer does not write it. **But nobody has to run it, no other script reads its result, and it cannot know what the file leaves out or gets wrong.** So gate B is still enforced by the maintainer only.
+
+**Why a script of its own.** `verify-staged.ts` also runs in the first staging, where there is no gate B, and its record is compared field by field. Both would have had to change. The three verifiers check and print the same as before. In `pinned-verifier.ts`, two definitions are now exported and a comment is longer.
+
+**What it means in practice.** All releases consist of the same seven packages, and nobody has observed what npm does with `latest` when an older version is published late. So for an open request of one of them, it will be hard to show that it could not affect a newer version, and outcome C is the likely one. That is a finding for one release, from its own evidence. The broader quarantine is a rule for all versions, whatever the evidence says. It remains a separate decision, and is still pending.
+
+**What does not change:** the quarantine of the affected release, the emergency override, gates A and C, U-14, U-15 with its five decisions, U-16, and the place of M-4, M-6, M-7, M-8, and M-9. The acceptance of the rules of the gates as a whole is still pending, and this requirement is now one of them.

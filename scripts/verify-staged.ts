@@ -3,7 +3,7 @@
  * (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6.7). It only reads; it never approves:
  *
  *   node scripts/verify-staged.ts --verifier <commit> --commit <commit>
- *     --digests <file> --record <file> --approval <new file>
+ *     --digests <file> --record <file> --save-to <folder>
  *
  * It runs from a separate clone at the pinned commit `--verifier`, never from the release
  * (pinned-verifier.ts explains why).
@@ -16,21 +16,32 @@
  * Every package must have exactly one pending staged version, the recorded one, whose tarball
  * is byte for byte the checked tarball and has complete, valid provenance for this release
  * (scripts/provenance/verify.ts). One failure blocks all seven. A successful stage run or a
- * visible attestation is not enough. The result holds for the printed stage ids only. They are
- * written to `--approval`, which verify-published.ts needs after the approval.
+ * visible attestation is not enough. The result holds for the printed stage ids only, at the
+ * printed time.
+ *
+ * Every pass writes a new approval record into the folder `--save-to`, named by version and
+ * time. It never replaces an older one: that one may be what an authorization was based on.
+ * verify-published.ts needs the record after the approval.
+ *
+ * A pass is evidence, not permission: only the maintainer can authorize an approval
+ * (RELEASING.md, "Approval gates"). It also says nothing about an approval request that was
+ * already sent and got no clear answer, because npm may still list that staging.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 import { isMain } from './main-module.ts';
 import { tarballProblems } from './package-manifest.ts';
 import {
   assertVerifierCheckout,
-  listStaged,
-  npm,
   parseStageRecord,
+  recordsFolder,
+  saveRecord,
+  stagedOnNpm,
+  UNANSWERED_REQUESTS,
   type ApprovalRecord,
+  type StagedPackages,
   type StageRecord,
+  type Staging,
 } from './pinned-verifier.ts';
 import { fetchLogEntry } from './provenance/log-entry.ts';
 import {
@@ -38,10 +49,9 @@ import {
   loadTrustedRoot,
   type TrustedRoot,
 } from './provenance/trusted-root.ts';
-import { verifyProvenance } from './provenance/verify.ts';
+import { verifyProvenance, type ExpectedRelease } from './provenance/verify.ts';
 import {
   assertReleaseCommit,
-  CHECKOUT,
   commitId,
   expectedRelease,
   integrityOf,
@@ -54,13 +64,6 @@ import {
   type ReleaseDigests,
 } from './release-common.ts';
 
-/** The two read-only npm commands this check uses. */
-export interface StagedPackages {
-  /** The answer of `npm stage list <name> --json`. */
-  list(name: string): unknown;
-  download(stageId: string): Uint8Array;
-}
-
 export interface StagedCheck {
   readonly name: string;
   readonly stageId: string;
@@ -71,6 +74,50 @@ export interface StagedCheck {
   readonly signedAt: Date | undefined;
   /** Empty when the package passed every check. */
   readonly problems: readonly string[];
+}
+
+/** Check one staging: the only one of its package, with the bytes `wanted` and their provenance. */
+export async function checkStaging(
+  { name, stageId, logIndex }: Staging,
+  {
+    version,
+    integrity: wanted,
+  }: { readonly version: string; readonly integrity: string | undefined },
+  expected: ExpectedRelease,
+  staged: StagedPackages,
+  trust: TrustedRoot,
+  fetcher: typeof fetch = fetch,
+): Promise<StagedCheck> {
+  const problems: string[] = [];
+  let integrity: string | undefined;
+  let signedAt: Date | undefined;
+  try {
+    const items = staged.list(name);
+    const pending = Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
+    if (pending.length !== 1) {
+      problems.push(`${String(pending.length)} pending staged versions, expected exactly one`);
+    }
+    const [item] = pending;
+    const staging = { id: stageId, packageName: name, version, tag: 'latest' };
+    for (const [key, value] of Object.entries(staging)) {
+      if (item !== undefined && item[key] !== value) {
+        problems.push(`staged ${key} is ${String(item[key])}, expected ${value}`);
+      }
+    }
+    const tarball = staged.download(stageId);
+    integrity = integrityOf(tarball);
+    if (integrity !== wanted) problems.push('the staged tarball is not the checked tarball');
+    ({ signedAt } = verifyProvenance(
+      await fetchLogEntry(logIndex, fetcher),
+      { name, version, sha512: sha512Hex(integrity) },
+      expected,
+      trust,
+    ));
+    problems.push(...tarballProblems(name, version, tarball));
+  } catch (error) {
+    problems.push((error as Error).message);
+  }
+  return { name, stageId, integrity, logIndex, signedAt, problems };
 }
 
 export async function verifyStaged(
@@ -86,71 +133,11 @@ export async function verifyStaged(
   }
   const expected = expectedRelease(record.version, commit, record.runId, record.runAttempt);
   const checks: StagedCheck[] = [];
-  for (const [index, { name, stageId, logIndex }] of record.packages.entries()) {
-    const problems: string[] = [];
-    let integrity: string | undefined;
-    let signedAt: Date | undefined;
-    try {
-      const items = staged.list(name);
-      const pending = Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
-      if (pending.length !== 1) {
-        problems.push(`${String(pending.length)} pending staged versions, expected exactly one`);
-      }
-      const [item] = pending;
-      const wanted = { id: stageId, packageName: name, version: record.version, tag: 'latest' };
-      for (const [key, value] of Object.entries(wanted)) {
-        if (item !== undefined && item[key] !== value) {
-          problems.push(`staged ${key} is ${String(item[key])}, expected ${value}`);
-        }
-      }
-      const tarball = staged.download(stageId);
-      integrity = integrityOf(tarball);
-      if (integrity !== digests.packages[index]?.integrity) {
-        problems.push('the staged tarball is not the checked tarball');
-      }
-      ({ signedAt } = verifyProvenance(
-        await fetchLogEntry(logIndex, fetcher),
-        { name, version: record.version, sha512: sha512Hex(integrity) },
-        expected,
-        trust,
-      ));
-      problems.push(...tarballProblems(name, record.version, tarball));
-    } catch (error) {
-      problems.push((error as Error).message);
-    }
-    checks.push({ name, stageId, integrity, logIndex, signedAt, problems });
+  for (const [index, staging] of record.packages.entries()) {
+    const wanted = { version: record.version, integrity: digests.packages[index]?.integrity };
+    checks.push(await checkStaging(staging, wanted, expected, staged, trust, fetcher));
   }
   return checks;
-}
-
-const stagedOnNpm: StagedPackages = {
-  list: listStaged,
-  // The id comes from the stage record, whose parser accepts only a UUID.
-  download(stageId) {
-    return npm(`stage download ${stageId}`, (_, directory) => {
-      const [file, ...others] = readdirSync(directory);
-      if (file === undefined || others.length > 0) throw new Error('npm downloaded no tarball');
-      return readFileSync(join(directory, file));
-    });
-  },
-};
-
-/**
- * The path for the approval record: a new file, outside the clone, which must stay unchanged.
- * The real folders are compared, because the clone can also be named through a link, or on
- * Windows in other letter case. On macOS the whole temporary folder is behind a link.
- */
-function newApprovalFile(): string {
-  const path = option('approval');
-  if (path === undefined) throw new Error('--approval <new file> is required');
-  const file = resolve(path);
-  if (existsSync(file)) throw new Error(`${file} exists already; name a new file`);
-  const folder = dirname(file);
-  if (!existsSync(folder)) throw new Error(`the folder ${folder} does not exist`);
-  if (`${realpathSync.native(folder)}${sep}`.startsWith(`${realpathSync.native(CHECKOUT)}${sep}`)) {
-    throw new Error('keep the approval record outside the verifier clone');
-  }
-  return file;
 }
 
 async function main(): Promise<void> {
@@ -162,9 +149,12 @@ async function main(): Promise<void> {
   const commit = commitId(option('commit'), '--commit');
   const verifier = commitId(option('verifier'), '--verifier');
   assertVerifierCheckout(verifier, commit);
-  const approvalFile = newApprovalFile();
+  const folder = recordsFolder();
   const digests = parseReleaseDigests(file('digests'));
   const record = parseStageRecord(file('record'));
+  // Before the tag, the run, the trusted root, and the packages are checked. It is the time by
+  // this computer's clock and proves nothing about how fresh the answers are.
+  const verifiedAt = new Date().toISOString();
   assertReleaseCommit(record.version, commit);
   const runProblems = await releaseRunProblems(record.runId, record.version, commit);
   if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
@@ -175,6 +165,7 @@ async function main(): Promise<void> {
     `Run       https://github.com/${REPOSITORY}/actions/runs/${String(record.runId)}/attempts/${String(record.runAttempt)} (${RELEASE_WORKFLOW})`,
   );
   console.log(`Verifier  commit ${verifier}`);
+  console.log(`Time      ${verifiedAt}, by the clock of this computer`);
   const checks = await verifyStaged(digests, record, commit, stagedOnNpm, loadTrustedRoot());
   for (const { name, stageId, integrity, logIndex, signedAt, problems } of checks) {
     console.log(`\n${name}: ${problems.length === 0 ? 'verified' : 'REJECTED'}`);
@@ -185,6 +176,7 @@ async function main(): Promise<void> {
   }
   if (checks.some((check) => check.problems.length > 0)) {
     console.log('\nBLOCKED: approve none of the seven packages. See RELEASING.md, "Recovery".');
+    console.log(`\n${UNANSWERED_REQUESTS}`);
     process.exitCode = 1;
     return;
   }
@@ -192,17 +184,23 @@ async function main(): Promise<void> {
     version: record.version,
     commit,
     verifier,
+    verifiedAt,
     runId: record.runId,
     runAttempt: record.runAttempt,
-    packages: checks.map(({ name, stageId, integrity, logIndex }) => {
-      if (integrity === undefined) throw new Error(`no digest for ${name}`);
-      return { name, stageId, integrity, logIndex };
+    packages: checks.map(({ name, stageId, integrity, logIndex, signedAt }) => {
+      if (integrity === undefined || signedAt === undefined) {
+        throw new Error(`no complete result for ${name}`);
+      }
+      return { name, stageId, integrity, logIndex, signedAt: signedAt.toISOString() };
     }),
   };
-  writeFileSync(approvalFile, `${JSON.stringify(approval, null, 2)}\n`, { flag: 'wx' });
+  const approvalFile = saveRecord(folder, 'approval', record.version, verifiedAt, approval);
   console.log(`\nAll seven staged packages of ${record.version} passed every check.`);
-  console.log('Approve exactly these stage ids, right away. Run this again after any delay.');
-  console.log(`Then run verify-published.ts with --approval ${approvalFile}`);
+  console.log('This does NOT authorize anyone to approve or publish them.');
+  console.log('What is needed for that: RELEASING.md, "Approval gates".');
+  console.log(`The result holds only for the stage ids above, as checked at ${verifiedAt}.`);
+  console.log(`\n${UNANSWERED_REQUESTS}\n`);
+  console.log(`Evidence, not an approval; keep this file: ${approvalFile}`);
 }
 
 if (isMain(import.meta.url)) {

@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -72,6 +73,23 @@ const script = (id: string, name: string): string => {
   if (found === undefined) throw new Error(`no step ${name} in ${id}`);
   return found;
 };
+
+/**
+ * The verifiers of a release that a shell script names, except in a message that it only prints.
+ * They belong in the pinned clone. In a workflow they would be the release's own.
+ *
+ * This is a regression guard and no security boundary. It finds the scripts by their names,
+ * in the workflow steps and in the package scripts of the workspace, so that nobody adds such a
+ * step by mistake. A verifier that was renamed or copied, a name put together at run time, or
+ * another script that imports or starts a verifier passes unnoticed. The install check even does
+ * that on purpose: check-published-install.ts imports a function of verify-published.ts. So this
+ * test does not prove that no workflow can execute verifier logic. What protects a release is that
+ * its verification runs from the pinned clone, and that no result of a workflow stands in for it.
+ */
+const verifiersIn = (run: string): string[] =>
+  run
+    .replace(/^\s*echo '[^']*'\s*$/gm, '')
+    .match(/\b(?:verify-(?:staged|published|partial)|check-assessment)\b/g) ?? [];
 
 describe('workflows: security rules', () => {
   it('are the four known workflows', () => {
@@ -216,11 +234,60 @@ describe('workflows: security rules', () => {
     expect(command).toContain('node scripts/check-published-install.ts');
     expect(command).toContain('--commit "$COMMIT"');
     expect(workflows.get('release-verify.yml')?.name).toBe('Published install check');
-    // The verifiers belong in the pinned clone. In a workflow they would be the release's own.
-    for (const [file, text] of sources) {
-      expect(text, file).not.toMatch(/node scripts\/verify-(?:staged|published)\.ts/);
+  });
+
+  // Found by name only: see verifiersIn for what this cannot show.
+  it('name none of the release verifiers in a step, nor in a package script', () => {
+    expect(steps.flatMap(({ id, step }) => verifiersIn(step.run ?? '').map(() => id))).toEqual([]);
+    const folders = ['packages', 'examples'].flatMap((parent) =>
+      readdirSync(join(root, parent)).map((dir) => join(parent, dir)),
+    );
+    const manifests = ['', 'benchmarks', ...folders]
+      .map((dir) => join(root, dir, 'package.json'))
+      .filter((file) => existsSync(file));
+    expect(manifests.length).toBeGreaterThan(8);
+    for (const file of manifests) {
+      const { scripts } = JSON.parse(readFileSync(file, 'utf8')) as {
+        scripts?: Record<string, string>;
+      };
+      expect(verifiersIn(Object.values(scripts ?? {}).join('\n')), file).toEqual([]);
     }
   });
+
+  it('would find a package script that starts a verifier, but not a renamed copy', () => {
+    for (const name of [
+      'verify-staged',
+      'verify-published',
+      'verify-partial',
+      'check-assessment',
+    ]) {
+      expect(verifiersIn(`pnpm build && node scripts/${name}.ts --commit x`)).toEqual([name]);
+    }
+    // The documented limit of a search by name.
+    expect(verifiersIn('node scripts/check-release.ts')).toEqual([]);
+  });
+
+  it.each(['verify-staged', 'verify-published', 'verify-partial', 'check-assessment'])(
+    'would not pass with %s in the workflow after a release',
+    (name) => {
+      const text = sources.get('release-verify.yml') ?? '';
+      const own = 'run: node scripts/check-published-install.ts';
+      expect(text).toContain(own);
+      for (const command of [
+        `node scripts/${name}.ts`,
+        `node ./scripts/${name}.ts`,
+        `node "$GITHUB_WORKSPACE/scripts/${name}.ts"`,
+        `echo 'checking'; node scripts/${name}.ts`,
+      ]) {
+        const changed = parse(text.replace(own, () => `run: ${command}`)) as Workflow;
+        const run = changed.jobs['check-install']?.steps?.at(-1)?.run ?? '';
+        expect(run).toContain(command);
+        expect(verifiersIn(run), command).toEqual([name]);
+      }
+      // A message for the maintainer, as release.yml prints it, is no call.
+      expect(verifiersIn(`  echo 'Run \`scripts/${name}.ts\` next.'\n`)).toEqual([]);
+    },
+  );
 
   it('update actions weekly, and nothing else automatically', () => {
     const { updates } = parse(readFileSync(join(root, '.github', 'dependabot.yml'), 'utf8')) as {

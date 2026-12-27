@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -50,6 +50,16 @@ const TIMEOUT = 180_000;
 const VERSION = '0.1.0';
 const RUN = 1234;
 const FIRST_LOG_INDEX = 4_000_000_000;
+/** When the test evidence was signed. */
+const SIGNED_AT = '2026-01-15T12:00:00.000Z';
+/** What every check says about approval requests that it cannot see. */
+const LIMIT = [
+  'LIMIT: no script can see an approval request that got no clear answer (UNKNOWN).',
+  'A listed staging, its status, or a missing version does not settle such a request.',
+  'If one is open in this release: approve nothing more in it, and never repeat the request.',
+  'If one is open in another version: this result does not cover it. Assess it for this release.',
+  'See RELEASING.md, "Requests without a clear answer".',
+];
 const stageId = (index: number): string => `00000000-0000-4000-8000-00000000000${String(index)}`;
 
 const gitEnvironment = {
@@ -75,16 +85,31 @@ let evidence: Evidence[] = [];
 let digests: ReleaseDigests = { version: VERSION, packages: [] };
 let tuf = new TestRepository(Buffer.alloc(0));
 
-/** In the place of fetch: only recorded answers, and an error for any other address. */
+/**
+ * In the place of fetch: only recorded answers, and an error for any other address. And a clock
+ * that moves on by a second with each request, and otherwise stands still.
+ */
 const NETWORK = `
 import { appendFileSync, readFileSync } from 'node:fs';
 const answers = JSON.parse(readFileSync(process.env.TEST_ANSWERS, 'utf8'));
+let now = Number(process.env.TEST_NOW);
 globalThis.fetch = async (url) => {
+  now += 1000;
   const answer = answers[url];
   if (answer === undefined) throw new Error('no answer recorded for ' + url);
   if (answer.base64 !== undefined) return new Response(Buffer.from(answer.base64, 'base64'));
   return new Response(answer.text ?? '', { status: answer.status ?? 200 });
 };
+if (process.env.TEST_NOW) {
+  globalThis.Date = class extends Date {
+    constructor(...args) {
+      super(...(args.length === 0 ? [now] : args));
+    }
+    static now() {
+      return now;
+    }
+  };
+}
 `;
 
 /** In the place of npm and npx: logs every call and plays the registry and the CLI. */
@@ -123,8 +148,10 @@ interface Scenario {
   readonly npm?: (state: ReturnType<typeof npmState>) => void;
   readonly options?: Readonly<Record<string, string>>;
   readonly runAttempt?: number;
-  /** Change the approval record that verify-published reads. */
+  /** Change the approval record that verify-published and verify-partial read. */
   readonly approval?: (approval: ApprovalRecord) => unknown;
+  /** Requests of other versions in the assessment that check-assessment reads. */
+  readonly requests?: readonly object[];
   /** The version in the digests of the release run. */
   readonly digestsVersion?: string;
   /** A repository in the place of GitHub's. */
@@ -132,6 +159,8 @@ interface Scenario {
   /** The clone to run from. */
   readonly clone?: string;
   readonly cwd?: string;
+  /** Start the clock of the script at this time. It moves on only with each network request. */
+  readonly now?: Date;
 }
 
 function npmState(calls: string) {
@@ -206,8 +235,9 @@ interface Result {
   readonly output: string;
   /** What the script asked of npm and npx, in order. */
   readonly calls: readonly string[];
-  /** The approval record that verify-staged wrote. */
+  /** The record that the script wrote into its own empty folder, and its path. */
   readonly approved: string | undefined;
+  readonly recordFile: string | undefined;
 }
 
 /** Run `node <args>` with the stand-ins. */
@@ -255,13 +285,19 @@ async function limited<T>(run: () => Promise<T>): Promise<T> {
 }
 
 let runs = 0;
-/** Start one of the two verification scripts in a scenario that is correct unless changed. */
+/** Start one of the verification scripts in a scenario that is correct unless changed. */
 async function verify(
-  script: 'verify-staged' | 'verify-published' | 'check-published-install',
+  script:
+    | 'verify-staged'
+    | 'verify-published'
+    | 'verify-partial'
+    | 'check-assessment'
+    | 'check-published-install',
   scenario: Scenario = {},
 ): Promise<Result> {
   const work = at(`run-${String(runs++)}`);
-  mkdirSync(work);
+  const records = join(work, 'records');
+  mkdirSync(records, { recursive: true });
   const { forge } = scenario;
   const entries = evidence.map((item, index) =>
     forge?.index === index ? attest(index, forge.forgery) : item,
@@ -295,13 +331,24 @@ async function verify(
     ...record,
     commit: release,
     verifier: reviewed,
+    verifiedAt: '2026-01-16T08:30:00.250Z',
     packages: record.packages.map((item, index) => ({
       ...item,
       integrity: digests.packages[index]?.integrity ?? '',
+      signedAt: SIGNED_AT,
     })),
   };
   scenario.approval?.(approval);
-  const files = { answers, npm: state, digests: digestsFile, record, approval };
+  const requests = scenario.requests ?? [];
+  const assessment = {
+    version: VERSION,
+    commit: release,
+    assessedAt: '2026-01-16T09:00:00.000Z',
+    sources: [{ source: 'TD-31', found: 'every request of another version is listed here' }],
+    finding: requests.length === 0 ? 'NO_REQUESTS' : 'REQUESTS',
+    requests,
+  };
+  const files = { answers, npm: state, digests: digestsFile, record, approval, assessment };
   for (const [name, value] of Object.entries(files)) {
     writeFileSync(join(work, `${name}.json`), JSON.stringify(value));
   }
@@ -312,9 +359,19 @@ async function verify(
         verifier: reviewed,
         digests: join(work, 'digests.json'),
         record: join(work, 'record.json'),
-        approval: join(work, 'approved.json'),
+        'save-to': records,
       },
       'verify-published': { verifier: reviewed, approval: join(work, 'approval.json') },
+      'verify-partial': {
+        verifier: reviewed,
+        approval: join(work, 'approval.json'),
+        'save-to': records,
+      },
+      'check-assessment': {
+        verifier: reviewed,
+        approval: join(work, 'approval.json'),
+        assessment: join(work, 'assessment.json'),
+      },
       'check-published-install': {
         version: VERSION,
         run: String(RUN),
@@ -338,6 +395,7 @@ async function verify(
         GH_TOKEN: 'the token of the workflow',
         TEST_ANSWERS: join(work, 'answers.json'),
         TEST_NPM: join(work, 'npm.json'),
+        TEST_NOW: String(scenario.now?.getTime() ?? ''),
         // GitHub's address leads to a local repository.
         GIT_CONFIG_COUNT: '1',
         GIT_CONFIG_KEY_0: `url.${pathToFileURL(at(scenario.github ?? 'github.git')).href}.insteadOf`,
@@ -345,12 +403,15 @@ async function verify(
       },
     ),
   );
-  const approved = join(work, 'approved.json');
+  const [name, ...others] = readdirSync(records);
+  if (others.length > 0) throw new Error('the script wrote more than one record');
+  const recordFile = name === undefined ? undefined : join(records, name);
   const lines = existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [];
   return {
     ...result,
     calls: lines.map((line) => line.trim()),
-    approved: existsSync(approved) ? readFileSync(approved, 'utf8') : undefined,
+    approved: recordFile === undefined ? undefined : readFileSync(recordFile, 'utf8'),
+    recordFile,
   };
 }
 
@@ -428,7 +489,9 @@ afterAll(() => {
 
 function expectBlocked(result: Result, message: RegExp): void {
   expect(result.output).toMatch(message);
-  expect(result.output).not.toMatch(/passed every check|are the approved ones/);
+  expect(result.output).not.toMatch(
+    /passed every check|are the stagings of the record|are as recorded/,
+  );
   expect(result.status).toBe(1);
   expect(result.approved).toBeUndefined();
 }
@@ -437,19 +500,23 @@ function expectRefused(result: Result, message: RegExp): void {
   expectBlocked(result, message);
   expect(result.calls).toEqual([]);
 }
-/** The checks before and after the approval must refuse the same way. */
-async function expectBothRefuse(scenario: Scenario, message: RegExp): Promise<void> {
+/** The checks before, after, and in the middle of the approval must refuse the same way, and the
+ * one of the assessment too. */
+async function expectAllRefuse(scenario: Scenario, message: RegExp): Promise<void> {
   for (const result of await Promise.all([
     verify('verify-staged', scenario),
     verify('verify-published', scenario),
+    verify('verify-partial', scenario),
+    verify('check-assessment', scenario),
   ])) {
     expectRefused(result, message);
   }
 }
 
 describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () => {
-  it('passes, without installed dependencies, and prints what may be approved', async () => {
-    const { status, output, calls, approved } = await verify('verify-staged');
+  it('passes, without installed dependencies, and prints and records what passed', async () => {
+    const before = Date.now();
+    const { status, output, calls, approved, recordFile } = await verify('verify-staged');
     expect(output).toMatch(/All seven staged packages of 0\.1\.0 passed every check\./);
     expect(status).toBe(0);
     expect(output).toContain(`commit ${release}`);
@@ -464,11 +531,19 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
         `${name}: verified`,
         `  stage id   ${stageId(index)}`,
         `  integrity  ${integrity}`,
-        `  log index  ${String(FIRST_LOG_INDEX + index)}, signed 2026-01-15T12:00:00.000Z`,
+        `  log index  ${String(FIRST_LOG_INDEX + index)}, signed ${SIGNED_AT}`,
       ]);
     }
     // What was printed is also what the check after the approval will require.
-    expect(JSON.parse(approved ?? '')).toEqual({
+    const { verifiedAt, ...recorded } = JSON.parse(approved ?? '') as ApprovalRecord;
+    expect(new Date(verifiedAt).toISOString()).toBe(verifiedAt);
+    expect(Date.parse(verifiedAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(verifiedAt)).toBeLessThanOrEqual(Date.now());
+    expect(output).toContain(`\nTime      ${verifiedAt}, by the clock of this computer\n`);
+    expect(basename(recordFile ?? '')).toBe(
+      `approval-${VERSION}-${verifiedAt.replaceAll(':', '-')}.json`,
+    );
+    expect(recorded).toEqual({
       version: VERSION,
       commit: release,
       verifier: reviewed,
@@ -479,6 +554,7 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
         stageId: stageId(index),
         integrity,
         logIndex: FIRST_LOG_INDEX + index,
+        signedAt: SIGNED_AT,
       })),
     });
     // It reads, and only from the public registry.
@@ -488,6 +564,60 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
         `npm stage download ${stageId(index)} ${REGISTRY_OPTIONS}`,
       ]),
     );
+  });
+
+  it('ends with exactly this text after a pass, which authorizes nothing', async () => {
+    const { status, output, approved, recordFile } = await verify('verify-staged');
+    const { verifiedAt } = JSON.parse(approved ?? '') as ApprovalRecord;
+    // All of it, so that nothing can be added that sounds like a permission.
+    const last = `  log index  ${String(FIRST_LOG_INDEX + 6)}, signed ${SIGNED_AT}\n`;
+    expect(output.slice(output.indexOf(last) + last.length)).toBe(
+      [
+        '',
+        'All seven staged packages of 0.1.0 passed every check.',
+        'This does NOT authorize anyone to approve or publish them.',
+        'What is needed for that: RELEASING.md, "Approval gates".',
+        `The result holds only for the stage ids above, as checked at ${verifiedAt}.`,
+        '',
+        ...LIMIT,
+        '',
+        `Evidence, not an approval; keep this file: ${recordFile ?? ''}`,
+        '',
+      ].join('\n'),
+    );
+    expect(status).toBe(0);
+  });
+
+  it('keeps every record: a later pass adds one, and none is ever replaced', async () => {
+    const records = at('kept-records');
+    mkdirSync(records);
+    const now = new Date();
+    const later = new Date(now.getTime() + 1);
+    const file = (time: Date): string =>
+      join(records, `approval-${VERSION}-${time.toISOString().replaceAll(':', '-')}.json`);
+    const run = (time: Date) =>
+      verify('verify-staged', { now: time, options: { 'save-to': records } });
+
+    expect((await run(now)).status).toBe(0);
+    const first = readFileSync(file(now), 'utf8');
+    expect(JSON.parse(first)).toMatchObject({ verifiedAt: now.toISOString() });
+    // Even at the very same time: an error, and the first record stays as it is.
+    writeFileSync(file(now), `${first}\n`);
+    const [same, next] = await Promise.all([run(now), run(later)]);
+    expectBlocked(same, /EEXIST/);
+    expect(readFileSync(file(now), 'utf8')).toBe(`${first}\n`);
+    expect(next.status).toBe(0);
+    expect(readdirSync(records).map((name) => join(records, name))).toEqual([
+      file(now),
+      file(later),
+    ]);
+    // RELEASING.md, "One approval session", compares two records: only the time may differ.
+    const lines = (text: string): string[] => text.split('\n');
+    const other = lines(readFileSync(file(later), 'utf8'));
+    expect(lines(first).filter((line, index) => line !== other[index])).toEqual([
+      `  "verifiedAt": "${now.toISOString()}",`,
+    ]);
+    expect(lines(first)).toHaveLength(other.length);
   });
 
   it('exits with 1 when one of the seven is rejected', async () => {
@@ -515,35 +645,33 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     expectBlocked(attempt, /identity: run is .*expected ".*attempts\/2"/);
   });
 
-  it('writes the approval record only to a new file outside the clone', async () => {
-    const existing = at('existing.json');
-    writeFileSync(existing, 'an older approval');
+  it('writes the approval record only into an existing folder outside the clone', async () => {
     symlinkSync(verifier, at('clone-link'), 'junction');
-    const [old, inside, below, linked, linkedBelow, nowhere, unnamed] = await Promise.all([
-      verify('verify-staged', { options: { approval: existing } }),
-      verify('verify-staged', { options: { approval: join(verifier, 'approval.json') } }),
-      verify('verify-staged', { options: { approval: join(verifier, 'scripts', 'a.json') } }),
-      verify('verify-staged', { options: { approval: at('clone-link', 'approval.json') } }),
-      verify('verify-staged', { options: { approval: at('clone-link', 'scripts', 'a.json') } }),
-      verify('verify-staged', { options: { approval: at('nowhere', 'approval.json') } }),
-      verify('verify-staged', { options: { approval: '--verifier' } }),
+    writeFileSync(at('a-file'), '');
+    const [inside, below, linked, linkedBelow, nowhere, file, unnamed] = await Promise.all([
+      verify('verify-staged', { options: { 'save-to': verifier } }),
+      verify('verify-staged', { options: { 'save-to': join(verifier, 'scripts') } }),
+      verify('verify-staged', { options: { 'save-to': at('clone-link') } }),
+      verify('verify-staged', { options: { 'save-to': at('clone-link', 'scripts') } }),
+      verify('verify-staged', { options: { 'save-to': at('nowhere') } }),
+      verify('verify-staged', { options: { 'save-to': at('a-file') } }),
+      verify('verify-staged', { options: { 'save-to': '--verifier' } }),
     ]);
-    expectRefused(old, /existing\.json exists already; name a new file/);
-    expect(readFileSync(existing, 'utf8')).toBe('an older approval');
     for (const run of [inside, below, linked, linkedBelow]) {
-      expectRefused(run, /keep the approval record outside the verifier clone/);
+      expectRefused(run, /keep the approval records outside the verifier clone/);
     }
     expectRefused(nowhere, /the folder .*nowhere does not exist/);
+    expectRefused(file, /the folder .*a-file does not exist/);
     expect(git(verifier, 'status', '--porcelain')).toBe('');
-    expectRefused(unnamed, /--approval needs a value/);
+    expectRefused(unnamed, /--save-to needs a value/);
   });
 });
 
-describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
+describe.concurrent('all verifiers, as programs', { timeout: TIMEOUT }, () => {
   it('refuse when Sigstore names another trusted root, or cannot be asked', async () => {
     const other = new TestRepository(Buffer.from('a newer trusted root'));
     await Promise.all([
-      expectBothRefuse(
+      expectAllRefuse(
         {
           answers: (answers) => {
             // Signed with the keys of the pinned metadata root.
@@ -560,7 +688,7 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
         },
         /Sigstore now serves another trusted root/,
       ),
-      expectBothRefuse(
+      expectAllRefuse(
         {
           answers: (answers) => {
             answers['https://tuf-repo-cdn.sigstore.dev/timestamp.json'] = { status: 500 };
@@ -574,7 +702,7 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
   it('refuse a run that is not the successful release run, or is unknown', async () => {
     const run = `https://api.github.com/repos/Mahipkaushal/yoursearch/actions/runs/${String(RUN)}`;
     await Promise.all([
-      expectBothRefuse(
+      expectAllRefuse(
         {
           answers: (answers) => {
             const { text } = answers[run] as { text: string };
@@ -583,7 +711,7 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
         },
         /conclusion is failure, expected success/,
       ),
-      expectBothRefuse(
+      expectAllRefuse(
         {
           answers: (answers) => {
             answers[run] = { status: 404 };
@@ -605,10 +733,10 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
     git(at('stale'), 'switch', '--quiet', '--detach', reviewed);
     const other = 'c'.repeat(40);
     await Promise.all([
-      expectBothRefuse({ github: moved }, message),
-      expectBothRefuse({ clone: at('stale') }, message),
+      expectAllRefuse({ github: moved }, message),
+      expectAllRefuse({ clone: at('stale') }, message),
       // Clone, GitHub, and approval record agree, but not with the maintainer's note.
-      expectBothRefuse(
+      expectAllRefuse(
         {
           options: { commit: other },
           approval: (approval) => Object.assign(approval, { commit: other }),
@@ -622,7 +750,7 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
     git(base, 'clone', '--quiet', at('github.git'), 'off-main');
     git(at('off-main'), 'update-ref', 'refs/remotes/origin/main', reviewed);
     git(at('off-main'), 'switch', '--quiet', '--detach', reviewed);
-    await expectBothRefuse({ clone: at('off-main') }, /is not on origin\/main/);
+    await expectAllRefuse({ clone: at('off-main') }, /is not on origin\/main/);
   });
 
   it('refuse to run from the release itself, or from another commit than the pinned one', async () => {
@@ -630,19 +758,19 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
     git(at('at-release'), 'switch', '--quiet', '--detach', release);
     const clone = at('at-release');
     await Promise.all([
-      expectBothRefuse(
+      expectAllRefuse(
         { clone, options: { verifier: release } },
         /must come from another commit than the release it judges/,
       ),
-      expectBothRefuse(
+      expectAllRefuse(
         { clone },
         new RegExp(`this verifier is at ${release}, expected ${reviewed}`),
       ),
-      expectBothRefuse(
+      expectAllRefuse(
         { options: { verifier: 'd'.repeat(40) } },
         new RegExp(`this verifier is at ${reviewed}, expected d{40}`),
       ),
-      expectBothRefuse(
+      expectAllRefuse(
         { options: { verifier: reviewed.slice(0, 12) } },
         /--verifier must be a full commit id/,
       ),
@@ -657,11 +785,11 @@ describe.concurrent('both verifiers, as programs', { timeout: TIMEOUT }, () => {
     git(at('outer'), 'switch', '--quiet', '--detach', reviewed);
     cpSync(at('outer', 'scripts'), at('outer', 'copy', 'scripts'), { recursive: true });
     await Promise.all([
-      expectBothRefuse(
+      expectAllRefuse(
         { clone: at('changed') },
         /this verifier has local changes:\n.*scripts\/provenance\/error\.ts/,
       ),
-      expectBothRefuse({ clone: at('outer', 'copy') }, /is not a git checkout of its own/),
+      expectAllRefuse({ clone: at('outer', 'copy') }, /is not a git checkout of its own/),
     ]);
   });
 });
@@ -680,22 +808,26 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
 
   it('passes, without installed dependencies, and runs nothing of the release', async () => {
     const { status, output, calls } = await verify('verify-published');
-    expect(output).toMatch(/All seven published packages of 0\.1\.0 are the approved ones\./);
+    expect(output).toMatch(
+      /\nAll seven published packages of 0\.1\.0 are the stagings of the record\.\nThe release is not complete yet: RELEASING\.md, "After the approval"\.\n$/,
+    );
     expect(status).toBe(0);
     expect(output.match(/: verified$/gm)).toHaveLength(7);
     expect(output).toContain(`commit ${release}`);
-    expect(output).toContain(`Verifier  commit ${reviewed}, approval by ${reviewed}`);
+    expect(output).toContain(
+      `\nVerifier  commit ${reviewed}\nRecord    stagings verified at 2026-01-16T08:30:00.250Z by commit ${reviewed}\n`,
+    );
     expect(calls).toEqual(
       RELEASE_ORDER.map((name) => `npm stage list ${name} --json ${REGISTRY_OPTIONS}`),
     );
   });
 
   it('accepts the record that verify-staged wrote', async () => {
-    const { approved } = await verify('verify-staged');
-    const file = at('handed-over.json');
-    writeFileSync(file, approved ?? '');
-    const { status, output } = await verify('verify-published', { options: { approval: file } });
-    expect(output).toMatch(/are the approved ones/);
+    const { recordFile } = await verify('verify-staged');
+    const { status, output } = await verify('verify-published', {
+      options: { approval: recordFile ?? '' },
+    });
+    expect(output).toMatch(/are the stagings of the record/);
     expect(status).toBe(0);
   });
 
@@ -728,12 +860,12 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
     ]);
     expectFailed(missing, '@yoursearch/config', /%2fconfig: HTTP 404/);
     expectFailed(unversioned, '@yoursearch/config', /0\.1\.0 is not on the registry/);
-    expectFailed(modified, 'yoursearch', /the published tarball is not the approved tarball/);
-    expectFailed(substituted, '@yoursearch/ui', /dist\.integrity is not the approved digest/);
+    expectFailed(modified, 'yoursearch', /the published tarball is not the recorded tarball/);
+    expectFailed(substituted, '@yoursearch/ui', /dist\.integrity is not the recorded digest/);
     expectFailed(unsigned, 'yoursearch', /signature: the attestation signature is invalid/);
   });
 
-  it('fails when the digest, the log entry, or the attempt is not the approved one', async () => {
+  it('fails when the digest, the log entry, or the attempt is not the recorded one', async () => {
     const change = (field: object) => (approval: ApprovalRecord) =>
       Object.assign(approval.packages[2] ?? {}, field);
     const [digest, entry, attempt] = await Promise.all([
@@ -743,14 +875,14 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
       verify('verify-published', { approval: change({ logIndex: 5 }) }),
       verify('verify-published', { runAttempt: 2 }),
     ]);
-    expectFailed(digest, '@yoursearch/adapters', /tarball is not the approved tarball/);
-    expectFailed(entry, '@yoursearch/adapters', /is log entry 4000000002, but 5 was approved/);
+    expectFailed(digest, '@yoursearch/adapters', /tarball is not the recorded tarball/);
+    expectFailed(entry, '@yoursearch/adapters', /is log entry 4000000002, but 5 was recorded/);
     expectBlocked(attempt, /FAILED for 7 of seven packages/);
     expect(attempt.output).toMatch(/identity: run is .*expected ".*attempts\/2"/);
   });
 
   it('fails when a staging is left, or npm cannot say', async () => {
-    const [approved, another, silent] = await Promise.all([
+    const [recorded, another, silent] = await Promise.all([
       verify('verify-published', {
         npm: (state) => {
           state.staged.yoursearch = [{ id: stageId(6), version: VERSION, status: 'pending' }];
@@ -767,50 +899,404 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
         },
       }),
     ]);
-    expectFailed(approved, 'yoursearch', /the approved staging is still listed/);
+    expectFailed(recorded, 'yoursearch', /the recorded staging is still listed/);
     expectFailed(another, 'yoursearch', /another staging is still listed: .*0009/);
     expectBlocked(silent, /FAILED for 7 of seven packages/);
     expect(silent.output).toMatch(/cannot list the staged versions: Command failed/);
   });
 
   it('refuses an approval record that is missing, damaged, or for something else', async () => {
-    const [otherCommit, otherVerifier, byRelease, six, stage, absent, damaged] = await Promise.all([
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval, { commit: reviewed }),
-      }),
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval, { verifier: 'd'.repeat(40) }),
-      }),
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval, { verifier: release }),
-        options: { 'approved-by': release },
-      }),
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval, { packages: approval.packages.slice(1) }),
-      }),
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval.packages[0] ?? {}, { stageId: 'none' }),
-      }),
-      verify('verify-published', { options: { approval: at('absent.json') } }),
-      verify('verify-published', { options: { approval: at('npm.mjs') } }),
-    ]);
+    const [otherCommit, otherVerifier, byRelease, six, stage, time, absent, damaged] =
+      await Promise.all([
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval, { commit: reviewed }),
+        }),
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval, { verifier: 'd'.repeat(40) }),
+        }),
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval, { verifier: release }),
+          options: { 'approved-by': release },
+        }),
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval, { packages: approval.packages.slice(1) }),
+        }),
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval.packages[0] ?? {}, { stageId: 'none' }),
+        }),
+        verify('verify-published', {
+          approval: (approval) => Object.assign(approval, { verifiedAt: undefined }),
+        }),
+        verify('verify-published', { options: { approval: at('absent.json') } }),
+        verify('verify-published', { options: { approval: at('npm.mjs') } }),
+      ]);
     expectRefused(otherCommit, /the approval record is for commit [0-9a-f]{40}, expected/);
     expectRefused(otherVerifier, /the approval record is by verifier d{40}, expected/);
     expectRefused(byRelease, /the approval record is by verifier/);
     expectRefused(six, /does not list exactly the seven packages/);
     expectRefused(stage, /has no valid entry for @yoursearch\/core/);
+    expectRefused(time, /does not say when the stagings were verified/);
     expectRefused(absent, /ENOENT/);
     expectRefused(damaged, /is not valid JSON/);
   });
 
-  it('accepts an approval by another verifier only when the maintainer names it', async () => {
+  it('accepts a record by another verifier only when the maintainer names it', async () => {
     const other = 'd'.repeat(40);
     const { status, output } = await verify('verify-published', {
       approval: (approval) => Object.assign(approval, { verifier: other }),
       options: { 'approved-by': other },
     });
-    expect(output).toContain(`Verifier  commit ${reviewed}, approval by ${other}`);
+    expect(output).toMatch(new RegExp(`^Record .* by commit ${other}$`, 'm'));
     expect(status).toBe(0);
+  });
+});
+
+describe.concurrent('a partly approved release', { timeout: TIMEOUT }, () => {
+  const LIVE = 2;
+  const registry = (name: string): string =>
+    `https://registry.npmjs.org/${name.replace('/', '%2f')}`;
+  const placeholder = {
+    text: JSON.stringify({
+      'dist-tags': { latest: '0.0.0-stage' },
+      versions: { '0.0.0-stage': {} },
+    }),
+  };
+  const staging = (index: number): Record<string, unknown> => ({
+    id: stageId(index),
+    packageName: RELEASE_ORDER[index],
+    version: VERSION,
+    tag: 'latest',
+    status: 'pending',
+  });
+  /** The first `live` packages are published, and the others are staged. Then change something. */
+  const mixed = (change: Scenario = {}, live = LIVE): Scenario => ({
+    ...change,
+    answers: (answers) => {
+      for (const name of RELEASE_ORDER.slice(live)) answers[registry(name)] = placeholder;
+      change.answers?.(answers);
+    },
+    npm: (state) => {
+      state.staged = Object.fromEntries(
+        RELEASE_ORDER.map((name, index) => [name, index < live ? [] : [staging(index)]]),
+      );
+      change.npm?.(state);
+    },
+  });
+  interface PartialRecord {
+    readonly passed: boolean;
+    readonly packages: ReadonlyArray<{ name: string; state: string; problems: string[] }>;
+  }
+  const recordOf = (result: Result): PartialRecord =>
+    JSON.parse(result.approved ?? '') as PartialRecord;
+  /** One package fails: the run stops, and its record names that package and no other. */
+  const expectStopped = (result: Result, name: string, state: string, message: RegExp): void => {
+    expect(result.output).toMatch(
+      /\nSTOP: 1 of seven packages failed\. Approve nothing more in this release\.\n/,
+    );
+    expect(result.output).toContain(LIMIT.join('\n'));
+    expect(result.output).not.toMatch(/are as recorded/);
+    expect(result.status).toBe(1);
+    const { passed, packages } = recordOf(result);
+    expect(passed).toBe(false);
+    expect(packages.map((item) => item.name)).toEqual(RELEASE_ORDER);
+    const failed = packages.filter((item) => item.problems.length > 0);
+    expect(failed.map((item) => [item.name, item.state])).toEqual([[name, state]]);
+    expect(failed[0]?.problems.join('\n')).toMatch(message);
+  };
+
+  it('passes neither verify-staged nor verify-published', async () => {
+    const [staged, published] = await Promise.all([
+      verify('verify-staged', mixed()),
+      verify('verify-published', mixed()),
+    ]);
+    expectBlocked(staged, /BLOCKED: approve none of the seven packages/);
+    expect(staged.output.match(/: verified$/gm)).toHaveLength(5);
+    expectBlocked(published, /RELEASE VERIFICATION FAILED for 5 of seven packages/);
+    expect(published.output.match(/: verified$/gm)).toHaveLength(2);
+    for (const { output } of [staged, published]) expect(output).toContain(LIMIT.join('\n'));
+  });
+
+  it('passes verify-partial, which records all seven and authorizes nothing', async () => {
+    // The clock moves on with every request, so this is also a test that the time was taken before
+    // the first one, and that the output, the record, and the file name agree on it.
+    const now = new Date();
+    const { status, output, calls, approved, recordFile } = await verify(
+      'verify-partial',
+      mixed({ now }),
+    );
+    const time = now.toISOString();
+    expect(output).toContain(`\nTime      ${time}, by the clock of this computer\n`);
+    expect(basename(recordFile ?? '')).toBe(`partial-${VERSION}-${time.replaceAll(':', '-')}.json`);
+    const approval = readFileSync(join(dirname(recordFile ?? ''), '..', 'approval.json'));
+    expect(JSON.parse(approved ?? '')).toEqual({
+      note: 'Evidence only. It authorizes no approval and no publication. "staged" means that npm lists the staging, not that no approval request is open.',
+      passed: true,
+      version: VERSION,
+      commit: release,
+      verifier: reviewed,
+      checkedAt: time,
+      runId: RUN,
+      runAttempt: 1,
+      approvalRecord: {
+        file: 'approval.json',
+        sha256: createHash('sha256').update(approval).digest('hex'),
+        verifiedAt: '2026-01-16T08:30:00.250Z',
+      },
+      packages: digests.packages.map(({ name, integrity }, index) => ({
+        name,
+        state: index < LIVE ? 'published' : 'staged',
+        npmStatus: index < LIVE ? null : 'pending',
+        stageId: stageId(index),
+        integrity,
+        logIndex: FIRST_LOG_INDEX + index,
+        problems: [],
+      })),
+    });
+    // All of the closing text, so that nothing can be added that sounds like a permission.
+    const last = `  log index  ${String(FIRST_LOG_INDEX + 6)}\n  on npm     "pending"\n`;
+    expect(output.slice(output.indexOf(last) + last.length)).toBe(
+      [
+        '',
+        'All seven packages of 0.1.0 are as recorded: 2 published, 5 still listed as staged.',
+        'This is NOT a complete release.',
+        'This does NOT authorize anyone to approve or publish the rest.',
+        'What comes next: RELEASING.md, "Interrupted or partial approval".',
+        `The result holds only for the packages above, as checked at ${time}.`,
+        '',
+        ...LIMIT,
+        '',
+        `Evidence, not an approval; keep this file: ${recordFile ?? ''}`,
+        '',
+      ].join('\n'),
+    );
+    expect(status).toBe(0);
+    // It only reads.
+    expect(new Set(calls.map((call) => call.split(' ').slice(0, 3).join(' ')))).toEqual(
+      new Set(['npm stage list', 'npm stage download']),
+    );
+  });
+
+  it('stops when a package is in both states, in neither, or in one nobody can tell', async () => {
+    const [both, neither, absent, noVersions, noList] = await Promise.all([
+      verify(
+        'verify-partial',
+        mixed({ npm: (state) => (state.staged[RELEASE_ORDER[0]] = [staging(0)]) }),
+      ),
+      verify('verify-partial', mixed({ npm: (state) => (state.staged.yoursearch = []) })),
+      verify(
+        'verify-partial',
+        mixed({ answers: (answers) => (answers[registry('yoursearch')] = { status: 404 }) }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({ answers: (answers) => (answers[registry('yoursearch')] = { text: '{}' }) }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({
+          npm: (state) => Object.assign(state.staged, { yoursearch: { items: [staging(6)] } }),
+        }),
+      ),
+    ]);
+    expectStopped(both, '@yoursearch/core', 'unclear', /recorded staging is still listed/);
+    expectStopped(neither, 'yoursearch', 'unclear', /not on the registry, and npm lists no/);
+    expectStopped(absent, 'yoursearch', 'unclear', /HTTP 404/);
+    expectStopped(noVersions, 'yoursearch', 'unclear', /did not list the versions/);
+    expectStopped(noList, 'yoursearch', 'unclear', /npm did not list the staged versions/);
+  });
+
+  // The answers of npm in the next three tests are made up. How npm really answers while an
+  // approval is under way, or after one without an answer, has never been observed.
+
+  it('stops when npm or the registry gives no answer, and takes it for no state', async () => {
+    const url = registry('yoursearch');
+    const [npmFails, serverError, noConnection] = await Promise.all([
+      verify('verify-partial', mixed({ npm: (state) => (state.failing = 'stage list') })),
+      verify(
+        'verify-partial',
+        mixed({ answers: (answers) => (answers[url] = { status: 503, text: 'try again' }) }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({ answers: (answers) => Reflect.deleteProperty(answers, url) }),
+      ),
+    ]);
+    expectStopped(serverError, 'yoursearch', 'unclear', /HTTP 503/);
+    expectStopped(noConnection, 'yoursearch', 'unclear', /no answer recorded/);
+    expect(npmFails.output).toMatch(
+      /\nSTOP: 7 of seven packages failed\. Approve nothing more in this release\.\n/,
+    );
+    expect(npmFails.status).toBe(1);
+    const { passed, packages } = recordOf(npmFails);
+    expect(passed).toBe(false);
+    expect(new Set(packages.map((item) => item.state))).toEqual(new Set(['unclear']));
+  });
+
+  it('reads no result into the status of a staging, and stops when they differ', async () => {
+    const withStatus = (status: unknown, only?: number): Scenario =>
+      mixed({
+        npm: (state) => {
+          for (const [index, name] of RELEASE_ORDER.entries()) {
+            if (index < LIVE || (only !== undefined && index !== only)) continue;
+            state.staged[name] = [{ ...staging(index), status }];
+          }
+        },
+      });
+    const words = ['approved', 'rejected', 'published', 'failed', undefined];
+    const same = await Promise.all(words.map((word) => verify('verify-partial', withStatus(word))));
+    for (const [index, result] of same.entries()) {
+      // Whatever the word is, the package is only "listed", and the limit is stated.
+      expect(result.output.match(/: listed as staged, verified$/gm)).toHaveLength(5);
+      expect(result.output).toContain(LIMIT.join('\n'));
+      const { packages } = JSON.parse(result.approved ?? '') as {
+        packages: ReadonlyArray<{ state: string; npmStatus: string | null }>;
+      };
+      expect(packages.slice(LIVE).map((item) => [item.state, item.npmStatus])).toEqual(
+        Array(5).fill(['staged', words[index] ?? null]),
+      );
+    }
+    const different = await Promise.all([
+      verify('verify-partial', withStatus('approved', 4)),
+      verify('verify-partial', withStatus(undefined, 4)),
+    ]);
+    for (const result of different) {
+      expect(result.output).toMatch(
+        /\nSTOP: 5 of seven packages failed\. Approve nothing more in this release\.\n/,
+      );
+      expect(result.output).toMatch(/npm describes the stagings differently: "pending", /);
+      expect(result.status).toBe(1);
+      expect(recordOf(result).passed).toBe(false);
+    }
+  });
+
+  it('cannot tell an unanswered approval request from none, which the runbook has to cover', async () => {
+    // Nobody can give the script the fact that a request was sent, so the two cases are the same
+    // input. This is a test of the limit, not of a detection: only the text can carry it.
+    const { status, output, approved } = await verify('verify-partial', mixed());
+    expect(status).toBe(0);
+    expect(output).toMatch(/\nyoursearch@0\.1\.0: listed as staged, verified\n/);
+    expect(output).not.toMatch(/: staged, verified|still staged/);
+    expect(output).toContain(`\n\n${LIMIT.join('\n')}\n\n`);
+    expect(approved).toMatch(/not that no approval request is open/);
+  });
+
+  it('checks a published package as completely as verify-published', async () => {
+    const name = '@yoursearch/config';
+    const [bytes, provenance, entry, newer] = await Promise.all([
+      verify(
+        'verify-partial',
+        mixed({
+          answers: (answers) => {
+            answers[`https://registry.npmjs.org/${name}/-/file.tgz`] = { text: 'other bytes' };
+          },
+        }),
+      ),
+      verify('verify-partial', mixed({ forge: { index: 1, forgery: { rogueSigner: true } } })),
+      verify(
+        'verify-partial',
+        mixed({
+          approval: (approval) => Object.assign(approval.packages[1] ?? {}, { logIndex: 5 }),
+        }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({
+          answers: (answers) => {
+            const { text } = answers[registry(name)] as { text: string };
+            answers[registry(name)] = {
+              text: text.replace('"versions":{', '"versions":{"0.1.1":{},'),
+            };
+          },
+        }),
+      ),
+    ]);
+    expectStopped(bytes, name, 'published', /published tarball is not the recorded tarball/);
+    expectStopped(provenance, name, 'published', /the attestation signature is invalid/);
+    expectStopped(entry, name, 'published', /but 5 was recorded/);
+    expectStopped(newer, name, 'published', /there is a newer version: 0\.1\.1/);
+  });
+
+  it('checks a staged package as completely as verify-staged', async () => {
+    const name = 'yoursearch';
+    const [bytes, provenance, another, second, newer] = await Promise.all([
+      verify(
+        'verify-partial',
+        mixed({ npm: (state) => (state.tarballs[stageId(6)] = state.tarballs[stageId(5)] ?? '') }),
+      ),
+      verify('verify-partial', mixed({ forge: { index: 6, forgery: { rogueSigner: true } } })),
+      verify(
+        'verify-partial',
+        mixed({ npm: (state) => (state.staged.yoursearch = [{ ...staging(6), id: stageId(9) }]) }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({ npm: (state) => state.staged.yoursearch?.push({ id: stageId(9) }) }),
+      ),
+      verify(
+        'verify-partial',
+        mixed({
+          answers: (answers) => {
+            answers[registry(name)] = { text: JSON.stringify({ versions: { '0.2.0': {} } }) };
+          },
+        }),
+      ),
+    ]);
+    expectStopped(bytes, name, 'staged', /the staged tarball is not the checked tarball/);
+    expectStopped(provenance, name, 'staged', /the attestation signature is invalid/);
+    expectStopped(another, name, 'staged', /staged id is .*0009, expected .*0006/);
+    expectStopped(second, name, 'staged', /2 pending staged versions, expected exactly one/);
+    expectStopped(newer, name, 'staged', /there is a newer version: 0\.2\.0/);
+  });
+
+  it('is no substitute for the other two checks, nor its record for the approval record', async () => {
+    const [none, all, partial] = await Promise.all([
+      verify('verify-partial', mixed({}, 0)),
+      verify('verify-partial', mixed({}, 7)),
+      verify('verify-partial', mixed()),
+    ]);
+    expect(none.output).toMatch(
+      /\nSTOP: nothing is published, so this is no partial approval\. Approve none of the seven\.\n/,
+    );
+    expect(all.output).toMatch(/\nSTOP: all seven are published\. Only verify-published\.ts can/);
+    for (const result of [none, all]) {
+      expect(result.output).not.toMatch(/are as recorded/);
+      expect(result.status).toBe(1);
+      expect(recordOf(result).passed).toBe(false);
+    }
+    expectRefused(
+      await verify('verify-published', { options: { approval: partial.recordFile ?? '' } }),
+      /the approval record does not say when the stagings were verified/,
+    );
+  });
+
+  it('refuses a folder inside the clone, and a record by another verifier', async () => {
+    const other = 'd'.repeat(40);
+    const [inside, foreign] = await Promise.all([
+      verify('verify-partial', mixed({ options: { 'save-to': verifier } })),
+      verify(
+        'verify-partial',
+        mixed({
+          approval: (approval) => Object.assign(approval, { verifier: other }),
+          options: { 'approved-by': other },
+        }),
+      ),
+    ]);
+    expectRefused(inside, /keep the approval records outside the verifier clone/);
+    expectRefused(foreign, /the approval record is by verifier d{40}, expected/);
+  });
+
+  it('never replaces a record', async () => {
+    const records = at('kept-partial-records');
+    mkdirSync(records);
+    const scenario = mixed({ now: new Date(), options: { 'save-to': records } });
+    expect((await verify('verify-partial', scenario)).status).toBe(0);
+    const [file = ''] = readdirSync(records);
+    const first = readFileSync(join(records, file), 'utf8');
+    const again = await verify('verify-partial', scenario);
+    expect(again.output).toMatch(/EEXIST/);
+    expect(again.status).toBe(1);
+    expect(readdirSync(records)).toEqual([file]);
+    expect(readFileSync(join(records, file), 'utf8')).toBe(first);
   });
 });
 
@@ -848,7 +1334,7 @@ describe.concurrent('check-published-install.ts, as a program', { timeout: TIMEO
     expect(provenance.output).toMatch(
       /yoursearch: signature: the attestation signature is invalid/,
     );
-    expect(bytes.output).toMatch(/yoursearch: the published tarball is not the approved tarball/);
+    expect(bytes.output).toMatch(/yoursearch: the published tarball is not the recorded tarball/);
     for (const { status, output, calls } of [provenance, bytes]) {
       expect(output).toMatch(/nothing was installed, because the checks above failed/);
       expect(status).toBe(1);
@@ -924,6 +1410,8 @@ describe.concurrent('scripts started through a link', { timeout: TIMEOUT }, () =
   it.each([
     { script: 'verify-staged.ts', message: /--commit must be a full commit id/ },
     { script: 'verify-published.ts', message: /--commit must be a full commit id/ },
+    { script: 'verify-partial.ts', message: /--commit must be a full commit id/ },
+    { script: 'check-assessment.ts', message: /--assessment <file> is required/ },
     { script: 'check-published-install.ts', message: /is not a release version/ },
     { script: 'release-preflight.ts', message: /use --no-tag, --mode dry-run, or --mode stage/ },
     { script: 'make-bootstrap-tarballs.ts', message: /name the directory to create/ },
@@ -950,6 +1438,106 @@ describe.concurrent('scripts started through a link', { timeout: TIMEOUT }, () =
   );
 });
 
+describe('check-assessment', () => {
+  const open = {
+    version: '0.0.9',
+    package: '@yoursearch/core',
+    stageId: '00000000-0000-4000-8000-0000000000ff',
+    status: 'UNKNOWN',
+    evidence: [{ source: 'session-0.0.9.txt', found: 'SENT without an answer' }],
+    couldAffect: true,
+    impact: 'a late publication could move the dist-tag latest',
+    assessment: 'nobody knows what npm does then',
+    disposition: 'INSUFFICIENT_EVIDENCE',
+    assessedAt: '2026-01-16T08:50:00.000Z',
+  };
+  const settled = { ...open, status: 'NOT_PUBLISHED', disposition: 'NO_IMPACT' };
+  const unrelated = { ...open, couldAffect: false, disposition: 'NO_IMPACT' };
+
+  it('ends with 0 for the outcomes A and B only, asks npm nothing, and authorizes nothing', async () => {
+    const [none, resolved, other] = await Promise.all([
+      verify('check-assessment'),
+      verify('check-assessment', { requests: [settled] }),
+      verify('check-assessment', { requests: [unrelated] }),
+    ]);
+    expect(none.output).toContain(
+      '\nOutcome A: no request is named that could affect this release.\n',
+    );
+    expect(resolved.output).toMatch(/\nOutcome B: every named request .* is resolved/);
+    expect(other.output).toMatch(/\nOutcome A: /);
+    // It is shown, although it does not block.
+    expect(other.output).toContain('\n@yoursearch/core@0.0.9: UNKNOWN\n');
+    for (const result of [none, resolved, other]) {
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('This does NOT authorize anyone to approve or publish');
+      expect(result.output).toContain('\nChecked   TD-31: every request');
+      expect(result.output).toContain('\nAssessed  at 2026-01-16T09:00:00.000Z');
+      expect(result.output).toContain('It changes the quarantine of no release.');
+      expect(result.output).not.toMatch(/BLOCKED/);
+      expect(result.calls).toEqual([]);
+      expect(result.approved).toBeUndefined();
+    }
+  });
+
+  it('ends with 1 for the outcome C, with every reason and no exception', async () => {
+    const [unknown, claimed, impact] = await Promise.all([
+      verify('check-assessment', { requests: [open] }),
+      verify('check-assessment', {
+        requests: [
+          unrelated,
+          { ...settled, status: 'UNKNOWN', stageId: '00000000-0000-4000-8000-0000000000fe' },
+        ],
+      }),
+      verify('check-assessment', { requests: [{ ...settled, disposition: 'POTENTIAL_IMPACT' }] }),
+    ]);
+    expect(unknown.output).toMatch(
+      /could affect this release and is UNKNOWN\n.*INSUFFICIENT_EVIDENCE\n/,
+    );
+    expect(claimed.output).toMatch(/00fe: could affect this release and is UNKNOWN\n/);
+    expect(impact.output).toMatch(/the disposition is POTENTIAL_IMPACT\n/);
+    for (const result of [unknown, claimed, impact]) {
+      expectRefused(result, /\nBLOCKED, outcome C: do not authorize the approval of 0\.1\.0\.\n/);
+      expect(result.output).toContain('\nThere is no exception.');
+      expect(result.output).not.toMatch(/Outcome [AB]/);
+    }
+  });
+
+  it('takes no assessment, a missing file, or one of this release for no clean one', async () => {
+    const [absent, own, foreign] = await Promise.all([
+      verify('check-assessment', { options: { assessment: at('nowhere.json') } }),
+      verify('check-assessment', { requests: [{ ...settled, version: VERSION }] }),
+      verify('check-assessment', {
+        approval: (approval) => Object.assign(approval, { version: '0.2.0' }),
+      }),
+    ]);
+    expectRefused(absent, /ENOENT/);
+    expectRefused(own, /request 1 is of this release: strict quarantine applies to it/);
+    expectRefused(foreign, /v0\.2\.0/);
+    for (const { output } of [absent, own, foreign]) expect(output).not.toMatch(/Outcome [AB]/);
+  });
+
+  it('is read by no other check: an open request elsewhere stops none of them', async () => {
+    // The file lies next to the other inputs in every run. What the checks say about requests of
+    // this release and of others is the same with it and without it.
+    const [plain, staged, partial] = await Promise.all([
+      verify('verify-staged'),
+      verify('verify-staged', { requests: [open] }),
+      verify('verify-partial', {
+        requests: [open],
+        npm: (state) => (state.failing = 'stage list'),
+      }),
+    ]);
+    const shown = (result: Result): string =>
+      result.output.replace(/^.*(?:Time|as checked at|keep this file).*$/gm, '');
+    expect(plain.status).toBe(0);
+    expect(staged.status).toBe(0);
+    expect(shown(staged)).toBe(shown(plain));
+    for (const result of [plain, staged, partial])
+      expect(result.output).toContain(LIMIT.join('\n'));
+    expect(partial.output).toMatch(/Approve nothing more in this release\.\n/);
+  });
+});
+
 describe('entry points', () => {
   const scripts = readdirSync(join(root, 'scripts')).filter((file) => file.endsWith('.ts'));
   const source = (file: string): string => readFileSync(join(root, 'scripts', file), 'utf8');
@@ -962,38 +1550,41 @@ describe('entry points', () => {
     expect(guarded.length).toBeGreaterThanOrEqual(10);
   });
 
-  it.each(['verify-staged.ts', 'verify-published.ts'])(
-    '%s needs nothing but Node.js and the files next to it',
-    (script) => {
-      const seen = new Set<string>();
-      const visit = (file: string): void => {
-        if (seen.has(file)) return;
-        seen.add(file);
-        for (const [, name = ''] of source(file).matchAll(
-          /^(?:import|export)[^;]*?from '([^']+)';/gm,
-        )) {
-          if (name.startsWith('node:')) continue;
-          expect(name, file).toMatch(/^\.\/[\w./-]+\.ts$/);
-          visit(join(dirname(file), name).replaceAll('\\', '/'));
-        }
-      };
-      visit(script);
-      expect([...seen].sort()).toEqual([
-        'main-module.ts',
-        'package-manifest.ts',
-        'pinned-verifier.ts',
-        'provenance/certificate.ts',
-        'provenance/der.ts',
-        'provenance/error.ts',
-        'provenance/log-entry.ts',
-        'provenance/trusted-root.ts',
-        'provenance/tuf.ts',
-        'provenance/verify.ts',
-        'release-common.ts',
-        script,
-      ]);
-    },
-  );
+  it.each([
+    ['verify-staged.ts', ['package-manifest.ts']],
+    ['verify-published.ts', ['package-manifest.ts']],
+    ['verify-partial.ts', ['package-manifest.ts', 'verify-published.ts', 'verify-staged.ts']],
+    ['check-assessment.ts', []],
+  ])('%s needs nothing but Node.js and the files next to it', (script, others) => {
+    const seen = new Set<string>();
+    const visit = (file: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const [, name = ''] of source(file).matchAll(
+        /^(?:import|export)[^;]*?from '([^']+)';/gm,
+      )) {
+        if (name.startsWith('node:')) continue;
+        expect(name, file).toMatch(/^\.\/[\w./-]+\.ts$/);
+        visit(join(dirname(file), name).replaceAll('\\', '/'));
+      }
+    };
+    visit(script);
+    const expected = [
+      'main-module.ts',
+      'pinned-verifier.ts',
+      'provenance/certificate.ts',
+      'provenance/der.ts',
+      'provenance/error.ts',
+      'provenance/log-entry.ts',
+      'provenance/trusted-root.ts',
+      'provenance/tuf.ts',
+      'provenance/verify.ts',
+      'release-common.ts',
+      script,
+      ...others,
+    ];
+    expect([...seen].sort()).toEqual(expected.sort());
+  });
 
   it('pins the metadata root byte for byte', () => {
     const bytes = readFileSync(join(root, 'scripts', 'provenance', 'tuf-root.json'));

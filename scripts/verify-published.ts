@@ -7,43 +7,33 @@
  * Like verify-staged.ts, it runs from a separate clone at the pinned commit `--verifier`, never
  * from the release or from `main` (pinned-verifier.ts explains why). `--commit` is the release
  * commit as the maintainer noted it when tagging. `--approval` is the record that verify-staged.ts
- * wrote: the stagings that passed, with their ids, digests, and log entries. When another
- * verifier wrote it, because the pin had to move after the approval, name that one's commit with
+ * wrote: the stagings that passed, with their ids, digests, and log entries. It says what was
+ * verified, not that anyone authorized or made an approval. When another verifier wrote it,
+ * because the pin had to move after the approval, name that one's commit with
  * `--approved-by`. Needs an npm login for `npm stage list`.
  *
- * Each of the seven packages must be on the registry with exactly the approved bytes, as
+ * Each of the seven packages must be on the registry with exactly the recorded bytes, as
  * `latest`, with the manifest that its tarball holds, and with the provenance attestation that
- * was logged for the approved staging. That attestation passes the same complete verification as
+ * was logged for the recorded staging. That attestation passes the same complete verification as
  * before the approval (scripts/provenance/verify.ts). Nothing of the package may be left in
  * staging, and no newer version may exist. Anything that cannot be established is a failure.
  *
  * It installs nothing and runs nothing of the release. That the packages install and work is
  * tested separately (check-published-install.ts), and says nothing about where they come from.
  *
+ * When only some of the seven were approved, it fails; verify-partial.ts checks that state. A
+ * package that is missing on the registry may still appear when an approval request for it got no
+ * clear answer, so a failure is no proof that an approval failed.
+ *
  * Missing or invalid provenance is a release verification failure and is never waived
  * (TECHNICAL_DECISIONS TD-31); see RELEASING.md, "Recovery".
  */
-import { readFileSync } from 'node:fs';
-
 import { isMain } from './main-module.ts';
 import { registryManifestProblems, tarballProblems } from './package-manifest.ts';
-import { assertVerifierCheckout, listStaged, parseApprovalRecord } from './pinned-verifier.ts';
-import {
-  assertTrustedRootCurrent,
-  loadTrustedRoot,
-  type TrustedRoot,
-} from './provenance/trusted-root.ts';
+import { listStaged, recordedRelease, UNANSWERED_REQUESTS } from './pinned-verifier.ts';
+import { loadTrustedRoot, type TrustedRoot } from './provenance/trusted-root.ts';
 import { bundleLogEntry, verifyProvenance, type ExpectedRelease } from './provenance/verify.ts';
-import {
-  assertReleaseCommit,
-  commitId,
-  expectedRelease,
-  integrityOf,
-  option,
-  REGISTRY,
-  releaseRunProblems,
-  sha512Hex,
-} from './release-common.ts';
+import { expectedRelease, integrityOf, option, REGISTRY, sha512Hex } from './release-common.ts';
 
 const PROVENANCE = 'https://slsa.dev/provenance/v1';
 
@@ -52,18 +42,18 @@ export interface ExpectedPackage {
   readonly name: string;
   readonly version: string;
   readonly integrity: string;
-  /** The log entry of the approved staging, or undefined when the caller does not know it. */
+  /** The log entry of the recorded staging, or undefined when the caller does not know it. */
   readonly logIndex: number | undefined;
 }
 
-async function get(url: string, fetcher: typeof fetch): Promise<Response> {
+export async function get(url: string, fetcher: typeof fetch): Promise<Response> {
   const response = await fetcher(url, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`${url}: HTTP ${String(response.status)}`);
   return response;
 }
 
 /** Whether `version` is a release version after `than`. */
-function isNewer(version: string, than: string): boolean {
+export function isNewer(version: string, than: string): boolean {
   if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
   const parts = (text: string): number[] => text.split('.').map(Number);
   const [a, b] = [parts(version), parts(than)];
@@ -73,7 +63,7 @@ function isNewer(version: string, than: string): boolean {
 
 /** Problems with one published package. */
 export async function publishedProblems(
-  { name, version, integrity: approved, logIndex }: ExpectedPackage,
+  { name, version, integrity: recorded, logIndex }: ExpectedPackage,
   expected: ExpectedRelease,
   trust: TrustedRoot,
   fetcher: typeof fetch = fetch,
@@ -103,8 +93,8 @@ export async function publishedProblems(
 
     const tarball = Buffer.from(await (await get(dist.tarball, fetcher)).arrayBuffer());
     const integrity = integrityOf(tarball);
-    if (dist.integrity !== approved) problems.push('dist.integrity is not the approved digest');
-    if (integrity !== approved) problems.push('the published tarball is not the approved tarball');
+    if (dist.integrity !== recorded) problems.push('dist.integrity is not the recorded digest');
+    if (integrity !== recorded) problems.push('the published tarball is not the recorded tarball');
 
     await attempt(async () => {
       const answer = (await (
@@ -121,7 +111,7 @@ export async function publishedProblems(
       verifyProvenance(entry, { name, version, sha512: sha512Hex(integrity) }, expected, trust);
       if (logIndex !== undefined && entry.logIndex !== logIndex) {
         problems.push(
-          `the provenance is log entry ${String(entry.logIndex)}, but ${String(logIndex)} was approved`,
+          `the provenance is log entry ${String(entry.logIndex)}, but ${String(logIndex)} was recorded`,
         );
       }
     });
@@ -138,36 +128,15 @@ export function leftoverProblems(answer: unknown, stageId: string): string[] {
   if (!Array.isArray(answer)) return ['npm did not list the staged versions'];
   return (answer as unknown[]).map((item) => {
     const { id, version, status } = (item ?? {}) as Record<string, unknown>;
-    const which = id === stageId ? 'the approved staging is' : 'another staging is';
+    const which = id === stageId ? 'the recorded staging is' : 'another staging is';
     return `${which} still listed: ${String(id)}, version ${String(version)}, status ${String(status)}`;
   });
 }
 
 async function main(): Promise<void> {
-  const commit = commitId(option('commit'), '--commit');
-  const verifier = commitId(option('verifier'), '--verifier');
-  assertVerifierCheckout(verifier, commit);
-  const path = option('approval');
-  if (path === undefined) throw new Error('--approval <file> is required');
-  const approval = parseApprovalRecord(readFileSync(path, 'utf8'));
-  const { version, runId, runAttempt, packages } = approval;
-  if (approval.commit !== commit) {
-    throw new Error(`the approval record is for commit ${approval.commit}, expected ${commit}`);
-  }
-  const approvedBy = option('approved-by') ?? verifier;
-  if (approval.verifier !== approvedBy || approval.verifier === commit) {
-    throw new Error(
-      `the approval record is by verifier ${approval.verifier}, expected ${approvedBy}`,
-    );
-  }
-  assertReleaseCommit(version, commit);
-  const runProblems = await releaseRunProblems(runId, version, commit);
-  if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
-  await assertTrustedRootCurrent();
-
-  console.log(`Release   v${version}, commit ${commit}`);
-  console.log(`Run       ${String(runId)}, attempt ${String(runAttempt)}`);
-  console.log(`Verifier  commit ${verifier}, approval by ${approval.verifier}`);
+  // A record by another verifier counts only when the maintainer names that one.
+  const { approval } = await recordedRelease(option('approved-by'));
+  const { version, commit, runId, runAttempt, packages } = approval;
   const trust = loadTrustedRoot();
   const expected = expectedRelease(version, commit, runId, runAttempt);
   let failed = 0;
@@ -193,10 +162,12 @@ async function main(): Promise<void> {
     console.log(
       `\nRELEASE VERIFICATION FAILED for ${String(failed)} of seven packages. See RELEASING.md, "Recovery".`,
     );
+    console.log(`\n${UNANSWERED_REQUESTS}`);
     process.exitCode = 1;
     return;
   }
-  console.log(`\nAll seven published packages of ${version} are the approved ones.`);
+  console.log(`\nAll seven published packages of ${version} are the stagings of the record.`);
+  console.log('The release is not complete yet: RELEASING.md, "After the approval".');
 }
 
 if (isMain(import.meta.url)) {

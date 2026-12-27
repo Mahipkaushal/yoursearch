@@ -7,6 +7,7 @@ import {
   parseApprovalRecord,
   parseStageRecord,
   type ApprovalRecord,
+  type StagedPackages,
   type StageRecord,
 } from '../pinned-verifier.ts';
 import { parseTrustedRoot } from '../provenance/trusted-root.ts';
@@ -23,7 +24,7 @@ import {
   type ReleaseDigests,
 } from '../release-common.ts';
 import { leftoverProblems, publishedProblems } from '../verify-published.ts';
-import { verifyStaged, type StagedPackages } from '../verify-staged.ts';
+import { verifyStaged } from '../verify-staged.ts';
 import { manifest as manifestOf, tarball } from './helpers/release.ts';
 import { SIGNED_AT, TestSigstore, type Evidence, type Forgery } from './helpers/sigstore.ts';
 
@@ -241,9 +242,11 @@ describe('approval record', () => {
     ...record,
     commit,
     verifier: 'b'.repeat(40),
+    verifiedAt: '2026-01-16T08:30:00.250Z',
     packages: record.packages.map((item, index) => ({
       ...item,
       integrity: integrityOf(at(tarballs, index)),
+      signedAt: SIGNED_AT.toISOString(),
     })),
   };
   const parse = (change: object): ApprovalRecord =>
@@ -253,13 +256,23 @@ describe('approval record', () => {
     packages: approval.packages.map((item, index) => (index === 3 ? { ...item, ...change } : item)),
   });
 
-  it('must name the release, the run, the verifier, and all seven stagings', () => {
+  it('must name the release, the run, the verifier, the time, and all seven stagings', () => {
     expect(parse({})).toEqual(approval);
     const cases: Array<[object, RegExp]> = [
       [{ version: '0.1' }, /is not a release version/],
       [{ commit: undefined }, /commit of the approval record must be a full commit id/],
       [{ commit: 'aaaaaaa' }, /commit of the approval record must be a full commit id/],
       [{ verifier: undefined }, /verifier of the approval record must be a full commit id/],
+      ...[
+        undefined,
+        '',
+        1_768_552_200_250,
+        '2026-01-16',
+        '2026-01-16T08:30:00Z',
+        '2026-01-16T08:30:00.250',
+        '2026-01-16T09:30:00.250+01:00',
+        '2026-02-30T08:30:00.250Z',
+      ].map((verifiedAt): [object, RegExp] => [{ verifiedAt }, /not say when the stagings were/]),
       [{ runId: undefined }, /names no release run/],
       [{ runAttempt: 0 }, /names no release run/],
       [{ packages: undefined }, /exactly the seven packages/],
@@ -271,6 +284,8 @@ describe('approval record', () => {
       [one({ logIndex: undefined }), /no valid entry for @yoursearch\/indexing/],
       [one({ integrity: undefined }), /no digest for @yoursearch\/indexing/],
       [one({ integrity: 'sha512-short' }), /no digest for @yoursearch\/indexing/],
+      [one({ signedAt: undefined }), /no signing time for @yoursearch\/indexing/],
+      [one({ signedAt: 'yesterday' }), /no signing time for @yoursearch\/indexing/],
     ];
     for (const [change, message] of cases) {
       expect(() => parse(change), JSON.stringify(change).slice(0, 80)).toThrow(message);
@@ -383,10 +398,10 @@ describe('verify-published', () => {
   it('rejects other bytes, another integrity, another latest, and another location', async () => {
     const other = tarball({ 'package.json': manifest(0), 'extra.js': '' });
     const swapped = await problems(0, { tarball: other });
-    expect(swapped).toMatch(/not the approved tarball/);
+    expect(swapped).toMatch(/not the recorded tarball/);
     expect(swapped).toMatch(/statement: /);
     expect(await problems(0, { integrity: integrityOf(other) })).toMatch(
-      /dist\.integrity is not the app/,
+      /dist\.integrity is not the rec/,
     );
     expect(await problems(0, { latest: '0.0.0-stage' })).toMatch(/latest is 0\.0\.0-stage/);
     expect(await problems(0, { location: 'https://example.com/core.tgz' })).toMatch(/location/);
@@ -403,7 +418,7 @@ describe('verify-published', () => {
     // Everything is genuine, but it is not what was checked before the approval.
     const again = attest(0, { logIndex: 4_000_000_099 });
     expect(await problems(0, provenance(again.bundle))).toBe(
-      'the provenance is log entry 4000000099, but 4000000000 was approved',
+      'the provenance is log entry 4000000099, but 4000000000 was recorded',
     );
     const second = sigstore.attest(
       { name: at(RELEASE_ORDER, 0), version, sha512: sha512Hex(integrityOf(at(tarballs, 0))) },
@@ -421,8 +436,8 @@ describe('verify-published', () => {
   it('rejects genuine packages that are not the approved bytes', async () => {
     const approved = { integrity: integrityOf(at(tarballs, 1)) };
     const found = await problems(0, { approved });
-    expect(found).toMatch(/^dist\.integrity is not the approved digest\n/);
-    expect(found).toMatch(/the published tarball is not the approved tarball$/);
+    expect(found).toMatch(/^dist\.integrity is not the recorded digest\n/);
+    expect(found).toMatch(/the published tarball is not the recorded tarball$/);
   });
 
   it('rejects a newer version, but not older ones or prereleases', async () => {
@@ -467,7 +482,7 @@ describe('verify-published', () => {
     expect(leftoverProblems([], stageId(0))).toEqual([]);
     const item = { id: stageId(0), version, status: 'pending' };
     expect(leftoverProblems([item], stageId(0))[0]).toMatch(
-      /^the approved staging is still listed/,
+      /^the recorded staging is still listed/,
     );
     expect(leftoverProblems([{ ...item, id: stageId(9) }], stageId(0))[0]).toMatch(
       /^another staging is still listed: 00000000-0000-4000-8000-000000000009, version 0\.1\.0/,
