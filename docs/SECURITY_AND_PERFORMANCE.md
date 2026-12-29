@@ -512,7 +512,9 @@ These are **performance goals, not a guaranteed core-search SLA**. As of the M1 
 - **10k:** keystroke p95 of 136-155 ms across runs, mostly from three-character prefixes. This corpus is over both index budgets: 27.5 MiB raw and 7.52 MiB gzip, against 25 MiB and 5 MiB.
 - **50k:** an unsupported stress test, with a type-ahead p95 of about 1.2 s. It is not a capacity claim.
 
-Whether the goals hold in the browser, together with input debouncing and Worker cancellation, is first measured in M5. Core prefix semantics, exact totals, and facets are not changed to chase the target.
+*Measured in the browser (M5 S6, 2026-12-28; [report](./reviews/M5_S6_PERFORMANCE_REPORT.md)):* inside the default limits, the desktop goal holds without the debounce (p95 18 to 33 ms). On the phone profile it holds in the Worker, which Chromium does not slow down (61 and 68 ms, a lower bound), and is narrowly missed on the slowed main thread (108 and 112 ms). A small index is ready in 0.7 s in the Worker and 1.0 s on the main thread. No limit, budget, or tier was changed.
+
+Core prefix semantics, exact totals, and facets are not changed to chase the target.
 
 **Bundle budgets (M3, CI-enforced, gzip bytes; TD-28 M3-D11, amended 2026-12-11):**
 
@@ -592,7 +594,7 @@ Versioned query files, with categories reported separately: common single term, 
 | Server (M8) | Throughput and latency percentiles under concurrent load (dev-only load generator), memory per process |
 | Bundle | min+gzip size per published entry point |
 
-*As implemented (M3, step S12):* a non-gating browser smoke harness (`pnpm bench:browser`, `benchmarks/src/run-browser-smoke.ts`) records load time, time to first result, the runtime's load-phase User Timing measures, resource timings, and query and suggestion round-trip percentiles in Chromium, Firefox, and WebKit, separately for the Worker and the main-thread mode, on the M1 synthetic corpus (1,000 documents) and `fixtures/project-mixed`. Chromium also records steady memory (`measureUserAgentSpecificMemory`, page and Worker) and a sampled main-thread peak during loading (CDP). Measurements a browser cannot provide are recorded as unavailable. Its results are development-machine measurements, not reference profiles; the M3 implementation report section 9.1 summarizes the first run. Reference profiles, throttling, and the Worker peak remain M5 work.
+*As implemented (M3, step S12):* a non-gating browser smoke harness (`pnpm bench:browser`, `benchmarks/src/run-browser-smoke.ts`) records load time, time to first result, the runtime's load-phase User Timing measures, resource timings, and query and suggestion round-trip percentiles in Chromium, Firefox, and WebKit, separately for the Worker and the main-thread mode, on the M1 synthetic corpus (1,000 documents) and `fixtures/project-mixed`. Chromium also records steady memory (`measureUserAgentSpecificMemory`, page and Worker) and a sampled main-thread peak during loading (CDP). Measurements a browser cannot provide are recorded as unavailable. Its results are development-machine measurements, not reference profiles; the M3 implementation report section 9.1 summarizes the first run. Reference profiles, throttling, and the Worker peak remain M5 work. *Extended in M5 S6:* a throttled phone profile (Chromium), the documentation index and up to 50,000 synthetic documents, the time from a key press to the painted results, and a check for growing memory. The Worker peak stays unmeasured, and CPU throttling does not reach Workers ([report](./reviews/M5_S6_PERFORMANCE_REPORT.md) section 2).
 
 ### 5.5 Method
 
@@ -621,5 +623,5 @@ Versioned query files, with categories reported separately: common single term, 
 
 - **In place:** the bundle-size budgets (the Linux Node 24 job of every CI run, hard fail) and determinism as described (TD-27).
 - **Not implemented:** the artifact-size growth check for fixture corpora (no stored baseline, no 5% comparison) and the smoke-benchmark comparison with `main` on every PR. `pnpm bench:browser` exists but runs only by hand, and CI does not run it.
-- **Not run:** the full static suite. For v0.1 it is replaced by a recorded performance sanity check (TD-30, TD-31) and deferred after v0.1, together with the calibration of section 3.4 and section 4.4.
+- **Not run:** the full static suite. For v0.1 it is replaced by a recorded performance sanity check (TD-30, TD-31; done in M5 S6, [report](./reviews/M5_S6_PERFORMANCE_REPORT.md)) and deferred after v0.1, together with the calibration of section 3.4 and section 4.4.
 - **Not re-checked in this status note:** the row for index and chunk sizes within the section 3.4 budgets.

@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'packages/*/test/**/*.test.ts',
       'examples/*/test/**/*.test.ts',
+      'benchmarks/test/**/*.test.ts',
       // Tests of the repository scripts (M5 S2: package and licence checks).
       'scripts/test/**/*.test.ts',
     ],

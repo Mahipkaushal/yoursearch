@@ -2,7 +2,7 @@
   "name": "@yoursearch/benchmarks",
   "version": "0.0.0",
   "private": true,
-  "description": "Core algorithm benchmarks (M1) and the browser smoke-performance harness (M3). Reference browser benchmarks are M5 work.",
+  "description": "Core algorithm benchmarks (M1) and the browser performance harness (M3, extended in M5).",
   "license": "MIT",
   "type": "module",
   "scripts": {

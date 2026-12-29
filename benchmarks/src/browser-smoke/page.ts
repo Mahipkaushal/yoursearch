@@ -20,15 +20,18 @@ export interface LoadSpec {
   readonly mode: 'worker' | 'main-thread';
   /** The first search, timed from just before `preload()` (time to first result). */
   readonly first: SearchRequest;
+  /** Omitted: the client's default limit. */
+  readonly maxIndexRawBytes?: number;
 }
 
 export interface LoadResult {
-  readonly state: unknown;
+  readonly state: Api.ClientState;
   /** From just before `preload()` until it settles. */
   readonly loadMs: number;
   /** From just before `preload()` until the first search resolves. */
   readonly timeToFirstResultMs: number;
-  readonly firstSearchTotal: number;
+  /** `null` when the load failed (see `state`). */
+  readonly firstSearchTotal: number | null;
   readonly crossOriginIsolated: boolean;
 }
 
@@ -38,13 +41,17 @@ export interface QuerySpec {
     readonly category: string;
     readonly request: SuggestRequest;
   }>;
-  readonly warmupPasses: number;
-  readonly measuredPasses: number;
+  readonly passes: number;
 }
 
 export interface QueryResult {
-  readonly timings: ReadonlyArray<{ readonly category: string; readonly ms: number }>;
-  readonly failures: number;
+  readonly timings: ReadonlyArray<{
+    readonly category: string;
+    /** 0 is the first time each request runs on this index. */
+    readonly pass: number;
+    readonly ms: number;
+  }>;
+  readonly failures: readonly string[];
 }
 
 export interface ResourceRecord {
@@ -62,6 +69,15 @@ export interface Timeline {
 
 let client: Api.SearchClient | undefined;
 
+/** A fixed amount of work, to see how much a context is really slowed down. In milliseconds. */
+function spin(): number {
+  const start = performance.now();
+  let x = 0;
+  for (let i = 0; i < 3e7; i++) x = (x * 31 + i) | 0;
+  // Uses x, so that the loop is not optimized away.
+  return performance.now() - start + (x === 0.5 ? 1 : 0);
+}
+
 function current(): Api.SearchClient {
   if (client === undefined) throw new Error('load() first');
   return client;
@@ -73,34 +89,35 @@ const bench = {
     client = api.createSearchClient({
       manifestUrl: spec.manifestUrl,
       ...(spec.mode === 'main-thread' ? { worker: false as const } : {}),
+      ...(spec.maxIndexRawBytes === undefined ? {} : { maxIndexRawBytes: spec.maxIndexRawBytes }),
     });
     const start = performance.now();
     await client.preload();
     const loadMs = performance.now() - start;
-    const first = await client.search(spec.first);
+    const loaded = client.state.status === 'ready';
+    const first = loaded ? await client.search(spec.first) : undefined;
     return {
       state: client.state,
       loadMs,
       timeToFirstResultMs: performance.now() - start,
-      firstSearchTotal: first.total,
+      firstSearchTotal: first?.total ?? null,
       crossOriginIsolated: globalThis.crossOriginIsolated,
     };
   },
 
-  /** Every request in turn (latest-wins would supersede concurrent ones); warm-up passes first. */
+  /** Every request in turn (latest-wins would supersede concurrent ones), in full passes. */
   async queries(spec: QuerySpec): Promise<QueryResult> {
     const searchClient = current();
-    const timings: Array<{ category: string; ms: number }> = [];
-    let failures = 0;
-    for (let pass = 0; pass < spec.warmupPasses + spec.measuredPasses; pass++) {
-      const measured = pass >= spec.warmupPasses;
+    const timings: Array<{ category: string; pass: number; ms: number }> = [];
+    const failures: string[] = [];
+    for (let pass = 0; pass < spec.passes; pass++) {
       const run = async (category: string, call: () => Promise<unknown>): Promise<void> => {
         const t0 = performance.now();
         try {
           await call();
-          if (measured) timings.push({ category, ms: performance.now() - t0 });
-        } catch {
-          failures += 1;
+          timings.push({ category, pass, ms: performance.now() - t0 });
+        } catch (error) {
+          failures.push(`${category}: ${String(error)}`);
         }
       };
       for (const { category, request } of spec.searches) {
@@ -146,6 +163,39 @@ const bench = {
       return await measure.call(performance);
     } catch (error) {
       return { refused: String(error) };
+    }
+  },
+
+  /** Milliseconds for the same work on this page and in a Worker: the median of 5 runs each. */
+  async calibrate(): Promise<{ pageMs: number; workerMs: number }> {
+    const median = (values: number[]): number => values.sort((a, b) => a - b)[2] ?? 0;
+    const url = URL.createObjectURL(
+      new Blob([`${spin.toString()}\nonmessage = () => postMessage(${spin.name}());`], {
+        type: 'text/javascript',
+      }),
+    );
+    const worker = new Worker(url);
+    const inWorker = (): Promise<number> =>
+      new Promise((done, fail) => {
+        worker.onmessage = (event: MessageEvent<number>) => {
+          done(event.data);
+        };
+        worker.onerror = () => {
+          fail(new Error('the calibration Worker failed'));
+        };
+        worker.postMessage(null);
+      });
+    try {
+      const page: number[] = [];
+      const other: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        page.push(spin());
+        other.push(await inWorker());
+      }
+      return { pageMs: median(page), workerMs: median(other) };
+    } finally {
+      worker.terminate();
+      URL.revokeObjectURL(url);
     }
   },
 

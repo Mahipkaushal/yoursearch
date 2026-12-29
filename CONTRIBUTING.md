@@ -30,7 +30,7 @@
 | `pnpm run verify`                   | Everything CI checks, in order                                               |
 | `pnpm determinism`                  | Write a determinism report (artifact hashes for the fixture corpora)         |
 | `pnpm bench:core`                   | Core algorithm benchmarks; results go to `benchmarks/results/`               |
-| `pnpm bench:browser`                | Browser smoke-performance harness (non-gating; development-machine numbers)  |
+| `pnpm bench:browser`                | Browser performance harness (not in CI; numbers of the machine it runs on)   |
 
 Use `pnpm run verify`, not `pnpm verify` or `pnpm ci`: `pnpm ci` is pnpm's own clean-install command.
 

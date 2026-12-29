@@ -1,0 +1,1045 @@
+{
+  "schema": "yoursearch-browser-smoke/2",
+  "label": "development machine, not a performance guarantee",
+  "profile": {
+    "name": "mobile",
+    "throttling": {
+      "cpuSlowdown": 4,
+      "cpuAppliesTo": "the page only: Chromium does not throttle Workers",
+      "network": {
+        "name": "Fast 4G (Chrome DevTools)",
+        "offline": false,
+        "downloadThroughput": 1012500,
+        "uploadThroughput": 168750,
+        "latency": 165
+      }
+    }
+  },
+  "generatedAt": "2026-12-28T17:42:40.468Z",
+  "gitSha": "6b517c9-dirty",
+  "packagesDifferFromCommit": false,
+  "environment": {
+    "os": "Windows_NT 10.0.26300 (win32, x64)",
+    "cpu": "Intel(R) Core(TM) i7-10510U CPU @ 1.80GHz",
+    "logicalCores": 8,
+    "totalMemGb": 15.8,
+    "node": "v24.23.0",
+    "playwright": "1.65.2",
+    "browsers": {
+      "chromium": "159.0.8154.6"
+    }
+  },
+  "method": {
+    "server": "In-process static server on 127.0.0.1: gzip level 6, the cache headers of docs/guide/hosting.md, COOP same-origin and COEP require-corp on every response. (Schema 1 sent uncompressed files with no-store.)",
+    "contexts": "Every load is in a fresh browser context, so nothing is cached. Chromium is the full build in new headless mode (Playwright channel \"chromium\"); Firefox and WebKit are the Playwright defaults.",
+    "clock": "performance.now() in the page; resolution is the browser timer resolution.",
+    "calibration": "The same loop on the page and in a Worker, median of 5 runs, in milliseconds.",
+    "load": "preload() to ready, and to the first resolved search, over 5 fresh contexts. Loading the page and the client script is not included.",
+    "loadPhases": "The User Timing measures (yoursearch:*) of the last load.",
+    "queries": "Sequential round trips of client.search and client.suggest, 4 passes. firstPass: every request for the first time, so document-store chunks are downloaded. repeated: the later passes, with a warm JIT and warm caches.",
+    "ui": "Chromium. SearchBox and SearchResults with production React, real key events from Playwright. From the time stamp of the keydown event to the results in the document (committed), and to the first task after the next frame (painted).",
+    "debounceUnderThrottling": "With CPU throttling, Chromium fires timers late: on an empty page, setTimeout(120) took 233 ms (p50) and 420 ms (p95) at 4x, and 132 and 134 ms without throttling (2026-12-28). In the mobile profile, the times with the debounce include that delay of the emulation. Read sentToPainted there, and add the debounce.",
+    "fastTyping": "Words typed with 100 ms between keys; from the last key to its results.",
+    "memory": "Chromium: performance.measureUserAgentSpecificMemory() with --enable-blink-features=ForceEagerMeasureMemory; the page and its Worker.",
+    "memoryGrowth": "The same requests in 6 blocks (100 searches each for the client; all words for the search box), memory after each. See memoryGrowth in browser-smoke/stats.ts.",
+    "mainThreadPeakDuringLoad": "Chromium, main-thread mode: V8 heap usedSize polled through CDP during a load of its own; a sampled lower bound."
+  },
+  "corpus": {
+    "name": "synthetic-1k",
+    "description": "M1 synthetic corpus, 1000 documents (benchmarks/src/synthetic.ts)",
+    "documents": 1000,
+    "buildId": "dee0edebc99f83df78f93cd80762a20987a6b46d466743db53b6807f2cd5a3e9",
+    "indexBytes": 3382020,
+    "indexGzipBytes": 841604,
+    "docStoreChunks": 17,
+    "docStoreBytes": 4196392,
+    "overDefaultClientLimit": false,
+    "clientLimit": "default (25 MiB)",
+    "searches": 360,
+    "suggestions": 65,
+    "words": [
+      "vofin",
+      "nixlexquo",
+      "cloka",
+      "quoberpeldar",
+      "tidarfinru",
+      "zenti",
+      "tigalvo",
+      "silbridar",
+      "nixclolo",
+      "quone"
+    ],
+    "generatorVersion": 1,
+    "corpusHash": "dee8682fbc5a0a1ac9caefd917c5496aa999deaad7069cfa097f920bec17b1df",
+    "querySetHash": "d4310432e6638c45d5147d077411928f23c200ad6adcf46ab5bd11f5e250d368",
+    "settings": "fixtures/corpus-dev/settings.ts (DEV_CORPUS_SETTINGS)",
+    "builtWith": "core buildIndex: the build budgets of the CLI do not apply"
+  },
+  "functionalFailures": [],
+  "runs": [
+    {
+      "browser": "chromium",
+      "mode": "worker",
+      "state": {
+        "status": "ready",
+        "execution": "worker",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "calibration": {
+        "pageMs": 2234.63,
+        "workerMs": 350.62
+      },
+      "load": {
+        "count": 5,
+        "medianMs": 2179.29,
+        "minMs": 1627.42,
+        "maxMs": 2486.08
+      },
+      "timeToFirstResult": {
+        "count": 5,
+        "medianMs": 3108.93,
+        "minMs": 2491.45,
+        "maxMs": 3538.14
+      },
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 203.73,
+        "yoursearch:index-fetch": 1031.67,
+        "yoursearch:verify": 13.64,
+        "yoursearch:parse": 44.31,
+        "yoursearch:open": 114.56
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 2075,
+          "encodedBodySize": 1775,
+          "decodedBodySize": 4048,
+          "duration": 197.92499999701977
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 841904,
+          "encodedBodySize": 841604,
+          "decodedBodySize": 3382020,
+          "duration": 1025.5799999982119
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 66230,
+          "encodedBodySize": 65930,
+          "decodedBodySize": 254412,
+          "duration": 575.7049999982119
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 68283,
+          "encodedBodySize": 67983,
+          "decodedBodySize": 261855,
+          "duration": 590.6649999991059
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 68311,
+          "encodedBodySize": 68011,
+          "decodedBodySize": 261894,
+          "duration": 591.265000000596
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 67651,
+          "encodedBodySize": 67351,
+          "decodedBodySize": 259873,
+          "duration": 590.5649999976158
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 67679,
+          "encodedBodySize": 67379,
+          "decodedBodySize": 262119,
+          "duration": 589.929999999702
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 68039,
+          "encodedBodySize": 67739,
+          "decodedBodySize": 260453,
+          "duration": 589.9099999964237
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 66212,
+          "encodedBodySize": 65912,
+          "decodedBodySize": 253809,
+          "duration": 827.1700000017881
+        }
+      ],
+      "queries": {
+        "firstPass": {
+          "count": 360,
+          "p50Ms": 6.8,
+          "p95Ms": 16.295,
+          "p99Ms": 270.88,
+          "maxMs": 471.51
+        },
+        "repeated": {
+          "count": 1080,
+          "p50Ms": 6.445,
+          "p95Ms": 14.215,
+          "p99Ms": 16.96,
+          "maxMs": 34.86
+        },
+        "repeatedByCategory": {
+          "common-single": {
+            "count": 120,
+            "p50Ms": 6.62,
+            "p95Ms": 13.635,
+            "p99Ms": 14.475,
+            "maxMs": 15.28
+          },
+          "rare-single": {
+            "count": 120,
+            "p50Ms": 5.48,
+            "p95Ms": 12.945,
+            "p99Ms": 15.03,
+            "maxMs": 17.82
+          },
+          "multi-term": {
+            "count": 120,
+            "p50Ms": 7.7,
+            "p95Ms": 15.045,
+            "p99Ms": 19.875,
+            "maxMs": 34.86
+          },
+          "code-identifier": {
+            "count": 120,
+            "p50Ms": 5.3,
+            "p95Ms": 12.785,
+            "p99Ms": 13.885,
+            "maxMs": 15.255
+          },
+          "typo": {
+            "count": 120,
+            "p50Ms": 5.545,
+            "p95Ms": 13.49,
+            "p99Ms": 17.93,
+            "maxMs": 25.47
+          },
+          "filter-heavy": {
+            "count": 120,
+            "p50Ms": 5.73,
+            "p95Ms": 13.265,
+            "p99Ms": 20.305,
+            "maxMs": 21.7
+          },
+          "broad-facets": {
+            "count": 120,
+            "p50Ms": 9.345,
+            "p95Ms": 15.615,
+            "p99Ms": 20.74,
+            "maxMs": 21.505
+          },
+          "broad-no-facets": {
+            "count": 120,
+            "p50Ms": 8.58,
+            "p95Ms": 14.245,
+            "p99Ms": 16.48,
+            "maxMs": 18.75
+          },
+          "zero-result": {
+            "count": 120,
+            "p50Ms": 0.62,
+            "p95Ms": 2.47,
+            "p99Ms": 7.56,
+            "maxMs": 8.15
+          },
+          "suggest-type-ahead": {
+            "count": 195,
+            "p50Ms": 0.41,
+            "p95Ms": 0.805,
+            "p99Ms": 2.62,
+            "maxMs": 7.93
+          }
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 20364811,
+          "byScope": {
+            "unattributed": 431317,
+            "Window": 950775,
+            "DedicatedWorkerGlobalScope": 18982719
+          },
+          "pageBaselineBytes": 1073839
+        },
+        "growth": {
+          "bytesPerBlock": [
+            20535977,
+            20555381,
+            20534401,
+            20506833,
+            20540257,
+            20570301
+          ],
+          "growthBytes": 14920,
+          "toleratedBytes": 1048576,
+          "unbounded": false
+        },
+        "mainThreadPeakDuringLoad": {
+          "available": false,
+          "reason": "the peak of a Worker is not measured (deferred after v0.1, M5 planning review F-6)"
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "mode": "main-thread",
+      "state": {
+        "status": "ready",
+        "execution": "main-thread",
+        "integrity": "verified"
+      },
+      "crossOriginIsolated": true,
+      "calibration": {
+        "pageMs": 1088.78,
+        "workerMs": 224.23
+      },
+      "load": {
+        "count": 5,
+        "medianMs": 2283.21,
+        "minMs": 2257.95,
+        "maxMs": 2589.74
+      },
+      "timeToFirstResult": {
+        "count": 5,
+        "medianMs": 3259.21,
+        "minMs": 3204.29,
+        "maxMs": 3541.2
+      },
+      "firstSearchTotal": 1000,
+      "loadPhases": {
+        "yoursearch:manifest": 235.29,
+        "yoursearch:index-fetch": 1096.35,
+        "yoursearch:verify": 74.7,
+        "yoursearch:parse": 318.87,
+        "yoursearch:open": 609.85
+      },
+      "resources": [
+        {
+          "name": "/corpus/synthetic-1k/manifest.json",
+          "transferSize": 2075,
+          "encodedBodySize": 1775,
+          "decodedBodySize": 4048,
+          "duration": 188.8800000026822
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.index.176873d0b41b093d.json",
+          "transferSize": 841904,
+          "encodedBodySize": 841604,
+          "decodedBodySize": 3382020,
+          "duration": 1037.8149999976158
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0001.824f4231a77ae527.json",
+          "transferSize": 66230,
+          "encodedBodySize": 65930,
+          "decodedBodySize": 254412,
+          "duration": 545.0649999976158
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0004.fcc7d215715a0199.json",
+          "transferSize": 68283,
+          "encodedBodySize": 67983,
+          "decodedBodySize": 261855,
+          "duration": 548.890000000596
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0006.fc65ab59e764d8dd.json",
+          "transferSize": 68311,
+          "encodedBodySize": 68011,
+          "decodedBodySize": 261894,
+          "duration": 577.554999999702
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0008.5ae69162275a7e0f.json",
+          "transferSize": 67651,
+          "encodedBodySize": 67351,
+          "decodedBodySize": 259873,
+          "duration": 575.0799999982119
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0012.c5ec712c82a53bc3.json",
+          "transferSize": 67679,
+          "encodedBodySize": 67379,
+          "decodedBodySize": 262119,
+          "duration": 572.1299999952316
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0014.8baa93b7182ce625.json",
+          "transferSize": 68039,
+          "encodedBodySize": 67739,
+          "decodedBodySize": 260453,
+          "duration": 568.6849999949336
+        },
+        {
+          "name": "/corpus/synthetic-1k/default.docs.0015.aa832e8f76f8fe25.json",
+          "transferSize": 66212,
+          "encodedBodySize": 65912,
+          "decodedBodySize": 253809,
+          "duration": 773.070000000298
+        }
+      ],
+      "queries": {
+        "firstPass": {
+          "count": 360,
+          "p50Ms": 17.08,
+          "p95Ms": 34.335,
+          "p99Ms": 303.91,
+          "maxMs": 536.17
+        },
+        "repeated": {
+          "count": 1080,
+          "p50Ms": 16.075,
+          "p95Ms": 39.465,
+          "p99Ms": 54.66,
+          "maxMs": 61.45
+        },
+        "repeatedByCategory": {
+          "common-single": {
+            "count": 120,
+            "p50Ms": 17.07,
+            "p95Ms": 37.8,
+            "p99Ms": 47.88,
+            "maxMs": 53.99
+          },
+          "rare-single": {
+            "count": 120,
+            "p50Ms": 12.835,
+            "p95Ms": 32.36,
+            "p99Ms": 40.09,
+            "maxMs": 41.13
+          },
+          "multi-term": {
+            "count": 120,
+            "p50Ms": 17.985,
+            "p95Ms": 42.03,
+            "p99Ms": 53.115,
+            "maxMs": 61.395
+          },
+          "code-identifier": {
+            "count": 120,
+            "p50Ms": 11.42,
+            "p95Ms": 30.85,
+            "p99Ms": 34.725,
+            "maxMs": 44.11
+          },
+          "typo": {
+            "count": 120,
+            "p50Ms": 11.995,
+            "p95Ms": 30.455,
+            "p99Ms": 36.085,
+            "maxMs": 38.18
+          },
+          "filter-heavy": {
+            "count": 120,
+            "p50Ms": 15.27,
+            "p95Ms": 32.81,
+            "p99Ms": 37.58,
+            "maxMs": 47.35
+          },
+          "broad-facets": {
+            "count": 120,
+            "p50Ms": 22.37,
+            "p95Ms": 53.275,
+            "p99Ms": 57.325,
+            "maxMs": 61.45
+          },
+          "broad-no-facets": {
+            "count": 120,
+            "p50Ms": 21.365,
+            "p95Ms": 46.925,
+            "p99Ms": 57.795,
+            "maxMs": 61.2
+          },
+          "zero-result": {
+            "count": 120,
+            "p50Ms": 0.6,
+            "p95Ms": 1.455,
+            "p99Ms": 2.85,
+            "maxMs": 4.245
+          },
+          "suggest-type-ahead": {
+            "count": 195,
+            "p50Ms": 0.17,
+            "p95Ms": 0.455,
+            "p99Ms": 0.815,
+            "maxMs": 1.225
+          }
+        }
+      },
+      "memory": {
+        "steady": {
+          "totalBytes": 19978886,
+          "byScope": {
+            "Window": 18434509,
+            "unattributed": 1544377
+          },
+          "pageBaselineBytes": 1077171
+        },
+        "growth": {
+          "bytesPerBlock": [
+            20117666,
+            20152222,
+            20080490,
+            20139938,
+            20123870,
+            20149966
+          ],
+          "growthBytes": -2256,
+          "toleratedBytes": 1048576,
+          "unbounded": false
+        },
+        "mainThreadPeakDuringLoad": {
+          "baselineUsedBytes": 1212620,
+          "peakUsedBytes": 31652988,
+          "peakAboveBaselineBytes": 30440368,
+          "samples": 2590,
+          "meanSampleIntervalMs": 1.29
+        }
+      }
+    }
+  ],
+  "ui": [
+    {
+      "mode": "worker",
+      "debounceMs": 0,
+      "keystrokeToResults": {
+        "firstPass": {
+          "painted": {
+            "count": 75,
+            "p50Ms": 55.225,
+            "p95Ms": 321.265,
+            "p99Ms": 1063.325,
+            "maxMs": 1063.325
+          },
+          "committed": {
+            "count": 75,
+            "p50Ms": 33.59,
+            "p95Ms": 301.35,
+            "p99Ms": 956.475,
+            "maxMs": 956.475
+          },
+          "sent": {
+            "count": 75,
+            "p50Ms": 5.43,
+            "p95Ms": 11.84,
+            "p99Ms": 20.175,
+            "maxMs": 20.175
+          },
+          "sentToPainted": {
+            "count": 75,
+            "p50Ms": 48.855,
+            "p95Ms": 317.24,
+            "p99Ms": 1057.225,
+            "maxMs": 1057.225
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 10,
+              "p50Ms": 65.495,
+              "p95Ms": 1063.325,
+              "p99Ms": 1063.325,
+              "maxMs": 1063.325
+            },
+            "1-2": {
+              "count": 20,
+              "p50Ms": 30.745,
+              "p95Ms": 54.61,
+              "p99Ms": 64.755,
+              "maxMs": 64.755
+            },
+            "4+": {
+              "count": 45,
+              "p50Ms": 58.23,
+              "p95Ms": 310.47,
+              "p99Ms": 387.69,
+              "maxMs": 387.69
+            }
+          }
+        },
+        "repeated": {
+          "painted": {
+            "count": 225,
+            "p50Ms": 41.92,
+            "p95Ms": 60.885,
+            "p99Ms": 67.64,
+            "maxMs": 97.985
+          },
+          "committed": {
+            "count": 225,
+            "p50Ms": 25.22,
+            "p95Ms": 39.56,
+            "p99Ms": 50.535,
+            "maxMs": 54.5
+          },
+          "sent": {
+            "count": 225,
+            "p50Ms": 4,
+            "p95Ms": 10.395,
+            "p99Ms": 15.085,
+            "maxMs": 20.16
+          },
+          "sentToPainted": {
+            "count": 225,
+            "p50Ms": 37.15,
+            "p95Ms": 54.465,
+            "p99Ms": 64.105,
+            "maxMs": 93.86
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 30,
+              "p50Ms": 43.945,
+              "p95Ms": 62.19,
+              "p99Ms": 72.1,
+              "maxMs": 72.1
+            },
+            "1-2": {
+              "count": 60,
+              "p50Ms": 32.095,
+              "p95Ms": 40.305,
+              "p99Ms": 42.46,
+              "maxMs": 42.46
+            },
+            "4+": {
+              "count": 135,
+              "p50Ms": 45.485,
+              "p95Ms": 62.04,
+              "p99Ms": 67.64,
+              "maxMs": 97.985
+            }
+          }
+        }
+      },
+      "fastTyping": {
+        "msBetweenKeys": 100,
+        "lastKeyToResults": {
+          "count": 10,
+          "p50Ms": 30.24,
+          "p95Ms": 37.655,
+          "p99Ms": 37.655,
+          "maxMs": 37.655
+        },
+        "keys": 75,
+        "keysWithResultsShown": 75
+      },
+      "memoryGrowth": {
+        "bytesPerBlock": [
+          22443218,
+          23058865,
+          22469464,
+          22943557,
+          22560234,
+          22556432
+        ],
+        "growthBytes": -502433,
+        "toleratedBytes": 1152943,
+        "unbounded": false
+      }
+    },
+    {
+      "mode": "worker",
+      "debounceMs": 120,
+      "keystrokeToResults": {
+        "firstPass": {
+          "painted": {
+            "count": 75,
+            "p50Ms": 183.34,
+            "p95Ms": 470.08,
+            "p99Ms": 1261.765,
+            "maxMs": 1261.765
+          },
+          "committed": {
+            "count": 75,
+            "p50Ms": 157.07,
+            "p95Ms": 465.29,
+            "p99Ms": 1119.79,
+            "maxMs": 1119.79
+          },
+          "sent": {
+            "count": 75,
+            "p50Ms": 138.075,
+            "p95Ms": 365.01,
+            "p99Ms": 460.2,
+            "maxMs": 460.2
+          },
+          "sentToPainted": {
+            "count": 75,
+            "p50Ms": 31.595,
+            "p95Ms": 318.085,
+            "p99Ms": 1093.225,
+            "maxMs": 1093.225
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 10,
+              "p50Ms": 263.425,
+              "p95Ms": 1261.765,
+              "p99Ms": 1261.765,
+              "maxMs": 1261.765
+            },
+            "1-2": {
+              "count": 20,
+              "p50Ms": 208.58,
+              "p95Ms": 424.765,
+              "p99Ms": 470.08,
+              "maxMs": 470.08
+            },
+            "4+": {
+              "count": 45,
+              "p50Ms": 172.775,
+              "p95Ms": 446.32,
+              "p99Ms": 554.055,
+              "maxMs": 554.055
+            }
+          }
+        },
+        "repeated": {
+          "painted": {
+            "count": 225,
+            "p50Ms": 183.025,
+            "p95Ms": 397.845,
+            "p99Ms": 487.475,
+            "maxMs": 666.38
+          },
+          "committed": {
+            "count": 225,
+            "p50Ms": 155.34,
+            "p95Ms": 377.02,
+            "p99Ms": 482.985,
+            "maxMs": 660.215
+          },
+          "sent": {
+            "count": 225,
+            "p50Ms": 137.745,
+            "p95Ms": 363.84,
+            "p99Ms": 477.3,
+            "maxMs": 651.21
+          },
+          "sentToPainted": {
+            "count": 225,
+            "p50Ms": 34.19,
+            "p95Ms": 61.94,
+            "p99Ms": 73.665,
+            "maxMs": 96.44
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 30,
+              "p50Ms": 277.285,
+              "p95Ms": 414.8,
+              "p99Ms": 433.07,
+              "maxMs": 433.07
+            },
+            "1-2": {
+              "count": 60,
+              "p50Ms": 250.125,
+              "p95Ms": 484.135,
+              "p99Ms": 666.38,
+              "maxMs": 666.38
+            },
+            "4+": {
+              "count": 135,
+              "p50Ms": 173.14,
+              "p95Ms": 197.905,
+              "p99Ms": 205.17,
+              "maxMs": 207.9
+            }
+          }
+        }
+      },
+      "fastTyping": {
+        "msBetweenKeys": 100,
+        "lastKeyToResults": {
+          "count": 10,
+          "p50Ms": 184.49,
+          "p95Ms": 309.31,
+          "p99Ms": 309.31,
+          "maxMs": 309.31
+        },
+        "keys": 75,
+        "keysWithResultsShown": 10
+      },
+      "memoryGrowth": {
+        "available": false,
+        "reason": "measured without the debounce only: it sends the most searches"
+      }
+    },
+    {
+      "mode": "main-thread",
+      "debounceMs": 0,
+      "keystrokeToResults": {
+        "firstPass": {
+          "painted": {
+            "count": 75,
+            "p50Ms": 40.09,
+            "p95Ms": 341.645,
+            "p99Ms": 1097.645,
+            "maxMs": 1097.645
+          },
+          "committed": {
+            "count": 75,
+            "p50Ms": 24.09,
+            "p95Ms": 326.07,
+            "p99Ms": 1025.08,
+            "maxMs": 1025.08
+          },
+          "sent": {
+            "count": 75,
+            "p50Ms": 3.565,
+            "p95Ms": 10.4,
+            "p99Ms": 12.37,
+            "maxMs": 12.37
+          },
+          "sentToPainted": {
+            "count": 75,
+            "p50Ms": 36.135,
+            "p95Ms": 333.225,
+            "p99Ms": 1093.915,
+            "maxMs": 1093.915
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 10,
+              "p50Ms": 107.685,
+              "p95Ms": 1097.645,
+              "p99Ms": 1097.645,
+              "maxMs": 1097.645
+            },
+            "1-2": {
+              "count": 20,
+              "p50Ms": 13.675,
+              "p95Ms": 22.34,
+              "p99Ms": 62.165,
+              "maxMs": 62.165
+            },
+            "4+": {
+              "count": 45,
+              "p50Ms": 44.32,
+              "p95Ms": 306.88,
+              "p99Ms": 409.95,
+              "maxMs": 409.95
+            }
+          }
+        },
+        "repeated": {
+          "painted": {
+            "count": 225,
+            "p50Ms": 40.75,
+            "p95Ms": 107.705,
+            "p99Ms": 135.19,
+            "maxMs": 155.825
+          },
+          "committed": {
+            "count": 225,
+            "p50Ms": 24.26,
+            "p95Ms": 87.065,
+            "p99Ms": 112.175,
+            "maxMs": 117.405
+          },
+          "sent": {
+            "count": 225,
+            "p50Ms": 3.37,
+            "p95Ms": 8.475,
+            "p99Ms": 11.8,
+            "maxMs": 39.065
+          },
+          "sentToPainted": {
+            "count": 225,
+            "p50Ms": 37.315,
+            "p95Ms": 104.55,
+            "p99Ms": 131.855,
+            "maxMs": 151.275
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 30,
+              "p50Ms": 93.08,
+              "p95Ms": 137.84,
+              "p99Ms": 155.825,
+              "maxMs": 155.825
+            },
+            "1-2": {
+              "count": 60,
+              "p50Ms": 15.2,
+              "p95Ms": 24.335,
+              "p99Ms": 29.315,
+              "maxMs": 29.315
+            },
+            "4+": {
+              "count": 135,
+              "p50Ms": 43.81,
+              "p95Ms": 72.275,
+              "p99Ms": 98.44,
+              "maxMs": 103.725
+            }
+          }
+        }
+      },
+      "fastTyping": {
+        "msBetweenKeys": 100,
+        "lastKeyToResults": {
+          "count": 10,
+          "p50Ms": 32.905,
+          "p95Ms": 46.88,
+          "p99Ms": 46.88,
+          "maxMs": 46.88
+        },
+        "keys": 75,
+        "keysWithResultsShown": 75
+      },
+      "memoryGrowth": {
+        "bytesPerBlock": [
+          21916533,
+          22016335,
+          22140631,
+          22458842,
+          22155080,
+          22611915
+        ],
+        "growthBytes": 595580,
+        "toleratedBytes": 1100817,
+        "unbounded": false
+      }
+    },
+    {
+      "mode": "main-thread",
+      "debounceMs": 120,
+      "keystrokeToResults": {
+        "firstPass": {
+          "painted": {
+            "count": 75,
+            "p50Ms": 209.775,
+            "p95Ms": 642.285,
+            "p99Ms": 1383.09,
+            "maxMs": 1383.09
+          },
+          "committed": {
+            "count": 75,
+            "p50Ms": 187.71,
+            "p95Ms": 595.1,
+            "p99Ms": 1240.11,
+            "maxMs": 1240.11
+          },
+          "sent": {
+            "count": 75,
+            "p50Ms": 141.29,
+            "p95Ms": 376.64,
+            "p99Ms": 530.24,
+            "maxMs": 530.24
+          },
+          "sentToPainted": {
+            "count": 75,
+            "p50Ms": 62.495,
+            "p95Ms": 408.225,
+            "p99Ms": 1209.64,
+            "maxMs": 1209.64
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 10,
+              "p50Ms": 465.02,
+              "p95Ms": 1383.09,
+              "p99Ms": 1383.09,
+              "maxMs": 1383.09
+            },
+            "1-2": {
+              "count": 20,
+              "p50Ms": 199.67,
+              "p95Ms": 450.925,
+              "p99Ms": 478.98,
+              "maxMs": 478.98
+            },
+            "4+": {
+              "count": 45,
+              "p50Ms": 205.83,
+              "p95Ms": 516.155,
+              "p99Ms": 602.175,
+              "maxMs": 602.175
+            }
+          }
+        },
+        "repeated": {
+          "painted": {
+            "count": 225,
+            "p50Ms": 191.11,
+            "p95Ms": 432.58,
+            "p99Ms": 525.045,
+            "maxMs": 634.895
+          },
+          "committed": {
+            "count": 225,
+            "p50Ms": 167.035,
+            "p95Ms": 415.87,
+            "p99Ms": 520.135,
+            "maxMs": 624.685
+          },
+          "sent": {
+            "count": 225,
+            "p50Ms": 138.105,
+            "p95Ms": 365.545,
+            "p99Ms": 518.295,
+            "maxMs": 615.34
+          },
+          "sentToPainted": {
+            "count": 225,
+            "p50Ms": 45.16,
+            "p95Ms": 109.045,
+            "p99Ms": 134.865,
+            "maxMs": 165.51
+          },
+          "paintedByLength": {
+            "3": {
+              "count": 30,
+              "p50Ms": 312.62,
+              "p95Ms": 491.435,
+              "p99Ms": 634.895,
+              "maxMs": 634.895
+            },
+            "1-2": {
+              "count": 60,
+              "p50Ms": 222.89,
+              "p95Ms": 474.365,
+              "p99Ms": 630.23,
+              "maxMs": 630.23
+            },
+            "4+": {
+              "count": 135,
+              "p50Ms": 183.785,
+              "p95Ms": 212.135,
+              "p99Ms": 221.55,
+              "maxMs": 227.01
+            }
+          }
+        }
+      },
+      "fastTyping": {
+        "msBetweenKeys": 100,
+        "lastKeyToResults": {
+          "count": 10,
+          "p50Ms": 155.84,
+          "p95Ms": 250.98,
+          "p99Ms": 250.98,
+          "maxMs": 250.98
+        },
+        "keys": 75,
+        "keysWithResultsShown": 12
+      },
+      "memoryGrowth": {
+        "available": false,
+        "reason": "measured without the debounce only: it sends the most searches"
+      }
+    }
+  ]
+}

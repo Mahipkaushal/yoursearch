@@ -859,6 +859,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **Not done: `homepage` (S2-D3).** The plan was to change it to the address of the site in S5. `scripts/package-manifest.ts` checks that field, and the verifier under review loads that file, so the change would mean a new verifier commit and a new review. The site is not live either. The READMEs link to the guide on GitHub instead.
 - **E.3 is open until the site is live.** That needs the merge to `main`, the repository setting (Pages, source "GitHub Actions"), and a run of `pages.yml`, all by the maintainer. It does not block the publication on npm (D-8).
 - **The verifier review at `a694965` is not affected.** S5 changed no file that the verifier loads. It did change `scripts/` (`consumer-journey.ts`, `guide-steps.ts`, tests) and `package.json` (`test:e2e`), which are read as well if a later commit becomes the verifier.
+- **CI:** the full tier passed on `6b517c9` (run [52113354175](https://github.com/Mahipkaushal/yoursearch/actions/runs/52113354175), attempt 5; in attempt 1 a macOS job got no runner).
+
+**M5 S6 implementation (2026-12-28; authorized by the maintainer, accepted 2026-12-29): browser performance.** Criteria F.1 to F.3. Results: [M5 S6 performance report](./reviews/M5_S6_PERFORMANCE_REPORT.md).
+
+- **No functional failure** (open item 6) with the documentation index, 1,000, and 10,000 documents, on the desktop in three browsers and on a throttled phone profile in Chromium.
+- **Budgets and limits: reviewed, unchanged for v0.1.0** (F-4, M3-D11). There is no UI budget (M4-D20), and the debounce stays at 120 ms (M4-D13).
+- **Open item 5 is done as decided:** the 10,000-document corpus ran as a diagnostic with a raised client limit. With the default limit, every browser refuses it with `INDEX_TOO_LARGE`. The 50,000-document corpus of D-9 was not run in a browser.
+- **The goals of TD-25** are met on the desktop without the debounce, and narrowly missed on the phone profile when the search runs on the slowed main thread. Recorded, not blocking.
+- **Chromium's CPU throttling does not reach Workers, and it delays timers.** The Worker times of the phone profile are a lower bound, and its times with the debounce are too high.
+- **Only benchmark code, one test, and documents changed.** No package and no file of the release verifier did, so the review at `a694965` is not affected.
 
 **Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker; *enabled by the maintainer and confirmed through the GitHub API on 2026-12-27*); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1).
 
