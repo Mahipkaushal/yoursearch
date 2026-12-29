@@ -2,7 +2,16 @@
 
 ## Supported versions
 
-YourSearch is in early development and has no published releases yet. Security fixes are made on the `main` branch.
+YourSearch is in early development and has no published releases yet. Until the first release, security fixes are made on the `main` branch. After it, the latest `0.1.x` version is supported.
+
+## Verifying a release
+
+No version is published yet. From the first release on, all packages are built and published by this repository's `release.yml` workflow, with npm provenance:
+
+- The package page on npmjs.com shows the source commit and the workflow under "Provenance". They must be `Mahipkaushal/yoursearch` and `.github/workflows/release.yml`.
+- `npm audit signatures` checks the registry signatures and the provenance attestations of your installed packages. It does **not** report a package whose provenance is missing, so check the package page too.
+
+A version of a YourSearch package without provenance is a reason to report a vulnerability.
 
 ## Reporting a vulnerability
 

@@ -18,6 +18,12 @@ import { main } from '../src/main.ts';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const MIXED = join(REPO, 'fixtures', 'project-mixed');
+/** The CLI's own version: every package moves in lockstep (TD-19). */
+const VERSION = (
+  JSON.parse(readFileSync(join(REPO, 'packages', 'cli', 'package.json'), 'utf8')) as {
+    version: string;
+  }
+).version;
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -50,7 +56,7 @@ describe('yoursearch CLI', () => {
   it('prints help and the version, and rejects unknown commands and options with exit code 2', async () => {
     const cwd = temp();
     expect((await cli(cwd)).stdout).toMatch(/Usage: yoursearch <command>/);
-    expect((await cli(cwd, '--version')).stdout).toBe('0.0.0');
+    expect((await cli(cwd, '--version')).stdout).toBe(VERSION);
     const unknown = await cli(cwd, 'serve');
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toMatch(/unknown command "serve"/);
@@ -67,7 +73,7 @@ describe('yoursearch CLI', () => {
         encoding: 'utf8',
       },
     );
-    expect(output.trim()).toBe('0.0.0');
+    expect(output.trim()).toBe(VERSION);
   });
 
   describe('init', () => {
@@ -91,6 +97,30 @@ describe('yoursearch CLI', () => {
       ]);
       // The starter configuration builds as written.
       expect((await cli(cwd, 'build')).code).toBe(0);
+    });
+
+    // TD-31, B-17: the schema ships in the `yoursearch` package itself, so `$schema` resolves
+    // wherever the CLI is a direct dependency (npm, and pnpm's isolated layout).
+    it('points $schema to the schema copy shipped in this package, identical to the config one', async () => {
+      const cwd = temp();
+      expect((await cli(cwd, 'init')).code).toBe(0);
+      const config = JSON.parse(readFileSync(join(cwd, 'yoursearch.config.json'), 'utf8')) as {
+        $schema: string;
+      };
+      expect(config.$schema).toBe('./node_modules/yoursearch/schema/yoursearch.config.schema.json');
+      const shipped = config.$schema.replace('./node_modules/yoursearch/', '');
+      const copy = readFileSync(join(REPO, 'packages', 'cli', shipped), 'utf8');
+      expect(copy).toBe(
+        readFileSync(
+          join(REPO, 'packages', 'config', 'schema', 'yoursearch.config.schema.json'),
+          'utf8',
+        ),
+      );
+      const manifest = JSON.parse(
+        readFileSync(join(REPO, 'packages', 'cli', 'package.json'), 'utf8'),
+      ) as { files: string[]; exports: Record<string, string> };
+      expect(manifest.files).toContain('schema');
+      expect(manifest.exports['./schema.json']).toBe(`./${shipped}`);
     });
 
     it('refuses to overwrite without --force, and writes a TS starter that states it is code', async () => {

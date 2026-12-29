@@ -1,44 +1,39 @@
 /**
- * Browser smoke-performance harness (planning review section 10.2; TD-28 M3-D14). Non-gating
- * and not part of CI: it records labelled numbers from the machine it runs on. They are
- * **development-machine measurements, not a reference profile**, and never a capacity or
- * performance claim. Reference profiles and calibration are M5 work.
+ * Browser performance harness (M3, planning review section 10.2; extended in M5 S6, M5
+ * planning review section 5.F). Not part of CI. It records labelled numbers from the machine
+ * it runs on, never a capacity or a performance guarantee.
  *
- *   pnpm bench:browser            (builds first)
- *   node benchmarks/src/run-browser-smoke.ts [--warmup 1] [--passes 3] [--git-sha <sha>]
+ *   pnpm bench:browser                                  (builds first)
+ *   node benchmarks/src/run-browser-smoke.ts [options]
  *
- * Corpora: the M1 synthetic corpus at 1,000 documents (benchmarks/src/synthetic.ts, the
- * settings and query categories of the core benchmark), and fixtures/project-mixed built
- * with the workspace CLI. Each runs in Chromium, Firefox, and WebKit, in the Worker mode and
- * the main-thread mode (`worker: false`), each in a fresh browser context.
+ *   --profile desktop|mobile   mobile: Chromium only, with 4x CPU throttling and the "Fast 4G"
+ *                              network of Chrome DevTools, through CDP. Default desktop.
+ *   --corpora a,b              see CORPUS_NAMES in browser-smoke/corpora.ts.
+ *                              Default documentation,synthetic-1k.
+ *   --browsers a,b             Default chromium,firefox,webkit (mobile: chromium).
+ *   --modes a,b                Default worker,main-thread.
+ *   --loads 5 --passes 4       Loads in fresh contexts; passes over the queries and words.
+ *   --git-sha <sha>
  *
- * Recorded per run: load time and time to first result (page clock); the runtime's
- * load-phase User Timing measures and resource timings from the context that loaded the
- * index (the Worker, or the page); query and suggestion round trips per category (p50, p95,
- * p99). Chromium only: steady memory, and the main-thread peak heap during loading (see
- * `method` in the output). A measurement a browser cannot provide is recorded as unavailable
- * with the reason, never estimated.
+ * **Chromium does not slow Workers down.** `Emulation.setCPUThrottlingRate` works on pages
+ * only; the network emulation reaches both. In the mobile profile, the search in a Worker
+ * therefore runs at full speed, and its times are a lower bound. The main-thread mode, where
+ * the search runs on the slowed page, shows what the search costs on a slow CPU. Each result
+ * records the slowdown that was measured on the page and in a Worker (`calibration`).
  *
- * Needs `pnpm build` (the standalone runtime and the CLI) and the Playwright browsers.
- * Writes benchmarks/results/<date>-<sha>-<platform>-node<major>-browser-smoke.json.
+ * **Release blockers** (TD-31 open item 6) are functional failures only: a failed load, an
+ * unexpected fallback, a crash, a failed search, or memory that keeps growing while the same
+ * 100 searches repeat. They are listed in `functionalFailures`, and the process then exits
+ * with 1. Times never fail a run.
+ *
+ * Writes one file per corpus:
+ * benchmarks/results/<date>-<sha>-<platform>-node<major>-browser-<profile>-<corpus>.json.
+ * Needs `pnpm build` and the Playwright browsers. Run nothing else at the same time.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { basename, dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -46,46 +41,87 @@ import {
   firefox,
   webkit,
   type Browser,
-  type BrowserType,
+  type BrowserContext,
   type Page,
 } from '@playwright/test';
+
 import {
-  assembleManifest,
-  buildIndex,
-  serializeManifest,
-  type FileRef,
-  type IndexManifest,
-  type SearchRequest,
-  type SuggestRequest,
-} from '@yoursearch/core';
-import * as esbuild from 'esbuild';
-
-import { DEV_CORPUS_SETTINGS } from '../../fixtures/corpus-dev/settings.ts';
+  buildCorpus,
+  cli,
+  CORPUS_NAMES,
+  indexBytes,
+  root,
+  type Corpus,
+  type CorpusName,
+} from './browser-smoke/corpora.ts';
 import type { LoadResult, QueryResult, Timeline } from './browser-smoke/page.ts';
-import { buildQueries } from './queries.ts';
-import { GENERATOR_VERSION, generateCorpus } from './synthetic.ts';
+import { buildSite, serve, standaloneDir, uiDir, type Site } from './browser-smoke/server.ts';
+import { memoryGrowth, round, summarize } from './browser-smoke/stats.ts';
+import type { UiSample } from './browser-smoke/ui-page.tsx';
 
-const SCHEMA = 'yoursearch-browser-smoke/1';
-const LABEL = 'development machine, not a reference profile';
+const SCHEMA = 'yoursearch-browser-smoke/2';
+const MiB = 1024 * 1024;
+/** The client's default `maxIndexRawBytes`. */
+const DEFAULT_MAX_INDEX_RAW_BYTES = 25 * MiB;
+const CPU_SLOWDOWN = 4;
+/** "Fast 4G" of Chrome DevTools (front_end/core/sdk/NetworkManager.ts), in bytes per second and ms. */
+const FAST_4G = {
+  offline: false,
+  downloadThroughput: ((9 * 1000 * 1000) / 8) * 0.9,
+  uploadThroughput: ((1.5 * 1000 * 1000) / 8) * 0.9,
+  latency: 60 * 2.75,
+};
+const DEBOUNCE_MS = 120;
+/** Time between two keys in the fast-typing measurement: shorter than the debounce. */
+const FAST_TYPING_MS = 100;
+const GROWTH_BLOCKS = 6;
+const GROWTH_SEARCHES = 100;
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, '..', '..');
-const standaloneDir = join(root, 'packages', 'runtime-browser', 'dist', 'standalone');
-const cli = join(root, 'packages', 'cli', 'dist', 'bin.js');
+const BROWSERS = { chromium, firefox, webkit } as const;
+type BrowserName = keyof typeof BROWSERS;
+const MODES = ['worker', 'main-thread'] as const;
+type Mode = (typeof MODES)[number];
+type Profile = 'desktop' | 'mobile';
 
-const { values } = parseArgs({
+const { values: args } = parseArgs({
   options: {
-    warmup: { type: 'string', default: '1' },
-    passes: { type: 'string', default: '3' },
+    profile: { type: 'string', default: 'desktop' },
+    corpora: { type: 'string', default: 'documentation,synthetic-1k' },
+    browsers: { type: 'string' },
+    modes: { type: 'string', default: MODES.join(',') },
+    loads: { type: 'string', default: '5' },
+    passes: { type: 'string', default: '4' },
     'git-sha': { type: 'string' },
   },
 });
-const WARMUP = Number(values.warmup);
-const PASSES = Number(values.passes);
 
-const sha256 = (data: string | Uint8Array): string =>
-  createHash('sha256').update(data).digest('hex');
-const round = (value: number, digits = 2): number => Number(value.toFixed(digits));
+function oneOf<T extends string>(value: string, allowed: readonly T[]): T {
+  const found = allowed.find((candidate) => candidate === value);
+  if (found === undefined) throw new Error(`"${value}" is not one of ${allowed.join(', ')}`);
+  return found;
+}
+const listOf = <T extends string>(value: string, allowed: readonly T[]): T[] =>
+  value.split(',').map((item) => oneOf(item, allowed));
+function atLeast(name: string, value: string, minimum: number): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum) {
+    throw new Error(`--${name} must be an integer of at least ${String(minimum)}`);
+  }
+  return parsed;
+}
+
+const PROFILE: Profile = oneOf(args.profile, ['desktop', 'mobile']);
+const CORPORA: CorpusName[] = listOf(args.corpora, CORPUS_NAMES);
+const BROWSER_NAMES: BrowserName[] = listOf(
+  args.browsers ?? (PROFILE === 'mobile' ? 'chromium' : 'chromium,firefox,webkit'),
+  ['chromium', 'firefox', 'webkit'],
+);
+if (PROFILE === 'mobile' && BROWSER_NAMES.some((name) => name !== 'chromium')) {
+  throw new Error('the mobile profile needs the DevTools Protocol: Chromium only');
+}
+const RUN_MODES: Mode[] = listOf(args.modes, MODES);
+const LOADS = atLeast('loads', args.loads, 1);
+const PASSES = atLeast('passes', args.passes, 2);
 
 /** Explicitly unavailable, with the reason; never an estimate. */
 interface Unavailable {
@@ -95,217 +131,93 @@ interface Unavailable {
 const unavailable = (reason: string): Unavailable => ({ available: false, reason });
 
 // ---------------------------------------------------------------------------------------
-// Corpora
+// Pages
 // ---------------------------------------------------------------------------------------
 
-interface Corpus {
-  readonly name: string;
-  readonly description: string;
-  readonly documents: number;
-  readonly files: ReadonlyMap<string, Uint8Array>;
-  readonly manifest: IndexManifest;
-  readonly first: SearchRequest;
-  readonly searches: ReadonlyArray<{ category: string; request: SearchRequest }>;
-  readonly suggestions: ReadonlyArray<{ category: string; request: SuggestRequest }>;
-  readonly provenance: Record<string, unknown>;
-}
-
-const encoder = new TextEncoder();
-
-/** The M1 synthetic corpus at 1,000 documents, as static artifacts (core's public API). */
-function syntheticCorpus(): Corpus {
-  const count = 1_000;
-  const { documents, vocabulary } = generateCorpus(count);
-  const queries = buildQueries(documents, vocabulary);
-  const built = buildIndex(documents, DEV_CORPUS_SETTINGS);
-  const files = new Map<string, Uint8Array>();
-  const ref = (name: string, text: string): FileRef => {
-    const bytes = encoder.encode(text);
-    const hash = sha256(bytes);
-    const path = `${name}.${hash.slice(0, 16)}.json`;
-    files.set(path, bytes);
-    return { path, bytes: bytes.byteLength, sha256: hash };
-  };
-  const refs = new Map(
-    built.partitions.map((p) => [
-      p.id,
-      {
-        index: ref(`${p.id}.index`, p.index),
-        chunks: p.docStoreChunks.map((c, i) =>
-          ref(`${p.id}.docs.${String(i).padStart(4, '0')}`, c),
-        ),
-      },
-    ]),
+/** A page in a fresh context, slowed down in the mobile profile. Problems go to `failures`. */
+async function openPage(
+  browser: Browser,
+  url: string,
+  ready: 'bench' | 'ui',
+  where: string,
+  failures: string[],
+): Promise<{ page: Page; context: BrowserContext }> {
+  const context = await browser.newContext(
+    PROFILE === 'mobile' ? { viewport: { width: 390, height: 844 } } : {},
   );
-  const unidentified = assembleManifest(
-    built.manifest,
-    { name: 'yoursearch', version: '0.0.0-bench', adapters: [] },
-    refs,
-  );
-  const manifest: IndexManifest = {
-    ...unidentified,
-    buildId: sha256(serializeManifest(unidentified)),
-  };
-  files.set('manifest.json', encoder.encode(serializeManifest(manifest)));
-  return {
-    name: 'synthetic-1k',
-    description: 'M1 synthetic corpus, 1,000 documents (benchmarks/src/synthetic.ts)',
-    documents: count,
-    files,
-    manifest,
-    first: { q: vocabulary.words[0] ?? 'x' },
-    searches: queries
-      .filter((q) => q.category !== 'type-ahead')
-      .map((q) => ({ category: q.category, request: q.request })),
-    suggestions: queries
-      .filter((q) => q.category === 'type-ahead')
-      .map((q) => ({ category: 'suggest-type-ahead', request: { q: q.request.q } })),
-    provenance: {
-      generatorVersion: GENERATOR_VERSION,
-      corpusHash: sha256(JSON.stringify(documents)),
-      querySetHash: sha256(JSON.stringify(queries)),
-      settings: 'fixtures/corpus-dev/settings.ts (DEV_CORPUS_SETTINGS)',
-    },
-  };
-}
-
-/** fixtures/project-mixed, built with the workspace CLI in a temporary copy. */
-function projectMixedCorpus(): Corpus {
-  const project = join(root, 'fixtures', 'project-mixed');
-  const dir = mkdtempSync(join(os.tmpdir(), 'yoursearch-smoke-'));
-  try {
-    cpSync(project, dir, {
-      recursive: true,
-      filter: (source) => !['public', '.yoursearch'].includes(basename(source)),
-    });
-    const built = spawnSync(process.execPath, [cli, 'build'], { cwd: dir, encoding: 'utf8' });
-    if (built.status !== 0) throw new Error(`yoursearch build failed:\n${built.stderr}`);
-    const out = join(dir, 'public', 'search');
-    const files = new Map(readdirSync(out).map((name) => [name, readFileSync(join(out, name))]));
-    const manifestBytes = files.get('manifest.json');
-    if (manifestBytes === undefined) throw new Error('no manifest.json');
-    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as IndexManifest;
-    const searches = ['search', 'install', 'configuration', 'cafe', 'tide tables', 'notes', 'zeta']
-      .map((q) => ({ category: 'fixture-search', request: { q } }))
-      .concat([
-        { category: 'fixture-facets', request: { q: 'search', facets: true } as SearchRequest },
-        {
-          category: 'fixture-filter',
-          request: { q: 'search', filters: { type: ['post'] } } as SearchRequest,
-        },
-      ]);
-    return {
-      name: 'project-mixed',
-      description: 'fixtures/project-mixed (Markdown, MDX, JSON), built with the workspace CLI',
-      documents: manifest.stats.documentCount,
-      files,
-      manifest,
-      first: { q: 'search' },
-      searches,
-      suggestions: ['conf', 'ins', 'se', 'ti', 'caf'].map((q) => ({
-        category: 'fixture-suggest',
-        request: { q },
-      })),
-      provenance: { source: 'fixtures/project-mixed', config: 'unchanged (default chunking)' },
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-// ---------------------------------------------------------------------------------------
-// Static server: cross-origin isolated, nothing cached
-// ---------------------------------------------------------------------------------------
-
-const TYPES: Readonly<Record<string, string>> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json',
-};
-
-const PAGE = `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<title>YourSearch browser smoke</title>
-<link rel="icon" href="data:,">
-<script type="module" src="/bench.js"></script>
-</html>
-`;
-
-function siteFiles(corpora: readonly Corpus[]): Map<string, Uint8Array> {
-  const site = new Map<string, Uint8Array>();
-  site.set('/', encoder.encode(PAGE));
-  const source = readFileSync(join(here, 'browser-smoke', 'page.ts'), 'utf8');
-  const { code } = esbuild.transformSync(source, { loader: 'ts', format: 'esm', target: 'es2022' });
-  site.set('/bench.js', encoder.encode(code));
-  for (const name of readdirSync(standaloneDir)) {
-    site.set(`/runtime/${name}`, readFileSync(join(standaloneDir, name)));
-  }
-  for (const corpus of corpora) {
-    for (const [name, bytes] of corpus.files) site.set(`/corpus/${corpus.name}/${name}`, bytes);
-  }
-  return site;
-}
-
-async function serve(site: ReadonlyMap<string, Uint8Array>): Promise<{
-  origin: string;
-  server: Server;
-}> {
-  const server = createServer((request, response) => {
-    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
-    const body = site.get(path);
-    const headers = {
-      // Cross-origin isolation, needed for measureUserAgentSpecificMemory (Chromium).
-      'cross-origin-opener-policy': 'same-origin',
-      'cross-origin-embedder-policy': 'require-corp',
-      // Every load downloads the artifacts again.
-      'cache-control': 'no-store',
-    };
-    if (body === undefined) {
-      response.writeHead(404, headers).end();
-      return;
-    }
-    response.writeHead(200, {
-      ...headers,
-      'content-type':
-        TYPES[extname(path === '/' ? 'index.html' : path)] ?? 'application/octet-stream',
-      'content-length': String(body.byteLength),
-    });
-    response.end(body);
+  const page = await context.newPage();
+  page.on('crash', () => failures.push(`${where}: the page crashed`));
+  page.on('pageerror', (error) => failures.push(`${where}: uncaught ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') failures.push(`${where}: console: ${message.text()}`);
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
+  if (PROFILE === 'mobile') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', FAST_4G);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
+  }
+  await page.goto(url);
+  await page.waitForFunction((name) => name in window, ready);
+  return { page, context };
 }
 
-// ---------------------------------------------------------------------------------------
-// Measurement
-// ---------------------------------------------------------------------------------------
+/** The raised client limit an index over the defaults needs, or nothing. */
+function raisedLimit(corpus: Corpus): { maxIndexRawBytes?: number } {
+  const bytes = indexBytes(corpus);
+  return bytes > DEFAULT_MAX_INDEX_RAW_BYTES
+    ? { maxIndexRawBytes: Math.ceil(bytes / MiB) * MiB }
+    : {};
+}
 
-function summarize(samples: readonly number[]): Record<string, number> {
+/** A load has to end ready, verified, and where it was asked to run. */
+function checkState(
+  state: LoadResult['state'],
+  mode: Mode,
+  where: string,
+  failures: string[],
+): void {
+  if (state.status !== 'ready') {
+    failures.push(`${where}: not ready: ${JSON.stringify(state)}`);
+  } else if (
+    state.execution !== mode ||
+    state.fallback !== undefined ||
+    state.integrity !== 'verified'
+  ) {
+    failures.push(`${where}: unexpected fallback or integrity: ${JSON.stringify(state)}`);
+  }
+}
+
+const spread = (samples: readonly number[]): Record<string, number> => {
   const sorted = [...samples].sort((a, b) => a - b);
-  const at = (p: number): number =>
-    sorted[Math.max(0, Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1))] ?? 0;
   return {
     count: sorted.length,
-    p50Ms: round(at(50), 3),
-    p95Ms: round(at(95), 3),
-    p99Ms: round(at(99), 3),
-    maxMs: round(sorted.at(-1) ?? 0, 3),
+    medianMs: round(sorted[Math.floor((sorted.length - 1) / 2)] ?? 0),
+    minMs: round(sorted[0] ?? 0),
+    maxMs: round(sorted.at(-1) ?? 0),
   };
-}
+};
+
+// ---------------------------------------------------------------------------------------
+// Runtime: load, queries, memory
+// ---------------------------------------------------------------------------------------
 
 /** What `bench.steadyMemory()` returns: a measurement, a refusal, or `null` (no API). */
-type MemoryReading = MemoryBreakdown | { refused: string } | null;
+type MemoryReading =
+  | {
+      bytes: number;
+      breakdown: Array<{ bytes: number; attribution: Array<{ scope?: string }> }>;
+    }
+  | { refused: string }
+  | null;
 
-interface MemoryBreakdown {
-  bytes: number;
-  breakdown: Array<{ bytes: number; attribution: Array<{ scope?: string }>; types: string[] }>;
-}
+const readMemory = async (page: Page): Promise<MemoryReading> =>
+  (await page.evaluate(() => window.bench.steadyMemory())) as MemoryReading;
 
 /** Bytes per attribution scope (`Window`, `DedicatedWorkerGlobalScope`, ...). */
-function byScope(result: MemoryBreakdown): Record<string, number> {
+function byScope(reading: Extract<MemoryReading, { bytes: number }>): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const entry of result.breakdown) {
+  for (const entry of reading.breakdown) {
     const scope =
       entry.attribution.length === 0
         ? 'unattributed'
@@ -317,14 +229,12 @@ function byScope(result: MemoryBreakdown): Record<string, number> {
 
 /**
  * Main-thread JS heap during loading, Chromium only: V8 `usedSize` polled through CDP
- * (`Runtime.getHeapUsage`) as fast as the protocol answers while `load()` runs. It is a
- * sampled peak: allocations between two samples can be missed. It covers the page's V8
- * heap only, not the Worker, not array-buffer backing stores, not DOM memory.
+ * (`Runtime.getHeapUsage`) as fast as the protocol answers. It is a sampled peak: allocations
+ * between two samples can be missed. It covers the page's V8 heap only, not the Worker, not
+ * array-buffer backing stores, not DOM memory. Polling costs time, so this is a load of its
+ * own and gives no load time.
  */
-async function sampledPeakHeap<T>(
-  page: Page,
-  during: () => Promise<T>,
-): Promise<{ result: T; peak: Record<string, number> }> {
+async function peakHeap(page: Page, load: () => Promise<unknown>): Promise<Record<string, number>> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('HeapProfiler.collectGarbage');
   const usage = async (): Promise<number> => (await cdp.send('Runtime.getHeapUsage')).usedSize;
@@ -340,204 +250,456 @@ async function sampledPeakHeap<T>(
     }
   })();
   const started = performance.now();
-  const result = await during();
+  await load();
   const elapsed = performance.now() - started;
   polling.running = false;
   await poller;
   await cdp.detach();
   return {
-    result,
-    peak: {
-      baselineUsedBytes: baseline,
-      peakUsedBytes: peak,
-      peakAboveBaselineBytes: peak - baseline,
-      samples,
-      meanSampleIntervalMs: round(elapsed / Math.max(1, samples), 2),
-    },
+    baselineUsedBytes: baseline,
+    peakUsedBytes: peak,
+    peakAboveBaselineBytes: peak - baseline,
+    samples,
+    meanSampleIntervalMs: round(elapsed / Math.max(1, samples), 2),
   };
 }
 
-type Mode = 'worker' | 'main-thread';
+/** Load-phase measures and resource timings, from the context that loaded the index. */
+async function readTimeline(page: Page, execution: Mode): Promise<Timeline | Unavailable> {
+  if (execution === 'main-thread') return page.evaluate(() => window.bench.timeline());
+  const [worker] = page.workers();
+  if (worker === undefined) return unavailable('no Worker visible to Playwright');
+  return worker.evaluate(() => ({
+    measures: performance
+      .getEntriesByType('measure')
+      .filter((e) => e.name.startsWith('yoursearch:'))
+      .map((e) => ({ name: e.name, duration: e.duration })),
+    resources: (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((e) => new URL(e.name).pathname.startsWith('/corpus/'))
+      .map((e) => ({
+        name: new URL(e.name).pathname,
+        transferSize: e.transferSize,
+        encodedBodySize: e.encodedBodySize,
+        decodedBodySize: e.decodedBodySize,
+        duration: e.duration,
+      })),
+  }));
+}
 
-async function runOne(
-  browserName: string,
+/** `count` searches, spread evenly over the query set (repeated when it is smaller). */
+function sampleSearches(corpus: Corpus, count: number): Corpus['searches'] {
+  const step = Math.max(1, corpus.searches.length / count);
+  return Array.from({ length: count }, (_, i) => {
+    const search = corpus.searches[Math.floor(i * step) % corpus.searches.length];
+    if (search === undefined) throw new Error('the corpus has no searches');
+    return search;
+  });
+}
+
+async function runRuntime(
+  browserName: BrowserName,
   browser: Browser,
   origin: string,
   corpus: Corpus,
   mode: Mode,
+  failures: string[],
 ): Promise<Record<string, unknown>> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  try {
-    await page.goto(`${origin}/`);
-    await page.waitForFunction(() => 'bench' in window);
-    const isChromium = browserName === 'chromium';
-    const baselineMemory = (await page.evaluate(() =>
-      window.bench.steadyMemory(),
-    )) as MemoryReading;
+  const where = `${browserName} ${corpus.name} ${mode}`;
+  const isChromium = browserName === 'chromium';
+  const spec = {
+    manifestUrl: `/corpus/${corpus.name}/manifest.json`,
+    mode,
+    first: corpus.first,
+    ...raisedLimit(corpus),
+  };
+  const open = () => openPage(browser, `${origin}/`, 'bench', where, failures);
+  const load = (page: Page): Promise<LoadResult> =>
+    page.evaluate((s) => window.bench.load(s), spec);
 
-    const spec = { manifestUrl: `/corpus/${corpus.name}/manifest.json`, mode, first: corpus.first };
-    const loadInPage = (): Promise<LoadResult> => page.evaluate((s) => window.bench.load(s), spec);
-    let load: LoadResult;
-    let peak: Record<string, unknown> | Unavailable;
-    if (isChromium && mode === 'main-thread') {
-      const sampled = await sampledPeakHeap(page, loadInPage);
-      load = sampled.result;
-      peak = sampled.peak;
-    } else {
-      load = await loadInPage();
-      peak = unavailable(
-        isChromium
-          ? 'Worker peak memory is deferred to M5 (planning review section 10.2)'
-          : 'needs the Chromium DevTools Protocol',
-      );
-    }
-    const state = load.state as { status: string; execution?: string; fallback?: string };
+  const loads: LoadResult[] = [];
+  for (let i = 1; i < LOADS; i++) {
+    const { page, context } = await open();
+    const result = await load(page);
+    checkState(result.state, mode, where, failures);
+    loads.push(result);
+    await context.close();
+  }
+
+  let peak: Record<string, number> | Unavailable = unavailable(
+    isChromium
+      ? 'the peak of a Worker is not measured (deferred after v0.1, M5 planning review F-6)'
+      : 'needs the Chromium DevTools Protocol',
+  );
+  if (isChromium && mode === 'main-thread') {
+    const { page, context } = await open();
+    peak = await peakHeap(page, () => load(page));
+    await context.close();
+  }
+
+  // The last load stays open for the queries and the memory.
+  const { page, context } = await open();
+  try {
+    const calibration = await page.evaluate(() => window.bench.calibrate());
+    const baseline = await readMemory(page);
+    const last = await load(page);
+    checkState(last.state, mode, where, failures);
+    loads.push(last);
+    const timeline = await readTimeline(page, mode);
 
     const queries: QueryResult = await page.evaluate((s) => window.bench.queries(s), {
       searches: corpus.searches,
       suggestions: corpus.suggestions,
-      warmupPasses: WARMUP,
-      measuredPasses: PASSES,
+      passes: PASSES,
     });
+    for (const failure of queries.failures) failures.push(`${where}: ${failure}`);
+    const isSuggestion = (category: string): boolean => category.startsWith('suggest-');
+    const ms = (filter: (t: QueryResult['timings'][number]) => boolean) =>
+      summarize(queries.timings.filter(filter).map((t) => t.ms));
+    const categories = [...new Set(queries.timings.map((t) => t.category))];
 
-    // Load-phase measures and resource timings live where the index was loaded.
-    const [worker] = page.workers();
-    let timeline: Timeline | Unavailable;
-    if (state.execution === 'worker') {
-      timeline =
-        worker === undefined
-          ? unavailable('no Worker visible to Playwright')
-          : await worker.evaluate(() => ({
-              measures: performance
-                .getEntriesByType('measure')
-                .filter((e) => e.name.startsWith('yoursearch:'))
-                .map((e) => ({ name: e.name, duration: e.duration })),
-              resources: (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-                .filter((e) => new URL(e.name).pathname.startsWith('/corpus/'))
-                .map((e) => ({
-                  name: new URL(e.name).pathname,
-                  transferSize: e.transferSize,
-                  encodedBodySize: e.encodedBodySize,
-                  decodedBodySize: e.decodedBodySize,
-                  duration: e.duration,
-                })),
-            }));
-    } else {
-      timeline = await page.evaluate(() => window.bench.timeline());
+    const steady = await readMemory(page);
+    let growth: ReturnType<typeof memoryGrowth> | Unavailable = unavailable(
+      'measureUserAgentSpecificMemory is Chromium-only',
+    );
+    if (steady !== null && 'bytes' in steady) {
+      const block = { searches: sampleSearches(corpus, GROWTH_SEARCHES), suggestions: [] };
+      const bytes: number[] = [];
+      for (let i = 0; i < GROWTH_BLOCKS; i++) {
+        const result = await page.evaluate((s) => window.bench.queries(s), { ...block, passes: 1 });
+        for (const failure of result.failures) failures.push(`${where}: ${failure}`);
+        const reading = await readMemory(page);
+        if (reading === null || 'refused' in reading) throw new Error(`${where}: no memory value`);
+        bytes.push(reading.bytes);
+      }
+      growth = memoryGrowth(bytes);
+      if (growth.unbounded) {
+        failures.push(`${where}: memory keeps growing: ${bytes.join(', ')} bytes`);
+      }
+    } else if (isChromium) {
+      // The check is a release criterion: never skip it silently.
+      failures.push(`${where}: Chromium gave no memory measurement: ${JSON.stringify(steady)}`);
     }
-
-    const steadyMemory = (await page.evaluate(() => window.bench.steadyMemory())) as MemoryReading;
-
-    const byCategory = new Map<string, number[]>();
-    for (const { category, ms } of queries.timings) {
-      const list = byCategory.get(category) ?? [];
-      list.push(ms);
-      byCategory.set(category, list);
-    }
-    const allSearches = queries.timings
-      .filter((t) => !t.category.startsWith('suggest') && t.category !== 'fixture-suggest')
-      .map((t) => t.ms);
 
     return {
       browser: browserName,
-      corpus: corpus.name,
       mode,
-      execution: state.execution ?? null,
-      fallback: state.fallback ?? null,
-      state,
-      crossOriginIsolated: load.crossOriginIsolated,
-      loadMs: round(load.loadMs),
-      timeToFirstResultMs: round(load.timeToFirstResultMs),
-      firstSearchTotal: load.firstSearchTotal,
+      state: last.state,
+      crossOriginIsolated: last.crossOriginIsolated,
+      calibration: {
+        pageMs: round(calibration.pageMs),
+        workerMs: round(calibration.workerMs),
+      },
+      load: spread(loads.map((l) => l.loadMs)),
+      timeToFirstResult: spread(loads.map((l) => l.timeToFirstResultMs)),
+      firstSearchTotal: last.firstSearchTotal,
       loadPhases:
         'available' in timeline
           ? timeline
           : Object.fromEntries(timeline.measures.map((m) => [m.name, round(m.duration)])),
       resources: 'available' in timeline ? timeline : timeline.resources,
-      queryFailures: queries.failures,
       queries: {
-        ...Object.fromEntries([...byCategory].map(([c, list]) => [c, summarize(list)])),
-        'search-all': summarize(allSearches),
+        firstPass: ms((t) => t.pass === 0 && !isSuggestion(t.category)),
+        repeated: ms((t) => t.pass > 0 && !isSuggestion(t.category)),
+        repeatedByCategory: Object.fromEntries(
+          categories.map((category) => [
+            category,
+            ms((t) => t.pass > 0 && t.category === category),
+          ]),
+        ),
       },
       memory: {
         steady:
-          steadyMemory === null
-            ? unavailable(
-                isChromium
-                  ? 'measureUserAgentSpecificMemory needs a cross-origin-isolated page'
-                  : 'measureUserAgentSpecificMemory is Chromium-only',
-              )
-            : 'refused' in steadyMemory
-              ? unavailable(`the browser refused the measurement: ${steadyMemory.refused}`)
+          steady === null
+            ? unavailable('measureUserAgentSpecificMemory is Chromium-only')
+            : 'refused' in steady
+              ? unavailable(`the browser refused the measurement: ${steady.refused}`)
               : {
-                  totalBytes: steadyMemory.bytes,
-                  byScope: byScope(steadyMemory),
+                  totalBytes: steady.bytes,
+                  byScope: byScope(steady),
                   pageBaselineBytes:
-                    baselineMemory !== null && 'bytes' in baselineMemory
-                      ? baselineMemory.bytes
-                      : null,
-                  aboveBaselineBytes:
-                    baselineMemory !== null && 'bytes' in baselineMemory
-                      ? steadyMemory.bytes - baselineMemory.bytes
-                      : null,
+                    baseline !== null && 'bytes' in baseline ? baseline.bytes : null,
                 },
+        growth,
         mainThreadPeakDuringLoad: peak,
       },
     };
   } finally {
-    await page.evaluate(() => {
-      window.bench.destroy();
-    });
     await context.close();
   }
 }
 
-function gitSha(): string {
-  if (values['git-sha'] !== undefined) return values['git-sha'];
+/** An index over the default limit must be refused with a clear error, not crash the page. */
+async function checkDefaultLimit(
+  browserName: BrowserName,
+  browser: Browser,
+  origin: string,
+  corpus: Corpus,
+  failures: string[],
+): Promise<unknown> {
+  const where = `${browserName} ${corpus.name} default limit`;
+  const { page, context } = await openPage(browser, `${origin}/`, 'bench', where, failures);
+  const { state } = await page.evaluate((s) => window.bench.load(s), {
+    manifestUrl: `/corpus/${corpus.name}/manifest.json`,
+    mode: 'worker' as const,
+    first: corpus.first,
+  });
+  if (state.status !== 'error' || state.error.code !== 'INDEX_TOO_LARGE') {
+    failures.push(`${where}: expected INDEX_TOO_LARGE, got ${JSON.stringify(state)}`);
+  }
+  await context.close();
+  return state;
+}
+
+// ---------------------------------------------------------------------------------------
+// The search box: from the key press to the results on the page (Chromium)
+// ---------------------------------------------------------------------------------------
+
+function describeSamples(samples: readonly UiSample[]): Record<string, unknown> {
+  const painted = (filter: (s: UiSample) => boolean) =>
+    summarize(samples.filter(filter).map((s) => s.paintedMs));
+  return {
+    painted: painted(() => true),
+    committed: summarize(samples.map((s) => s.committedMs)),
+    sent: summarize(samples.map((s) => s.sentMs)),
+    // Without the debounce, whose timer the CPU throttling delays (METHOD.debounceUnderThrottling).
+    sentToPainted: summarize(samples.map((s) => s.paintedMs - s.sentMs)),
+    // Prefix matching starts at 3 characters, where a prefix is the least selective.
+    paintedByLength: {
+      '1-2': painted((s) => s.value.length < 3),
+      '3': painted((s) => s.value.length === 3),
+      '4+': painted((s) => s.value.length > 3),
+    },
+  };
+}
+
+async function runUi(
+  browser: Browser,
+  origin: string,
+  corpus: Corpus,
+  mode: Mode,
+  debounceMs: number,
+  failures: string[],
+): Promise<Record<string, unknown>> {
+  const where = `chromium ${corpus.name} ${mode} ui debounce=${String(debounceMs)}`;
+  const { page, context } = await openPage(browser, `${origin}/ui`, 'ui', where, failures);
   try {
-    const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim();
-    return dirty === '' ? sha : `${sha}-dirty`;
-  } catch {
-    return 'unknown';
+    const state = await page.evaluate((s) => window.ui.mount(s), {
+      manifestUrl: `/corpus/${corpus.name}/manifest.json`,
+      mode,
+      debounceMs,
+      ...raisedLimit(corpus),
+    });
+    checkState(state, mode, where, failures);
+    if (state.status !== 'ready') return { mode, debounceMs, state };
+    const box = page.getByRole('combobox');
+    await box.focus();
+    const settled = (value: string): Promise<void> =>
+      page.evaluate((v) => window.ui.settled(v), value);
+    const take = async (): Promise<UiSample[]> => {
+      const taken = await page.evaluate(() => window.ui.take());
+      for (const error of taken.errors) failures.push(`${where}: ${error}`);
+      for (const s of taken.samples) {
+        if (s.options !== s.results) {
+          failures.push(
+            `${where}: "${s.value}" has ${String(s.results)} results but shows ${String(s.options)}`,
+          );
+        }
+      }
+      return taken.samples;
+    };
+    /** One key after the other, each when the results of the one before are there. */
+    const typeSlowly = async (): Promise<UiSample[]> => {
+      for (const word of corpus.words) {
+        await box.fill('');
+        for (let i = 0; i < word.length; i++) {
+          await page.keyboard.press(word[i] ?? '');
+          await settled(word.slice(0, i + 1));
+        }
+      }
+      return take();
+    };
+
+    const first = await typeSlowly();
+    const repeated: UiSample[] = [];
+    for (let pass = 1; pass < PASSES; pass++) repeated.push(...(await typeSlowly()));
+
+    // Fast typing: only the last key counts, and older requests are superseded.
+    const last: number[] = [];
+    let keys = 0;
+    let shown = 0;
+    for (const word of corpus.words) {
+      await box.fill('');
+      await page.keyboard.type(word, { delay: FAST_TYPING_MS });
+      await settled(word);
+      const samples = await take();
+      keys += word.length;
+      shown += samples.length;
+      last.push(samples.at(-1)?.paintedMs ?? Number.NaN);
+    }
+
+    // The same words again and again must not make the page grow.
+    let growth: ReturnType<typeof memoryGrowth> | Unavailable = unavailable(
+      'measured without the debounce only: it sends the most searches',
+    );
+    if (debounceMs === 0) {
+      const bytes: number[] = [];
+      for (let i = 0; i < GROWTH_BLOCKS; i++) {
+        await typeSlowly();
+        const value = await page.evaluate(() => window.ui.memory());
+        if (value === null) throw new Error(`${where}: no memory value`);
+        bytes.push(value);
+      }
+      growth = memoryGrowth(bytes);
+      if (growth.unbounded) {
+        failures.push(`${where}: memory keeps growing: ${bytes.join(', ')} bytes`);
+      }
+    }
+
+    return {
+      mode,
+      debounceMs,
+      keystrokeToResults: {
+        firstPass: describeSamples(first),
+        repeated: describeSamples(repeated),
+      },
+      fastTyping: {
+        msBetweenKeys: FAST_TYPING_MS,
+        lastKeyToResults: summarize(last),
+        keys,
+        keysWithResultsShown: shown,
+      },
+      memoryGrowth: growth,
+    };
+  } finally {
+    await context.close();
   }
 }
 
+// ---------------------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------------------
+
+const git = (...command: string[]): string =>
+  execFileSync('git', command, { cwd: root, encoding: 'utf8' }).trim();
+
+function describeCorpus(corpus: Corpus, site: Site): Record<string, unknown> {
+  const { partitions } = corpus.manifest;
+  const gzipBytes = (path: string): number =>
+    site.gzip.get(`/corpus/${corpus.name}/${path}`)?.byteLength ?? Number.NaN;
+  const bytes = indexBytes(corpus);
+  return {
+    name: corpus.name,
+    description: corpus.description,
+    documents: corpus.documents,
+    buildId: corpus.manifest.buildId,
+    indexBytes: bytes,
+    indexGzipBytes: partitions.reduce((sum, p) => sum + gzipBytes(p.index.path), 0),
+    docStoreChunks: partitions.reduce((sum, p) => sum + p.docStore.chunks.length, 0),
+    docStoreBytes: partitions.reduce(
+      (sum, p) => sum + p.docStore.chunks.reduce((s, chunk) => s + chunk.bytes, 0),
+      0,
+    ),
+    overDefaultClientLimit: bytes > DEFAULT_MAX_INDEX_RAW_BYTES,
+    clientLimit: raisedLimit(corpus).maxIndexRawBytes ?? 'default (25 MiB)',
+    searches: corpus.searches.length,
+    suggestions: corpus.suggestions.length,
+    words: corpus.words,
+    ...corpus.provenance,
+  };
+}
+
+interface CorpusResult {
+  readonly failures: string[];
+  /** Per browser: the state after a load with the default client limit (over-budget corpora). */
+  readonly limit: Record<string, unknown>;
+  readonly runs: Array<Record<string, unknown>>;
+  readonly ui: Array<Record<string, unknown>>;
+}
+
+const METHOD = {
+  server:
+    'In-process static server on 127.0.0.1: gzip level 6, the cache headers of docs/guide/hosting.md, COOP same-origin and COEP require-corp on every response. (Schema 1 sent uncompressed files with no-store.)',
+  contexts:
+    'Every load is in a fresh browser context, so nothing is cached. Chromium is the full build in new headless mode (Playwright channel "chromium"); Firefox and WebKit are the Playwright defaults.',
+  clock: 'performance.now() in the page; resolution is the browser timer resolution.',
+  calibration: 'The same loop on the page and in a Worker, median of 5 runs, in milliseconds.',
+  load: `preload() to ready, and to the first resolved search, over ${String(LOADS)} fresh contexts. Loading the page and the client script is not included.`,
+  loadPhases: 'The User Timing measures (yoursearch:*) of the last load.',
+  queries: `Sequential round trips of client.search and client.suggest, ${String(PASSES)} passes. firstPass: every request for the first time, so document-store chunks are downloaded. repeated: the later passes, with a warm JIT and warm caches.`,
+  ui: 'Chromium. SearchBox and SearchResults with production React, real key events from Playwright. From the time stamp of the keydown event to the results in the document (committed), and to the first task after the next frame (painted).',
+  debounceUnderThrottling:
+    'With CPU throttling, Chromium fires timers late: on an empty page, setTimeout(120) took 233 ms (p50) and 420 ms (p95) at 4x, and 132 and 134 ms without throttling (2026-12-28). In the mobile profile, the times with the debounce include that delay of the emulation. Read sentToPainted there, and add the debounce.',
+  fastTyping: `Words typed with ${String(FAST_TYPING_MS)} ms between keys; from the last key to its results.`,
+  memory:
+    'Chromium: performance.measureUserAgentSpecificMemory() with --enable-blink-features=ForceEagerMeasureMemory; the page and its Worker.',
+  memoryGrowth: `The same requests in ${String(GROWTH_BLOCKS)} blocks (${String(GROWTH_SEARCHES)} searches each for the client; all words for the search box), memory after each. See memoryGrowth in browser-smoke/stats.ts.`,
+  mainThreadPeakDuringLoad:
+    'Chromium, main-thread mode: V8 heap usedSize polled through CDP during a load of its own; a sampled lower bound.',
+};
+
 async function main(): Promise<void> {
-  for (const required of [cli, join(standaloneDir, 'client.js')]) {
-    if (!existsSync(required)) throw new Error(`${required} is missing: run \`pnpm build\` first.`);
+  for (const file of [cli, join(standaloneDir, 'client.js'), join(uiDir, 'dist', 'styles.css')]) {
+    if (!existsSync(file)) throw new Error(`${file} is missing: run \`pnpm build\` first.`);
   }
-  const corpora = [syntheticCorpus(), projectMixedCorpus()];
-  const { origin, server } = await serve(siteFiles(corpora));
-  const browsers: Array<[string, BrowserType, string[]]> = [
-    // Measure memory at once instead of at the next garbage collection (Chromium flag).
-    ['chromium', chromium, ['--enable-blink-features=ForceEagerMeasureMemory']],
-    ['firefox', firefox, []],
-    ['webkit', webkit, []],
-  ];
-  const runs: Array<Record<string, unknown>> = [];
-  const browserVersions: Record<string, string> = {};
+  const sha =
+    args['git-sha'] ??
+    `${git('rev-parse', '--short', 'HEAD')}${git('status', '--porcelain') === '' ? '' : '-dirty'}`;
+  const corpora = CORPORA.map(buildCorpus);
+  const site = await buildSite(corpora);
+  const { origin, server } = await serve(site);
+  const versions: Record<string, string> = {};
+  const results = new Map(
+    corpora.map((corpus): [Corpus, CorpusResult] => [
+      corpus,
+      { failures: [], limit: {}, runs: [], ui: [] },
+    ]),
+  );
+  const since = Date.now();
+  const log = (text: string): void => {
+    console.log(`[${String(Math.round((Date.now() - since) / 1000)).padStart(4)} s] ${text}`);
+  };
   try {
-    for (const [name, type, args] of browsers) {
-      // Chromium: the full build in new headless mode (channel chromium); the default headless
-      // shell refuses measureUserAgentSpecificMemory.
-      const browser = await type.launch(
-        name === 'chromium' ? { args, channel: 'chromium' } : { args },
+    for (const name of BROWSER_NAMES) {
+      const browser = await BROWSERS[name].launch(
+        name === 'chromium'
+          ? {
+              // Measure memory at once instead of at the next garbage collection.
+              args: ['--enable-blink-features=ForceEagerMeasureMemory'],
+              channel: 'chromium',
+            }
+          : {},
       );
-      browserVersions[name] = browser.version();
+      versions[name] = browser.version();
       try {
-        for (const corpus of corpora) {
-          for (const mode of ['worker', 'main-thread'] as const) {
-            const run = await runOne(name, browser, origin, corpus, mode);
-            runs.push(run);
-            const all = (run.queries as Record<string, Record<string, number>>)['search-all'];
-            console.log(
-              `${name.padEnd(9)} ${corpus.name.padEnd(14)} ${mode.padEnd(12)} ` +
-                `execution=${String(run.execution)} load=${String(run.loadMs)}ms ` +
-                `first=${String(run.timeToFirstResultMs)}ms search p50=${String(all?.p50Ms)} ` +
-                `p95=${String(all?.p95Ms)}ms`,
+        for (const [corpus, result] of results) {
+          if (indexBytes(corpus) > DEFAULT_MAX_INDEX_RAW_BYTES) {
+            result.limit[name] = await checkDefaultLimit(
+              name,
+              browser,
+              origin,
+              corpus,
+              result.failures,
             );
+          }
+          for (const mode of RUN_MODES) {
+            const run = await runRuntime(name, browser, origin, corpus, mode, result.failures);
+            result.runs.push(run);
+            log(
+              `${name} ${corpus.name} ${mode}: load ${JSON.stringify(run.load)} ` +
+                `repeated ${JSON.stringify((run.queries as { repeated: unknown }).repeated)}`,
+            );
+            if (name !== 'chromium') continue;
+            for (const debounceMs of [0, DEBOUNCE_MS]) {
+              const ui = await runUi(browser, origin, corpus, mode, debounceMs, result.failures);
+              result.ui.push(ui);
+              log(
+                `${name} ${corpus.name} ${mode} ui debounce=${String(debounceMs)}: ` +
+                  JSON.stringify(
+                    (ui.keystrokeToResults as { repeated: { painted: unknown } } | undefined)
+                      ?.repeated.painted,
+                  ),
+              );
+            }
           }
         }
       } finally {
@@ -549,71 +711,58 @@ async function main(): Promise<void> {
   }
 
   const cpus = os.cpus();
-  const sha = gitSha();
   const playwright = JSON.parse(
     readFileSync(join(root, 'node_modules', '@playwright', 'test', 'package.json'), 'utf8'),
   ) as { version: string };
-  const report = {
-    schema: SCHEMA,
-    label: LABEL,
-    gating: false,
-    note:
-      'Measured on one development machine. Not a reference profile and not a performance ' +
-      'guarantee; reference profiles and calibration are M5 work. Compare only runs from the ' +
-      'same machine and session.',
-    generatedAt: new Date().toISOString(),
-    gitSha: sha,
-    environment: {
-      os: `${os.type()} ${os.release()} (${process.platform}, ${process.arch})`,
-      cpu: cpus[0]?.model.trim() ?? 'unknown',
-      logicalCores: cpus.length,
-      totalMemGb: round(os.totalmem() / 1024 ** 3, 1),
-      node: process.version,
-      playwright: playwright.version,
-      browsers: browserVersions,
-    },
-    method: {
-      server:
-        'In-process static server on 127.0.0.1: cache-control no-store (every load downloads ' +
-        'again), COOP same-origin and COEP require-corp (cross-origin isolation) on every response.',
-      runs: 'One fresh browser context per (browser, corpus, mode). Worker mode: the bundled standalone Worker. Main-thread mode: worker: false.',
-      browsers:
-        'Chromium runs use the full Chromium build in new headless mode (Playwright channel "chromium"): the default headless shell refuses measureUserAgentSpecificMemory. Firefox and WebKit: Playwright defaults.',
-      clock: 'performance.now() in the page; resolution is the browser timer resolution.',
-      load: 'loadMs: preload() call to settling. timeToFirstResultMs: preload() call to the first resolved search.',
-      loadPhases:
-        'The runtime User Timing measures (yoursearch:*), read from the Worker in the Worker mode and from the page in the main-thread mode.',
-      queries: `Sequential round trips of client.search/suggest in the page; ${String(WARMUP)} warm-up pass(es), then ${String(PASSES)} measured pass(es) over the query set; percentiles over all measured samples.`,
-      steadyMemory:
-        'Chromium only: performance.measureUserAgentSpecificMemory() after loading and the queries, with --enable-blink-features=ForceEagerMeasureMemory; covers the page and its Worker; same instrumentation in both modes. pageBaselineBytes is the measurement before the client was created.',
-      mainThreadPeakDuringLoad:
-        'Chromium, main-thread mode only: V8 heap usedSize polled through CDP Runtime.getHeapUsage during load(); a sampled peak that can miss short spikes; page JS heap only. Not comparable with the Worker mode, whose peak is not measured (deferred to M5).',
-    },
-    corpora: corpora.map((c) => ({
-      name: c.name,
-      description: c.description,
-      documents: c.documents,
-      buildId: c.manifest.buildId,
-      indexBytes: c.manifest.partitions.reduce((sum, p) => sum + p.index.bytes, 0),
-      docStoreChunks: c.manifest.partitions.reduce((sum, p) => sum + p.docStore.chunks.length, 0),
-      docStoreBytes: c.manifest.partitions.reduce(
-        (sum, p) => sum + p.docStore.chunks.reduce((s, ch) => s + ch.bytes, 0),
-        0,
-      ),
-      searches: c.searches.length,
-      suggestions: c.suggestions.length,
-      ...c.provenance,
-    })),
-    runs,
-  };
+  const generatedAt = new Date().toISOString();
   const dir = join(root, 'benchmarks', 'results');
   mkdirSync(dir, { recursive: true });
-  const file = join(
-    dir,
-    `${report.generatedAt.slice(0, 10)}-${sha}-${process.platform}-node${process.versions.node.split('.')[0] ?? ''}-browser-smoke.json`,
-  );
-  writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
-  console.log(`\nWrote ${file}\n${LABEL}.`);
+  for (const [corpus, result] of results) {
+    const report = {
+      schema: SCHEMA,
+      label: 'development machine, not a performance guarantee',
+      profile:
+        PROFILE === 'desktop'
+          ? { name: 'desktop', throttling: 'none' }
+          : {
+              name: 'mobile',
+              throttling: {
+                cpuSlowdown: CPU_SLOWDOWN,
+                cpuAppliesTo: 'the page only: Chromium does not throttle Workers',
+                network: { name: 'Fast 4G (Chrome DevTools)', ...FAST_4G },
+              },
+            },
+      generatedAt,
+      gitSha: sha,
+      packagesDifferFromCommit: git('status', '--porcelain', '--', 'packages') !== '',
+      environment: {
+        os: `${os.type()} ${os.release()} (${process.platform}, ${process.arch})`,
+        cpu: cpus[0]?.model.trim() ?? 'unknown',
+        logicalCores: cpus.length,
+        totalMemGb: round(os.totalmem() / 1024 ** 3, 1),
+        node: process.version,
+        playwright: playwright.version,
+        browsers: versions,
+      },
+      method: METHOD,
+      corpus: describeCorpus(corpus, site),
+      functionalFailures: result.failures,
+      ...(Object.keys(result.limit).length === 0 ? {} : { withDefaultClientLimit: result.limit }),
+      runs: result.runs,
+      ui: result.ui,
+    };
+    const major = process.versions.node.split('.')[0] ?? '';
+    const file = join(
+      dir,
+      `${generatedAt.slice(0, 10)}-${sha}-${process.platform}-node${major}-browser-${PROFILE}-${corpus.name}.json`,
+    );
+    writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+    console.log(`Wrote ${file}`);
+    if (result.failures.length > 0) {
+      process.exitCode = 1;
+      console.error(`FUNCTIONAL FAILURES (${corpus.name}):\n  ${result.failures.join('\n  ')}`);
+    }
+  }
 }
 
 await main();

@@ -15,6 +15,13 @@ export interface InitFlags {
   readonly force?: boolean | undefined;
 }
 
+/**
+ * `$schema` of a generated JSON config: the copy of the config schema shipped in this package
+ * (TECHNICAL_DECISIONS TD-31, B-17), so it resolves wherever `yoursearch` is installed as a
+ * direct dependency, including pnpm's isolated layout.
+ */
+export const SCHEMA_PATH = './node_modules/yoursearch/schema/yoursearch.config.schema.json';
+
 const CANDIDATE_DIRS = ['docs', 'content', 'src/content', 'posts', 'blog'];
 const MAX_SCAN_ENTRIES = 5_000;
 
@@ -102,7 +109,7 @@ export async function runInitCommand(flags: InitFlags, io: CliIO): Promise<numbe
   const file = kind === 'json' ? JSON_CONFIG_FILE : 'yoursearch.config.ts';
   const text =
     kind === 'json'
-      ? `${JSON.stringify({ $schema: './node_modules/@yoursearch/config/schema/yoursearch.config.schema.json', ...config }, null, 2)}\n`
+      ? `${JSON.stringify({ $schema: SCHEMA_PATH, ...config }, null, 2)}\n`
       : [
           '// YourSearch configuration (code).',
           '//',

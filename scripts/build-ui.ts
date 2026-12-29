@@ -44,6 +44,7 @@ import {
   GZIP_LEVEL,
   importSpecifiers,
 } from './build-runtime-browser.ts';
+import { isMain } from './main-module.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkgDir = join(root, 'packages', 'ui');
@@ -361,6 +362,6 @@ async function main(): Promise<void> {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   await main();
 }

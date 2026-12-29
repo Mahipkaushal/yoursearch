@@ -3,12 +3,25 @@
   "outDir": "public/search",
   "sources": [
     {
+      "id": "guide",
+      "adapter": "markdown",
+      "type": "guide",
+      "options": {
+        "include": ["content/generated/guide/*.md"],
+        "url": {
+          "pattern": "/guide/{name}"
+        }
+      }
+    },
+    {
       "id": "docs",
       "adapter": "markdown",
       "type": "doc",
       "options": {
         "include": ["content/generated/docs/*.md"],
-        "url": { "pattern": "/docs/{name}" }
+        "url": {
+          "pattern": "/docs/{name}"
+        }
       }
     },
     {
@@ -17,17 +30,9 @@
       "type": "package",
       "options": {
         "include": ["content/generated/packages/*.md"],
-        "url": { "pattern": "/packages/{name}" }
-      }
-    },
-    {
-      "id": "guides",
-      "adapter": "mdx",
-      "type": "guide",
-      "options": {
-        "include": ["content/guides/*.mdx"],
-        "url": { "pattern": "/guides/{name}" },
-        "jsx": { "indexAttributes": { "Callout": ["title"] }, "excludeComponents": ["Playground"] }
+        "url": {
+          "pattern": "/packages/{name}"
+        }
       }
     },
     {
@@ -43,11 +48,33 @@
           "description": "summary",
           "content": ["summary", "details"],
           "url": "/reference/errors/{id}",
-          "metadata": { "package": "package", "retryable": "retryable" }
+          "metadata": {
+            "package": "package",
+            "retryable": "retryable"
+          }
+        }
+      }
+    },
+    {
+      "id": "about",
+      "adapter": "mdx",
+      "type": "about",
+      "options": {
+        "include": ["content/about/*.mdx"],
+        "url": {
+          "pattern": "/about/{name}"
+        },
+        "jsx": {
+          "indexAttributes": {
+            "Callout": ["title"]
+          },
+          "excludeComponents": ["Playground"]
         }
       }
     }
   ],
   "filters": ["type", "source", "metadata.package"],
-  "store": { "metadata": ["package", "retryable"] }
+  "store": {
+    "metadata": ["package", "retryable"]
+  }
 }

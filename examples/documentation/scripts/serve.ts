@@ -6,6 +6,7 @@
  *
  *   node scripts/serve.ts [--port 8080] [--csp] [--faults]
  *
+ * With DOCS_BASE set (scripts/site-base.ts), it serves the build for that base path.
  * `--csp` sends `STRICT_CSP` with every response: scripts, workers, styles, and
  * connections limited to the site's own origin, and no inline code.
  *
@@ -14,14 +15,17 @@
  * index file answers 404, once. Search then shows its error with a retry button, and the
  * retry succeeds. Never use it for a real site.
  *
- * It serves files below dist/ only (a directory serves its index.html), answers GET and
- * HEAD, and listens on 127.0.0.1.
+ * It serves files below one folder only (a directory serves its index.html), answers GET and
+ * HEAD, and listens on 127.0.0.1. For a path without a file, it answers 404 with the site's
+ * 404.html if there is one, as GitHub Pages does.
  */
 import { readFile, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { siteBase } from './site-base.ts';
 
 /** A strict policy the site satisfies without exceptions (the policy of examples/basic). */
 export const STRICT_CSP = [
@@ -59,7 +63,7 @@ export interface ServeOptions {
 /** The fault the switch knows: a 404 for the next request of a partition's index file. */
 export const INDEX_404 = 'index-404';
 /** A partition's index file, as `yoursearch build` names it below the site's search folder. */
-const INDEX_FILE = /^\/search\/[^/]+\.index\.[0-9a-f]+\.json$/;
+const INDEX_FILE = /^(?:\/[\w-]+)?\/search\/[^/]+\.index\.[0-9a-f]+\.json$/;
 
 export interface RunningServer {
   readonly origin: string;
@@ -89,6 +93,19 @@ async function fileFor(path: string): Promise<string> {
     if ((await stat(index)).isFile()) return index;
   }
   throw new Error('not a file');
+}
+
+/** The nearest 404.html, from the missing file's folder up to `dir`; undefined without one. */
+async function notFoundPage(dir: string, missing: string): Promise<Buffer | undefined> {
+  const top = resolve(dir);
+  for (let at = dirname(missing); at.startsWith(top); at = dirname(at)) {
+    try {
+      return await readFile(join(at, '404.html'));
+    } catch {
+      if (at === top) return undefined;
+    }
+  }
+  return undefined;
 }
 
 export async function serve(options: ServeOptions): Promise<RunningServer> {
@@ -132,8 +149,14 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
         });
         response.end(request.method === 'HEAD' ? undefined : body);
       })
-      .catch(() => {
-        answer(404, 'not found');
+      .catch(async () => {
+        const page = await notFoundPage(options.dir, target);
+        if (page === undefined) {
+          answer(404, 'not found');
+          return;
+        }
+        response.writeHead(404, { 'content-type': TYPES['.html'], ...options.headers });
+        response.end(request.method === 'HEAD' ? undefined : page);
       });
   });
   await new Promise<void>((done, fail) => {
@@ -157,7 +180,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const args = process.argv.slice(2);
   const portAt = args.indexOf('--port');
   const port = portAt === -1 ? 8080 : Number(args[portAt + 1]);
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+  const { base, serveDir: dir } = siteBase();
   const faults = args.includes('--faults');
   const running = await serve({
     dir,
@@ -165,10 +188,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     faults,
     ...(args.includes('--csp') ? { headers: { 'content-security-policy': STRICT_CSP } } : {}),
   });
-  console.log(`Serving ${dir} at ${running.origin}/ (Ctrl+C to stop)`);
+  console.log(`Serving ${dir} at ${running.origin}${base} (Ctrl+C to stop)`);
   if (faults) {
     console.log(
-      `Fault switch on: open ${running.origin}/?fault=${INDEX_404} to try the retry flow`,
+      `Fault switch on: open ${running.origin}${base}?fault=${INDEX_404} to try the retry flow`,
     );
   }
 }

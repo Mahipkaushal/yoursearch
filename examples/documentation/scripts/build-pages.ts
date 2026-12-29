@@ -441,9 +441,10 @@ interface SourceConfig {
 }
 
 const SECTIONS: Readonly<Record<string, Section>> = {
+  guide: 'guide',
   docs: 'docs',
   packages: 'packages',
-  guides: 'guides',
+  about: 'about',
   errors: 'reference',
 };
 
@@ -501,6 +502,10 @@ export function planPages(
     prepared.map((f) => [toPosix(relative(REPO_ROOT, join(generatedDir, f.target))), f.source]),
   );
   const exampleRel = toPosix(relative(REPO_ROOT, exampleDir));
+  /** Copied documents in the order prepare-content.ts lists them; other files stay as sorted. */
+  const order = new Map([...originalOf.keys()].map((path, index) => [path, index]));
+  const position = (file: string): number => order.get(`${exampleRel}/${file}`) ?? order.size;
+  const inPreparedOrder = (a: string, b: string): number => position(a) - position(b);
   const pages: Array<
     Omit<PlannedPage, 'build'> & { readonly make: (links: LinkResolver) => PlannedPage['build'] }
   > = [];
@@ -509,7 +514,7 @@ export function planPages(
   for (const source of config.sources) {
     const section = SECTIONS[source.id];
     if (section === undefined) throw new Error(`no site section for source ${source.id}`);
-    for (const file of source.options.include.flatMap(filesOf)) {
+    for (const file of source.options.include.flatMap(filesOf).sort(inPreparedOrder)) {
       const repoPath = `${exampleRel}/${file}`;
       if (source.adapter === 'json') {
         const data = JSON.parse(readFileSync(join(exampleDir, file), 'utf8')) as Record<
@@ -583,6 +588,40 @@ type LinkResolver = (url: string, from: string) => { href: string; internal: boo
 /** The overview of the error reference (a page of the site, not a document of the index). */
 export const ERRORS_ROUTE = '/reference/errors';
 
+/** The repository on GitHub, as the package READMEs link to it (absolute, for npm; M5 S2). */
+const REPOSITORY = 'https://github.com/Mahipkaushal/yoursearch/';
+
+/**
+ * The site route of a link to this repository's `main` branch on GitHub, when it names a
+ * prepared file: `blob/main/<file>` keeps its anchor; `tree/main/<folder>` (with `#readme`,
+ * as the READMEs link to other packages) is the page of that folder's README. Anything
+ * else stays an external link.
+ */
+function repositoryLink(url: string, byOriginal: ReadonlyMap<string, string>): string | undefined {
+  if (!url.startsWith(REPOSITORY)) return undefined;
+  const rest = url.slice(REPOSITORY.length);
+  const hashAt = rest.indexOf('#');
+  const path = hashAt === -1 ? rest : rest.slice(0, hashAt);
+  const fragment = hashAt === -1 ? '' : rest.slice(hashAt);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  if (decoded.startsWith('blob/main/')) {
+    const route = byOriginal.get(posix.normalize(decoded.slice('blob/main/'.length)));
+    return route === undefined ? undefined : `${route}${fragment}`;
+  }
+  if (decoded.startsWith('tree/main/')) {
+    const folder = posix.normalize(decoded.slice('tree/main/'.length)).replace(/\/$/, '');
+    const route = byOriginal.get(`${folder}/README.md`);
+    if (route === undefined) return undefined;
+    return fragment === '#readme' || fragment === '' ? route : `${route}${fragment}`;
+  }
+  return undefined;
+}
+
 /**
  * A link target: an anchor on the same page; a page of this site (a relative link to a
  * prepared file, resolved from the file's original location, or a site route); or a safe
@@ -595,6 +634,8 @@ export function resolveLink(
   routes: ReadonlySet<string>,
 ): { href: string; internal: boolean } | undefined {
   if (url.startsWith('#')) return url.length > 1 ? { href: url, internal: true } : undefined;
+  const repositoryRoute = repositoryLink(url, byOriginal);
+  if (repositoryRoute !== undefined) return { href: repositoryRoute, internal: true };
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(url) || url.startsWith('//')) {
     const safe = /^https?:/i.test(url) ? safeHref(url) : undefined;
     return safe === undefined ? undefined : { href: safe, internal: false };

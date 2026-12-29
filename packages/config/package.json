@@ -1,8 +1,22 @@
 {
   "name": "@yoursearch/config",
   "version": "0.0.0",
-  "private": true,
   "description": "Configuration schema, defineConfig, and the config loader for YourSearch.",
+  "keywords": [
+    "search",
+    "static-search",
+    "configuration",
+    "json-schema"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/config#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/config"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -19,9 +33,15 @@
   },
   "files": [
     "dist",
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
     "schema",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"

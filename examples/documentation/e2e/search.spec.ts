@@ -371,8 +371,8 @@ test('DOC-5: Markdown, MDX, and JSON are all found; the type and package filters
   await page.goto(`${site.origin}/`);
   await openAndSearch(page, 'worker');
   const types = dialogOf(page).getByRole('group', { name: 'Type' });
-  // Markdown (design documents and package READMEs), MDX (guides), and JSON (error codes).
-  for (const type of ['Design document', 'Package', 'Guide', 'Error code']) {
+  // Markdown (guide, design documents, package READMEs), JSON (error codes), and MDX (about).
+  for (const type of ['Design document', 'Package', 'Guide', 'Error code', 'About this site']) {
     const box = types.getByRole('checkbox', { name: new RegExp(`^${type} \\(\\d+\\)$`) });
     await box.check();
     // The earlier results stay until the filtered ones arrive: wait for those.
@@ -408,8 +408,8 @@ test.describe('DOC-6: under the strict CSP', () => {
     page,
     site,
   }) => {
-    await page.goto(`${site.origin}/guides/configuration`);
-    await expect(page.locator('main h1').first()).toHaveText('Configuration');
+    await page.goto(`${site.origin}/guide/configuration`);
+    await expect(page.locator('main h1').first()).toHaveText('Configuration reference');
     // The trigger starts loading on focus, before the dialog opens.
     await page.getByRole('button', { name: /^Search/ }).focus();
     await expect(footerStatus(page)).toHaveAttribute('data-search-status', 'ready');
@@ -429,12 +429,13 @@ test.describe('DOC-6: under the strict CSP', () => {
     expect(site.problems).toEqual([]);
 
     // Control: a request to another origin violates connect-src, and both detectors see it.
+    // The policy applies twice, from the header and from the page itself: one event for each.
     await page.evaluate(async () => {
       // Port 59999 is not on the Fetch standard's bad-port list, so CSP is what blocks it.
       await fetch('http://127.0.0.1:59999/blocked').catch(() => undefined);
     });
     await expect
-      .poll(() => page.evaluate(() => window.cspViolations))
+      .poll(() => page.evaluate(() => [...new Set(window.cspViolations)]))
       .toEqual(['connect-src http://127.0.0.1:59999/blocked']);
     await expect
       .poll(() => site.served.filter((entry) => entry === `POST ${REPORT_PATH}`).length)

@@ -1,0 +1,65 @@
+name: Published install check
+
+# Installs a published release from the npm registry in a new project and uses its CLI
+# (RELEASING.md, "After the approval"). Read-only.
+#
+# THIS IS NOT THE VERIFICATION OF THE RELEASE. It runs from main, with code that the release could
+# have changed. The verification is scripts/verify-published.ts, which the maintainer runs from
+# the pinned verifier clone. Run this only after that has passed.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version, for example 0.1.0
+        type: string
+        required: true
+      release_commit:
+        description: Full id of the release commit, as noted when tagging (not copied from GitHub)
+        type: string
+        required: true
+      release_run_id:
+        description: Id of the Release run that staged it (from the run's URL)
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  check-install:
+    name: install published packages (not the release verification)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the release run and its artifact
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the release tag
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The script accepts the digests only after checking that this is the release run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Install and use the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.release_commit }}
+          RUN_ID: ${{ inputs.release_run_id }}
+        run: node scripts/check-published-install.ts --version "$VERSION" --commit "$COMMIT" --run "$RUN_ID" --digests release-tarballs/integrity.json

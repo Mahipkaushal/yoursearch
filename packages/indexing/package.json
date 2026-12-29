@@ -1,8 +1,22 @@
 {
   "name": "@yoursearch/indexing",
   "version": "0.0.0",
-  "private": true,
   "description": "The YourSearch build pipeline: document lifecycle, artifact writer, and atomic publication.",
+  "keywords": [
+    "search",
+    "static-search",
+    "search-index",
+    "indexing"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/indexing#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/indexing"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -18,8 +32,14 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"

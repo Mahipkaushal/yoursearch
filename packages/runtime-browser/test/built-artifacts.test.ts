@@ -13,7 +13,7 @@ import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { Worker as ThreadWorker } from 'node:worker_threads';
@@ -25,8 +25,11 @@ import {
   bundleConsumer,
   bundleRuntimeBrowser,
   classifyClient,
+  containsMiniSearch,
   DIST_DIR,
   measure,
+  miniSearchBanner,
+  miniSearchPackage,
   scan,
   scanConsumer,
 } from '../../../scripts/build-runtime-browser.ts';
@@ -34,7 +37,7 @@ import {
   runtimeId,
   runtimeVersionSource,
   RUNTIME_VERSION_FILE,
-} from '../../../scripts/generate-runtime-version.ts';
+} from '../../../scripts/generate-versions.ts';
 import type * as PublicApiModule from '../src/index.ts';
 import { RUNTIME } from '../src/protocol.ts';
 import { buildArtifacts, doc, must, type Artifacts } from './helpers.ts';
@@ -44,6 +47,7 @@ type PublicApi = typeof PublicApiModule;
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgDir = resolve(here, '..');
 const dist = join(pkgDir, 'dist');
+const REPO_ROOT = resolve(pkgDir, '..', '..');
 const toPosix = (path: string): string => path.split(sep).join('/');
 
 /** Every .js file under `dir`, relative to it, with forward slashes. */
@@ -121,6 +125,62 @@ describe('package metadata and published files', () => {
   });
 });
 
+describe('MiniSearch licence notice (M5 S2)', () => {
+  it('starts every shipped bundle that contains MiniSearch, and no other bundle', async () => {
+    const banner = miniSearchBanner();
+    expect(banner).toMatch(
+      /^\/\*! MiniSearch 7\.2\.0 \| Copyright 2022 Luca Ongaro \| MIT License/,
+    );
+    const dir = mkdtempSync(join(tmpdir(), 'ys-notice-'));
+    try {
+      const built = await bundleRuntimeBrowser(dir);
+      const withEngine: string[] = [];
+      for (const meta of [built.worker, built.client]) {
+        for (const output of Object.keys(meta.outputs).filter((o) => o.endsWith('.js'))) {
+          const file = toPosix(relative(dir, resolve(REPO_ROOT, output)));
+          const code = readFileSync(join(dist, file), 'utf8');
+          if (containsMiniSearch(meta, output)) {
+            withEngine.push(file);
+            expect(code.startsWith(banner), file).toBe(true);
+          } else {
+            expect(code, file).not.toContain('MiniSearch 7.2.0 | Copyright');
+          }
+        }
+      }
+      // The Worker and the lazy main-thread fallback carry the engine; the client does not.
+      expect(withEngine.sort()).toEqual(
+        [
+          'worker.js',
+          ...jsFiles(join(dist, 'standalone'))
+            .filter((f) => f.startsWith('local-executor-'))
+            .map((f) => `standalone/${f}`),
+        ].sort(),
+      );
+      expect(readFileSync(join(dist, 'standalone', 'worker.js'), 'utf8').startsWith(banner)).toBe(
+        true,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ships the complete MIT licence text and copyright notice in THIRD_PARTY_NOTICES.md', () => {
+    const { version, license } = miniSearchPackage();
+    const notices = readFileSync(join(pkgDir, 'THIRD_PARTY_NOTICES.md'), 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    );
+    expect(notices).toContain(`## MiniSearch ${version}`);
+    expect(notices).toContain(license.replaceAll('\r\n', '\n').trimEnd());
+    expect(license).toMatch(/^Copyright 2022 Luca Ongaro/);
+    expect(license).toContain('The above copyright notice and this permission notice shall be');
+    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
+      files: string[];
+    };
+    expect(manifest.files).toContain('THIRD_PARTY_NOTICES.md');
+  });
+});
+
 describe('import-time side effects match the sideEffects declaration', () => {
   it('importing every module but the Worker changes no global', async () => {
     const modules = jsFiles(dist).filter((f) => !f.endsWith('worker.js'));
@@ -145,7 +205,11 @@ describe('import-time side effects match the sideEffects declaration', () => {
 
 describe('generated runtime version', () => {
   it('matches package.json', () => {
-    expect(runtimeId()).toBe('@yoursearch/runtime-browser@0.0.0');
+    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as {
+      name: string;
+      version: string;
+    };
+    expect(runtimeId()).toBe(`${manifest.name}@${manifest.version}`);
     expect(readFileSync(RUNTIME_VERSION_FILE, 'utf8')).toBe(runtimeVersionSource(runtimeId()));
     expect(RUNTIME).toBe(runtimeId());
   });

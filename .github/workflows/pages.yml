@@ -1,0 +1,74 @@
+name: Documentation site
+
+# Builds examples/documentation for https://mahipkaushal.github.io/yoursearch/ and deploys it to
+# GitHub Pages (TECHNICAL_DECISIONS TD-31, M5 S5). Started by hand, from main only: the site
+# describes the released version, so a merge alone does not publish it. CI has tested the same
+# build in browsers before (`pnpm test:e2e`, playwright.pages.config.ts).
+#
+# Needs the repository setting Pages > Source: GitHub Actions.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time. A running one is never stopped halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The Mermaid diagrams are drawn at build time, in headless Chromium.
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build the packages
+        run: pnpm build
+
+      - name: Build the site
+        env:
+          DOCS_BASE: yoursearch
+        run: node examples/documentation/scripts/build.ts
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: examples/documentation/dist-pages/yoursearch
+
+  # Runs no code of this repository: it only hands the uploaded folder to GitHub Pages. The
+  # identity token is what Pages requires. It cannot publish to npm: the trusted publishers accept
+  # release.yml in the environment npm-publish only.
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

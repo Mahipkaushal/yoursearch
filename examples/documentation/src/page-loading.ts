@@ -7,6 +7,7 @@
  * stop on the Search button and no loading state in between. A prepared result is used
  * once; later visits load the page as usual.
  */
+import { withBase } from './base.ts';
 import { pageDataPath, type PageData } from './page-data.ts';
 
 export type Loaded =
@@ -16,7 +17,7 @@ export type Loaded =
 
 /** The page's data, or an error for an HTTP error or a network failure. */
 export async function fetchPageData(route: string, signal: AbortSignal): Promise<PageData> {
-  const response = await fetch(pageDataPath(route), { signal });
+  const response = await fetch(withBase(pageDataPath(route)), { signal });
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
   return (await response.json()) as PageData;
 }

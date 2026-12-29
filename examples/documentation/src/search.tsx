@@ -38,8 +38,9 @@ import {
   type SearchResultsProps,
 } from '@yoursearch/ui/react';
 
+import { withBase } from './base.ts';
 import { preparePage } from './page-loading.ts';
-import { navigate, normalizePath } from './router.ts';
+import { navigate, routeOf } from './router.ts';
 
 /** The index that `yoursearch build` wrote to public/search/ (served at /search/). */
 export function createSiteClient(): SearchClient {
@@ -61,6 +62,7 @@ export function useClientState(client: SearchClient | null): ClientState {
 /** The `type` of each source in yoursearch.config.json, as readers see it. */
 const TYPE_LABELS: Readonly<Record<string, string>> = {
   guide: 'Guide',
+  about: 'About this site',
   doc: 'Design document',
   package: 'Package',
   reference: 'Error code',
@@ -120,7 +122,7 @@ const FILTERS = [
 
 export interface SiteSearchProps {
   readonly client: SearchClient | null;
-  /** Whether a path (normalized) is a page of this site, which the router can show. */
+  /** Whether a route is a page of this site, which the router can show. */
   readonly isPage: (path: string) => boolean;
 }
 
@@ -179,16 +181,19 @@ export function SiteSearch({ client, isPage }: SiteSearchProps): ReactNode {
     });
   };
 
-  const onSelect = ({ href, modifiers }: SearchSelection): void => {
-    if (href === undefined) return;
+  const onSelect = (selection: SearchSelection): void => {
+    if (selection.href === undefined) return;
+    const { modifiers } = selection;
+    // The index holds routes: the site's base is added here, like for every other link.
+    const href = withBase(selection.href);
     if (modifiers.ctrlKey || modifiers.metaKey) {
       // Inside the keydown or click handler, so this counts as a user activation.
       window.open(href, '_blank', 'noopener');
       return;
     }
     const url = new URL(href, location.href);
-    const path = normalizePath(url.pathname);
-    if (url.origin !== location.origin || !isPage(path)) {
+    const route = url.origin === location.origin ? routeOf(url.pathname) : undefined;
+    if (route === undefined || !isPage(route)) {
       location.assign(url.href);
       return;
     }
@@ -207,9 +212,9 @@ export function SiteSearch({ client, isPage }: SiteSearchProps): ReactNode {
     pending.current = controller;
     // The home page has no data, and the current page is already shown.
     const ready =
-      path === '/' || path === normalizePath(location.pathname)
+      route === '/' || route === routeOf(location.pathname)
         ? Promise.resolve()
-        : preparePage(path, controller.signal);
+        : preparePage(route, controller.signal);
     ready
       .then(() => {
         if (controller.signal.aborted) return;

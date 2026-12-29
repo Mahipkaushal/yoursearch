@@ -66,7 +66,7 @@ export type BlockNode =
   /** The allowlisted MDX component `<Callout title="...">`. */
   | { readonly type: 'callout'; readonly title?: string; readonly children: readonly BlockNode[] };
 
-export type Section = 'docs' | 'packages' | 'guides' | 'reference';
+export type Section = 'guide' | 'docs' | 'packages' | 'reference' | 'about';
 
 export interface PageData {
   readonly route: string;
@@ -95,8 +95,9 @@ export function pageDataPath(route: string): string {
 export const PAGE_INDEX_PATH = '/pages/site.json';
 
 export const SECTION_TITLES: Readonly<Record<Section, string>> = {
-  guides: 'Guides',
+  guide: 'User guide',
   docs: 'Design documents',
   packages: 'Packages',
   reference: 'Reference',
+  about: 'About this site',
 };

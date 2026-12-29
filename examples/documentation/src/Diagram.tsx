@@ -17,6 +17,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
+import { withBase } from './base.ts';
 import type { BlockNode } from './page-data.ts';
 
 type DiagramNode = Extract<BlockNode, { type: 'diagram' }>;
@@ -162,8 +163,8 @@ function Images({
   } as const;
   return (
     <>
-      <img className="diagram-light" src={node.light} {...size} />
-      <img className="diagram-dark" src={node.dark} {...size} />
+      <img className="diagram-light" src={withBase(node.light)} {...size} />
+      <img className="diagram-dark" src={withBase(node.dark)} {...size} />
     </>
   );
 }

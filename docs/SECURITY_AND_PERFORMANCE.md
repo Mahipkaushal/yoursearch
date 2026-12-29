@@ -1,6 +1,6 @@
 # YourSearch: Security and Performance
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 (the UI) is accepted (2026-12-23) and merged to `main` by PR #6. M5 (the v0.1.0 release) is in progress (TECHNICAL_DECISIONS TD-31; steps S0 to S3 are implemented, nothing is published): section 2.4 records a parser-time problem that is still open, and section 2.11 and section 5.7 mark the checks that do not exist yet or have not run yet. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [TECHNICAL_DECISIONS.md](./TECHNICAL_DECISIONS.md)
 
 Part A (sections 1-3) covers threats, safeguards, and default limits. Part B (sections 4-5) covers the performance architecture and how it will be measured. Sections about PDF (M6), URL ingestion (M7), and the server (M8) apply when those features are built after v0.1. Each is marked. Every number in this document is a **configurable default or an initial hypothesis**, not a capacity claim. Capacity statements come only from published benchmark runs (section 5).
@@ -124,11 +124,11 @@ Tests use a local `node:http`/`node:https` server (with a test certificate) and 
 | Any text file | Invalid UTF-8 | Decoded with replacement characters, plus a warning. |
 | YAML frontmatter | Alias expansion ("billion laughs"), custom tags | `yaml` parser with `maxAliasCount: 50`, the core schema only (no custom tags), and a 64 KiB frontmatter cap. |
 | JSON | Syntax errors, wrong types, prototype keys | Size check before `JSON.parse`. Errors include position. Mapped values are type-checked. Unmapped fields are never spread. `__proto__`/`constructor`/`prototype` keys are rejected. Null-prototype objects are used. |
-| Markdown/MDX | Pathological nesting and delimiter runs (thousands of nested quotes, lists, or emphasis markers) | **Input size:** the per-file byte cap (section 3.1) limits how many bytes reach the parser. It does not limit how long parsing takes. **AST depth:** extraction walks the tree iteratively and stops at `astDepth` (256). Deeper content is dropped with `AST_DEPTH_EXCEEDED`, and no tree transform recurses once per nesting level (TD-26 #19). **Parser time is not bounded yet** (see the note below). |
+| Markdown/MDX | Pathological nesting and delimiter runs (thousands of nested quotes, lists, or emphasis markers) | **Input size:** the per-file byte cap (section 3.1) limits how many bytes reach the parser. It does not limit how long parsing takes. **AST depth:** extraction walks the tree iteratively and stops at `astDepth` (256). Deeper content is dropped with `AST_DEPTH_EXCEEDED`, and no tree transform recurses once per nesting level (TD-26 #19). **Parser work:** a deterministic work estimate rejects a document before parsing, and a deterministic budget bounds the JavaScript parsing MDX does while it tokenizes (`MARKDOWN_TOO_COMPLEX`, M5 S1; see below). |
 | MDX | Syntax errors, embedded code | Parse error -> diagnostic with line and column. ESM and expressions are dropped and **never evaluated**. |
 | Any | Missing required fields, bad URLs and dates | Zod validation with `onInvalid` (CONTENT_MODEL section 4.8). |
 
-**Known gap: parser complexity (tracked separately, required before v0.1).** The safeguards above give two different guarantees, and neither one bounds parser execution time:
+**Parser complexity (required before v0.1; bounded in M5 S1).** Byte and depth limits give two different guarantees, and neither one bounds parser execution time:
 
 - **Byte-size limits** bound the input: file size is checked before and during the read (section 2.5), and frontmatter, YAML aliases, and JSON records have their own caps.
 - **AST depth limits** bound traversal and extraction *after* parsing. The walk is iterative, and content below `astDepth` is dropped.
@@ -138,7 +138,22 @@ The Markdown parser itself still does superlinear work on some inputs. Measured 
 - 5,000 levels of nested emphasis (about 10 KB) take about 3 s.
 - 20,000 levels (about 40 KB) take about 43 s.
 
-That is roughly quadratic, so the default 2 MiB file cap admits inputs that would take far longer. Deeply indented nested lists are suspected to behave the same way but haven't been measured yet.
+That is roughly quadratic, so the default 2 MiB file cap admits inputs that would take far longer.
+
+*Measured again in M5 planning (2026-12-23; [M5 planning review](./reviews/M5_PLANNING_REVIEW.md) section 5.A).* Standalone scripts imported the adapters' pinned parser versions on the development machine (Windows, Node 24.23). Single runs, wall clock: indicative, not reference numbers. Values marked with an asterisk were measured with the adapter's exact parser configuration (`remark-parse`, `remark-gfm`, `remark-frontmatter`, `remark-mdx` for MDX, then the `withoutTreeTransforms` step of TD-26 #19). The other values come from an earlier script that used `remark-parse` and `remark-gfm` (plus `remark-mdx` for MDX) without `remark-frontmatter` and without `withoutTreeTransforms`. Nested emphasis is not the only superlinear shape:
+
+| Shape | Size | Parse time | Growth |
+| --- | --- | --- | --- |
+| Nested emphasis, 1,000 / 2,000 / 4,000 levels | 6 / 12 / 23 KiB | 0.55 / 2.3 / 12.8\* s | roughly quadratic |
+| Mixed delimiter run `*_*_...`, 4,000 / 8,000 pairs | 8 / 16 KiB | 1.0 / 4.5\* s | roughly quadratic |
+| Many separate short lists (`- a`, `- b`, then a paragraph, repeated), 1,000 / 2,000 / 4,000 / 8,000 times | 28 / 57 / 113 / 227 KiB | 0.4 / 1.3 / 5.1\* / 19.1\* s | roughly quadratic |
+| Lists nested by indentation, 100 / 200 / 400 / 1,000 levels | 10 / 40 / 157 / 979 KiB | 0.1 / 0.5 / 3.3\* / 41.7 s | superlinear |
+| MDX nested expression braces, 1,000 / 2,000 / 4,000 | 2 / 4 / 8 KiB | 0.24 / 0.67 / 2.5\* s, then `MDX_SYNTAX_ERROR` | roughly quadratic |
+| GFM table, 168,000 cells | 344 KiB | 5.9 s | about linear in cells, but slow per byte |
+
+Ordinary paragraphs, headings, and inline markup; one long list (20,000 items, 1.3 s\*); raw HTML nesting; backtick runs; reference definitions; and autolink literals scaled linearly. Deep blockquote and MDX JSX nesting (20,000 levels\*) parsed in about 1 s without a stack overflow. The earlier script, which kept `remark-gfm`'s tree transforms, overflowed the stack at about 5,968 blockquote and 5,696 JSX levels, so the `withoutTreeTransforms` step is what prevents the overflow. The many-lists shape is ordinary-looking content: a large generated changelog or API listing could reach it without adversarial intent.
+
+**JSON with Markdown content.** A JSON source with `contentFormat: 'markdown'` sends its mapped text through the same Markdown parser (`packages/adapters/src/json.ts`). That text is bounded only by the JSON file cap (20 MiB by default, section 3.1), with no Markdown-specific size or structure check, so one record can carry any shape above.
 
 The cost is deterministic and affects build time only:
 
@@ -146,9 +161,108 @@ The cost is deterministic and affects build time only:
 - Nothing executes.
 - Every platform gives the same result.
 
-Until this is hardened, the only bound on parse time is an external one, such as a CI job timeout. Builds of untrusted contributions (section 2.9) should always run with one.
-
 The planned mitigation is a pre-parse structural budget: a linear scan that rejects documents whose delimiter runs or container nesting exceed limits, through the existing `onInvalid` policy. The limits depend only on the bytes, so the outcome stays deterministic. A wall-clock limit that *skips* slow files is rejected, because published output would then depend on machine speed (ARCHITECTURE section 6.3). This hardening is a v0.1 release requirement (IMPLEMENTATION_ROADMAP M5).
+
+*Design decided in M5 planning (TECHNICAL_DECISIONS TD-31, decision D-3).* Delimiter-run and nesting limits alone would not catch the many-lists shape, so the scan computes a deterministic **work estimate**. It applies to Markdown files, MDX files, and JSON fields with `contentFormat: 'markdown'`, and it counts GFM table cells. The limits are fixed (not configurable) in v0.1. A document over a limit is rejected as invalid through `onInvalid` with the diagnostic `MARKDOWN_TOO_COMPLEX`.
+
+*As implemented (M5 S1; `packages/adapters/src/internal/markdown-work.ts`).* Profiling the pinned parsers showed which mechanisms are superlinear, and each estimate models one of them. The scan is one linear pass over the decoded text, before `parser.parse` (Markdown and MDX files) and inside `markdownToText` (the JSON path, which reports the record's JSON pointer). It uses integer counts only, never time. Every simplification counts more work, never less. Fenced code is skipped only in Markdown, at the top level, outside HTML blocks and the frontmatter; MDX is counted in full.
+
+| Estimate | Mechanism in the pinned parser | Counted as | Fixed limit |
+| --- | --- | --- | --- |
+| `closures` | `EditMap.consume` copies the document's whole event list at every lazy line, every block quote or list that ends before more content, and every setext heading underline | (container starts + lazy lines + possible setext underlines) x lines in the file | 12,000,000 |
+| `paragraphText` | `resolveAllText` splices once per line of a paragraph | sum over text blocks of lines x characters | 200,000,000 |
+| `inlineDelimiters` | each emphasis, strikethrough, or link closer walks back through its paragraph | sum over text blocks of possible closers x characters | 10,000,000 |
+| `listNesting` | continuation attempts and `prepareList`, per line and per blank line | sum over lines of (list depth - 4)^2 | 1,000,000 |
+| `quoteNesting` | block quote markers on one line | sum over lines of (quote markers)^2 | 450,000,000 |
+| `tableCells` | GFM table cells, linear but slow | pipe characters | 50,000 |
+| `mdxExpressions` | nested expression braces (MDX only) | sum over `}` of the brace depth | 3,000,000 |
+| `blockWork` | linear work per item: child tokenizers and event splicing for every block, mdast nodes, events per line and inline construct (S1 follow-up, below) | weighted count of lines, characters, blocks, markers, and inline constructs | 4,000,000 (Markdown); 3,000,000 (MDX) |
+
+Calibration (development machine, Windows, Node 24.23; three fresh processes each):
+
+- **Largest accepted input.** At the largest input each limit accepts, the real parser takes at most about 1.5 s:
+  - many separate lists, 1,549: about 1.0 s;
+  - separate block quotes, 2,449: 0.9 to 1.1 s;
+  - nested emphasis, 1,290 levels: 0.9 to 1.1 s;
+  - nested strikethrough, 1,117 levels: 0.7 to 0.9 s;
+  - a GFM table of 2,271 columns: 1.3 to 1.5 s;
+  - one-line block quote nesting, 21,213 levels: about 1.35 s;
+  - many setext headings (S1 follow-up), 2,449: 0.8 to 0.9 s;
+  - every other shape: below 0.75 s.
+- **Rejection.** One step above, the same estimate rejects the document. The audited sizes are far above.
+- **Shapes found in S1 and covered:**
+  - nested list markers on one line, where 20,000 levels (39 KiB) took 252 s;
+  - lazy lines;
+  - separate block quotes;
+  - nested strikethrough;
+  - link brackets;
+  - blank lines inside deep lists.
+- **No false positives found.**
+  - All 62 Markdown and MDX documents in the repository stay at least 27 times below every superlinear limit (a test asserts 10 times), and at least 9 times below `blockWork` (a test asserts 5 times).
+  - So do 475 more real-world documents from `node_modules`, at least 2.6 times below the superlinear limits. The closest is a 350 KiB third-party notices file that parses in about 1 s. For `blockWork`, see below.
+- **Cost of the scan itself.** About 40 ms for an ordinary 2 MiB file, and at most about 0.5 s for a hostile 16 MiB file, the configurable ceiling. It stops at the first estimate over its limit.
+
+*MDX JavaScript budget (M5 S1, maintainer decision: option B; `packages/adapters/src/internal/mdx-acorn-budget.ts`).* The pinned MDX tokenizer re-runs acorn over the whole expression at every `}` until the expression parses, and over a whole import/export block at every blank line, so the cost is (retries) x (length). Braces inside strings, template literals, or comments, and valid expressions with many inner objects, are invisible to a text scan (`{[{a: 1}, ...]}` with 4,000 items took about 15 s). So the bound is taken inside the parse instead:
+
+- **Metering.** `remark-mdx` receives an `acorn` option: the same parser it builds by default (`acorn` 8.19.0 with `acorn-jsx` 5.3.2, now direct dependencies of `@yoursearch/adapters`, already in the lockfile), metered. With the pinned versions every acorn invocation (expressions, JSX attribute and spread expressions, import/export blocks) goes through that one object. Each call, failed or not, is charged its input length plus 64 (a fixed per-call cost) before acorn runs, against **2,000,000 per file**. Each attempt's other work (slicing and serializing the expression's events) is proportional to the same length. The count is an integer that depends only on the text.
+- **Verified, not assumed.** A test counts acorn parser instances independently of the meter: for every retry shape, the meter's call count, the instances created, and the instances the unmetered default stack creates are equal, and the trees are identical.
+- **Interrupting.** `micromark-util-events-to-acorn` catches what acorn throws, and the tokenizer would then retry at the next `}`, so a plain error would not stop the work. Over budget, the meter throws an object that leaves that catch block, the only one in the pinned parse chain, after the handler has converted the expression's start into a source position. Parsing stops at the call that went over: that call runs no acorn work and no call follows (tested). The file is invalid with `MARKDOWN_TOO_COMPLEX`, the line and column of the expression or import/export block being parsed, and the message names `mdxAcorn`, its value, and the limit. Other parse errors keep their `MDX_SYNTAX_ERROR` diagnostic.
+- **Calibration** (same machine, three fresh processes each). At the largest accepted input of each shape the whole parse takes at most about 0.9 s: closing braces in a string, template literal, or comment (about 1,935: 0.3 to 0.43 s); a valid expression with many objects (745: about 0.65 s); inline data in an attribute (548 objects: about 0.7 s); a spread attribute (623: about 0.68 s); flow and attribute expressions spanning blank lines (1,132: about 0.5 to 0.63 s); an import/export block spanning blank lines (1,127: 0.5 to 0.62 s); many expressions in one document (1,251: about 0.7 s); 28,984 small expressions on one line (about 0.87 s). One step more is rejected. The audited sizes stop in well under a second.
+- **Ordinary MDX.** Every MDX file in the repository uses less than 1% of the budget (tested). An import/export block without blank lines is parsed once; an expression or attribute is retried only at its own inner `}`, so a page with a code sample in a template literal, inline expressions, and a 2,000-object data export stays under a fifth of the budget (tested). The pre-parse `mdxExpressions` estimate stays as a fast first check.
+
+*Block work (S1 follow-up).* S1 left linear but slow shapes bounded only by the 2 MiB byte cap. Measured again in fresh processes on a quiet machine, they are worse than S1 recorded:
+- a 2 MiB tight or ordered list (about 520,000 items) exhausts the default Node.js heap and crashes the build;
+- 2 MiB of short paragraphs takes about 15 s and 3 GiB of heap, and 2 MiB of ATX headings about 20 s;
+- 100,000 short paragraphs take 3.7 to 4.2 s and 1.1 GiB at one word each (600 KB), and 6 to 9 s and up to 1.4 GiB at one short sentence each (2 MB). 100,000 tight list items (1.4 MB) take about 7 to 8 s and 1.6 GiB. The 10 to 14 s S1 reported for paragraphs were measured on a loaded machine.
+
+Profiling showed the cost per block. micromark creates child tokenizers for the content and text of every paragraph, heading, or list item (`createTokenizer`, `subcontent`). `subtokenize` splices their events back into the parent list (`micromark-util-chunked`). `mdast-util-from-markdown` then builds a node for each (`compile`, `prepareList`), and garbage collection takes about a quarter of the time. Each block costs about 30 to 70 microseconds and 4 to 17 KiB of heap, a little more as the heap grows. The same profiling found one more quadratic shape: `resolveToSetextUnderline` copies the whole event list at every setext underline (`EditMap.consume`). 7,071 setext headings (28 KiB) passed every S1 estimate and took about 7 s. `closures` now counts every line that may be a setext underline.
+
+`blockWork` is a weighted count, in units of about half a microsecond, from per-construct timings of the pinned parsers. Each weight is rounded up:
+- every line: 10, plus 10 if it is not blank;
+- every character: 1;
+- every text block (paragraph, heading, table row): 50;
+- every list item or block quote marker: 32;
+- every `]` (link, image, reference, footnote): 110;
+- every other inline construct start (code or emphasis run, `<`, `&`, `\`, autolink, MDX `{`): 24;
+- every `|`: 18;
+- a hard line break: 64.
+
+Fenced code is counted per line and character, without inline constructs. Over 50 synthetic shapes, in Markdown and MDX, the measured parse time is 0.3 to 1.3 times the estimate.
+
+The limit is a trade-off between the slowest accepted document and the largest real documents, so it was set from both:
+
+| `blockWork` limit | Slowest accepted shape | Heap | Real documents rejected |
+| --- | --- | --- | --- |
+| 3,000,000 | 1.1 to 2.3 s | about 450 MiB | 7 Node.js changelogs of 700 KiB or more |
+| **4,000,000 (Markdown)** | **1.5 to 3 s** | **about 600 MiB** | **none** |
+| 6,000,000 | 3 to 7 s | about 950 MiB | none |
+
+MDX costs about 20 to 50% more per unit and real MDX pages are small, so MDX has a lower limit, **3,000,000**: its slowest accepted shape parses in 1.6 to 2.1 s.
+
+Calibration at the final limits (same machine, three fresh processes each):
+- **Largest accepted input:**
+  - Markdown: 47,618 short paragraphs (1.7 to 2.0 s), 38,095 tight list items (2.0 to 2.1 s), 37,735 ordered items (2.1 to 2.2 s), 54,794 headings (1.5 to 1.7 s), 20,408 paragraphs with links (1.8 to 2.0 s), 74,073 fenced code blocks (2.0 to 2.1 s), 399,999 blank lines (about 1.6 s);
+  - MDX: 35,714 paragraphs (1.6 to 1.7 s), 28,571 tight list items (1.9 s), 27,522 paragraphs with an expression (2.0 to 2.1 s).
+
+  The heap peaks at about 600 MiB. One step more is rejected.
+- **The audited inputs.** 100,000 short paragraphs, 100,000 tight list items, and 7,071 setext headings are rejected before parsing, in 0.1 to 0.2 s, with the same result on every run (tested).
+- **Real documents.**
+  - The repository's largest is `docs/reviews/M4_PLANNING_REVIEW.md` (about 430,000, 9 times below).
+  - Among 492 more, from `node_modules` and downloaded for the calibration (the Node.js changelogs for v4 to v20, two curated link lists), none is rejected. The largest is Node.js `CHANGELOG_V12.md`: 934 KiB, an estimate of 3,955,843, 1% below the limit, and 1.7 to 1.9 s to parse.
+  - 2 MiB of plain prose stays below every limit (tested). Its parse time, about 2 s, is bounded by the byte cap.
+- **Cost of the scan.** About 0.1 s for an ordinary 2 MiB file. The scan stops once an estimate passes its limit, and `blockWork` passes it within about 4 million characters.
+
+**Still open after S1** (recorded again in M5 S2, decision S2-D15; no new limit):
+- **No cumulative build-work budget.** Every limit above bounds one document. A build may contain up to `limits.documentsTotal` documents (100,000 by default), each up to the per-document bound (about 2 to 3 s at the limits), so the total parse time of a build is not bounded in practice. That includes the records of a JSON source with `contentFormat: 'markdown'`, each checked on its own. For untrusted content in CI (section 2.9), the job timeout is the practical bound today.
+- **Parsing is sequential, and its memory peak is per document.** Sources run concurrently, but they interleave only while reading files: each parse runs to completion synchronously, and no worker threads are used. So at most one document is parsed at a time, and its transient peak (about 600 MiB at the `blockWork` limits) does not multiply. A Node.js heap below about 1 GiB can still run out of memory on a single accepted document; the build then crashes and publishes nothing (atomic publication). Any future parallel parsing would multiply the peak by its parallelism.
+- **All documents are held in memory until the end.** The drafts of every source are collected before the lifecycle and the index build, and the artifact budgets (section 3.4) are checked only after the index is built, so a very large corpus can exhaust memory before any budget reports an error. This predates S1. Possible later remedies, none chosen: a build-wide total of the work estimates, a build-wide content-size limit checked during collection, streaming collection, and a documented CI timeout for builds of untrusted content. The 10,000-document corpus over the default budgets is a separate open item (TECHNICAL_DECISIONS TD-31, open item 5).
+- **Trade-offs.** Rejection is conservative, so a few legitimate documents may be rejected:
+  - dense Markdown files larger than about 1 MiB, such as a very large changelog with links on every line; splitting the file avoids the limit;
+  - Markdown files with thousands of separate lists or quotes relative to their length;
+  - very large MDX files, whose code blocks and tables are always counted; an import/export block of more than about 2,000 lines meets `paragraphText`;
+  - MDX with large inline object literals or brace-heavy code samples inside one expression or attribute (more than about 550 to 750 small objects); moving the data to an import/export block, or the code sample to a fenced code block, avoids the retries.
+
+  The message names the estimate, its value, and the limit; the remedy is to split the document or simplify it.
 
 ### 2.5 Excessively Large Documents and Corpora
 
@@ -232,6 +346,24 @@ Server side (in addition; applies from M8):
 ### 2.11 Supply Chain
 
 A lockfile frozen in CI, lifecycle scripts blocked by default, `minimumReleaseAge`, automated dependency updates with grouped PRs, `pnpm audit` and a license check in CI, publishing from CI only with npm provenance, and the dependency admission policy (TECHNICAL_DECISIONS).
+
+*Status (checked 2026-12-23, updated with M5 S3 on 2026-12-25). The release workflows have not run yet: they can only be started once they are on `main`.*
+
+| Safeguard | State |
+| --- | --- |
+| Frozen lockfile in CI | In place (`pnpm install --frozen-lockfile`) |
+| Lifecycle scripts blocked by default | In place; `allowBuilds` denies esbuild's postinstall (TD-02) |
+| `minimumReleaseAge` (7 days) | In place (`pnpm-workspace.yaml`) |
+| Dependency admission policy | In place (TECHNICAL_DECISIONS) |
+| License check | **In place (M5 S2; in CI and `release.yml` since S3):** `pnpm check-licenses` fails when a production dependency of the seven published packages has a licence expression the allowlist (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0) does not satisfy, or an unknown, custom, `WITH`, or `+` licence, unless it is a reviewed exception (TD-31). 119 production dependencies passed with no exception |
+| `pnpm audit` | **In `release.yml` (M5 S3), not in per-push CI:** `pnpm audit --prod --audit-level high` blocks a release on high and critical advisories. An advisory without a fix passes only as an exception documented in TD-31. No known vulnerabilities on 2026-12-25 |
+| Bundled third-party notices | **In place (M5 S2):** the runtime bundles that contain MiniSearch start with its copyright notice, and `@yoursearch/runtime-browser` ships its full MIT licence in `THIRD_PARTY_NOTICES.md` (tested) |
+| Packed contents | **Checked (M5 S2; contents in CI and full installation in `release.yml` since S3):** `pnpm build:publish` then `pnpm check-packages` packs the seven packages, checks that each tarball holds exactly the intended files and a publishable manifest, and installs each with its dependency closure outside the repository |
+| Publishing from CI with npm provenance | **Workflow implemented (M5 S3), never run; nothing is published.** `release.yml` stages the checked tarballs through trusted publishing with mandatory provenance, from a protected environment and without a token. The maintainer approves on npm. The environment and the trusted publishers do not exist yet, and every publication is separately authorized (TD-31, `RELEASING.md`) |
+| Verification of the provenance | **Implemented (M5 S3), not yet used on a package of this project:** complete verification against the Sigstore transparency log, before the approval and again on the registry (`scripts/provenance/`). Both checks run from a separate clone at a pinned commit, so that a release cannot bring its own verifier. The first one verifies the staged packages and records what passed; it approves nothing, and only the maintainer can authorize an approval. The second one is mandatory: it compares npm with the stagings that the first one verified and recorded, and no release is complete without it (`RELEASING.md`). A third check covers an approval that stopped halfway, and authorizes nothing either. None of them can see an approval request that got no clear answer; the next row has the policy for that. Open gates U-14 and U-15 (TD-31) block every approval; U-16, after the approval, blocks the completion of the release |
+| Approval requests without a clear answer | **Policy only (M5 S3); nothing enforces it.** Such a request is `UNKNOWN`, and strict quarantine of the affected release is the default: (1) it blocks every further approval in that release; (2) it is never sent again; (3) giving up the version is not assumed to resolve it; (4) its stage id is monitored while it is open; (5) all operational evidence is preserved; (6) npm's support is contacted when the state cannot be established conclusively; (7) a success message of `npm stage reject` is no proof of a final rejection; (8) only a verified publication, or authoritative evidence of a final state of exactly that stage id, resolves it. **Other versions, a corrective release included, are not decided:** a proposal to block them too is pending with the maintainer. Until then they are neither blocked by this policy nor cleared by it. Gate B of each release needs a recorded assessment of the known open requests of other versions, and stays blocked while one that could affect it is `UNKNOWN`, has a potential impact, or lacks evidence. `scripts/check-assessment.ts` checks that record; it enforces nothing and cannot know a request that the record leaves out. Going on in the affected release in spite of the request is an emergency override: a separate, recorded decision of the maintainer with an accepted residual risk, never a script option. **Residual risk:** npm guarantees no safe recovery, and the package may go live at any later time (TD-31, `RELEASING.md`) |
+| Pinned GitHub Actions | **In place (M5 S3):** every action is pinned to a full commit SHA, only the publish job may request an identity token, and release jobs use no cache (`scripts/test/workflows.test.ts`) |
+| Automated dependency updates | **GitHub Actions only (M5 S3):** Dependabot, weekly, grouped, with a 7-day cooldown (active once it is on `main`). Updates of npm dependencies are deferred after v0.1 (TD-31) |
 
 ### 2.12 Privacy
 
@@ -380,7 +512,9 @@ These are **performance goals, not a guaranteed core-search SLA**. As of the M1 
 - **10k:** keystroke p95 of 136-155 ms across runs, mostly from three-character prefixes. This corpus is over both index budgets: 27.5 MiB raw and 7.52 MiB gzip, against 25 MiB and 5 MiB.
 - **50k:** an unsupported stress test, with a type-ahead p95 of about 1.2 s. It is not a capacity claim.
 
-Whether the goals hold in the browser, together with input debouncing and Worker cancellation, is first measured in M5. Core prefix semantics, exact totals, and facets are not changed to chase the target.
+*Measured in the browser (M5 S6, 2026-12-28; [report](./reviews/M5_S6_PERFORMANCE_REPORT.md)):* inside the default limits, the desktop goal holds without the debounce (p95 18 to 33 ms). On the phone profile it holds in the Worker, which Chromium does not slow down (61 and 68 ms, a lower bound), and is narrowly missed on the slowed main thread (108 and 112 ms). A small index is ready in 0.7 s in the Worker and 1.0 s on the main thread. No limit, budget, or tier was changed.
+
+Core prefix semantics, exact totals, and facets are not changed to chase the target.
 
 **Bundle budgets (M3, CI-enforced, gzip bytes; TD-28 M3-D11, amended 2026-12-11):**
 
@@ -460,7 +594,7 @@ Versioned query files, with categories reported separately: common single term, 
 | Server (M8) | Throughput and latency percentiles under concurrent load (dev-only load generator), memory per process |
 | Bundle | min+gzip size per published entry point |
 
-*As implemented (M3, step S12):* a non-gating browser smoke harness (`pnpm bench:browser`, `benchmarks/src/run-browser-smoke.ts`) records load time, time to first result, the runtime's load-phase User Timing measures, resource timings, and query and suggestion round-trip percentiles in Chromium, Firefox, and WebKit, separately for the Worker and the main-thread mode, on the M1 synthetic corpus (1,000 documents) and `fixtures/project-mixed`. Chromium also records steady memory (`measureUserAgentSpecificMemory`, page and Worker) and a sampled main-thread peak during loading (CDP). Measurements a browser cannot provide are recorded as unavailable. Its results are development-machine measurements, not reference profiles; the M3 implementation report section 9.1 summarizes the first run. Reference profiles, throttling, and the Worker peak remain M5 work.
+*As implemented (M3, step S12):* a non-gating browser smoke harness (`pnpm bench:browser`, `benchmarks/src/run-browser-smoke.ts`) records load time, time to first result, the runtime's load-phase User Timing measures, resource timings, and query and suggestion round-trip percentiles in Chromium, Firefox, and WebKit, separately for the Worker and the main-thread mode, on the M1 synthetic corpus (1,000 documents) and `fixtures/project-mixed`. Chromium also records steady memory (`measureUserAgentSpecificMemory`, page and Worker) and a sampled main-thread peak during loading (CDP). Measurements a browser cannot provide are recorded as unavailable. Its results are development-machine measurements, not reference profiles; the M3 implementation report section 9.1 summarizes the first run. Reference profiles, throttling, and the Worker peak remain M5 work. *Extended in M5 S6:* a throttled phone profile (Chromium), the documentation index and up to 50,000 synthetic documents, the time from a key press to the painted results, and a check for growing memory. The Worker peak stays unmeasured, and CPU throttling does not reach Workers ([report](./reviews/M5_S6_PERFORMANCE_REPORT.md) section 2).
 
 ### 5.5 Method
 
@@ -484,3 +618,10 @@ Versioned query files, with categories reported separately: common single term, 
 | Index and chunk sizes within the section 3.4 budgets for fixture corpora | Every PR | Hard fail |
 | Smoke benchmarks (`synthetic-1k`, `self-docs`) | Every PR | Warning only. Compared with `main` **in the same job** to cancel out runner noise. Flags a p95 regression above 15%. |
 | Full static suite (download, parse, deserialize, memory, latency) | Nightly or manual, on a consistent machine. Required before the v0.1 release (M5). | Trend tracking. Calibrates the section 3.4 limits and section 4.4 tiers. |
+
+*Status (checked 2026-12-23).* The table above is the target policy, not all of it is in place:
+
+- **In place:** the bundle-size budgets (the Linux Node 24 job of every CI run, hard fail) and determinism as described (TD-27).
+- **Not implemented:** the artifact-size growth check for fixture corpora (no stored baseline, no 5% comparison) and the smoke-benchmark comparison with `main` on every PR. `pnpm bench:browser` exists but runs only by hand, and CI does not run it.
+- **Not run:** the full static suite. For v0.1 it is replaced by a recorded performance sanity check (TD-30, TD-31; done in M5 S6, [report](./reviews/M5_S6_PERFORMANCE_REPORT.md)) and deferred after v0.1, together with the calibration of section 3.4 and section 4.4.
+- **Not re-checked in this status note:** the row for index and chunk sizes within the section 3.4 budgets.

@@ -1,8 +1,6 @@
 # examples/documentation
 
-A static React documentation site built from this repository's own documentation, and indexed with YourSearch. It is the dogfooding example of milestone M4 (TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md) section 9).
-
-> **M4 steps S8 and S9:** content, index, pages, router, and static output (S8); search, the custom theme, and the fault switch (S9).
+The documentation site of YourSearch: the [user guide](../../docs/guide/README.md), the design documents, and the package READMEs of this repository, rendered with React and searched with YourSearch. It began as the dogfooding example of milestone M4 (TECHNICAL_DECISIONS TD-29; plan: [docs/reviews/M4_PLANNING_REVIEW.md](../../docs/reviews/M4_PLANNING_REVIEW.md) section 9), and M5 publishes it on GitHub Pages (TD-31).
 
 ## Run it
 
@@ -24,7 +22,7 @@ This builds the workspace, then the site, and serves `dist/` at <http://127.0.0.
 `src/search.tsx` and `src/App.tsx` use public APIs only: `createSearchClient` from `@yoursearch/runtime-browser`, and `@yoursearch/ui/react`.
 
 - **Opening:** the header's search button, or Ctrl+K (Cmd+K on macOS) from anywhere. The client is created once with `useSearchClient`, and loads nothing until the button gets focus or the pointer.
-- **Filters:** by type (guide, design document, package, error code) and by the package of an error code.
+- **Filters:** by type (guide, design document, package, error code, about this site) and by the package of an error code.
 - **Choosing a result** opens its page through the site's router (no reload) and moves focus to the result's heading. Ctrl or Cmd opens it in a new tab.
 - **Footer:** says where search runs once the index is loaded (in a Web Worker, or on the main thread after a fallback).
 
@@ -50,17 +48,23 @@ The **Theme** choice in the header (System, Light, Dark) sets `data-ys-theme` on
 
 `node scripts/build.ts` runs six steps:
 
-1. **`scripts/prepare-content.ts`** copies the six design documents (`docs/*.md`, not `docs/reviews/`) and the seven package READMEs into `content/generated/` (gitignored), byte for byte. The configuration can only read files inside this folder (path confinement), so the documents are copied in rather than referenced.
-2. **`yoursearch build`** builds the index from `yoursearch.config.json` into `public/search/`. There are four sources:
-   - `docs` and `packages`: Markdown;
-   - `guides`: the MDX guides in `content/guides/`;
-   - `errors`: the error-code records in `content/reference/errors.json`.
+1. **`scripts/prepare-content.ts`** copies the user guide (`docs/guide/`), the six design documents (`docs/*.md`, not `docs/reviews/`), and the seven package READMEs into `content/generated/` (gitignored), byte for byte. The configuration can only read files inside this folder (path confinement), so the documents are copied in rather than referenced.
+2. **`yoursearch build`** builds the index from `yoursearch.config.json` into `public/search/`. There are five sources:
+   - `guide`, `docs`, and `packages`: Markdown;
+   - `errors`: the error-code records in `content/reference/errors.json`;
+   - `about`: the MDX page in `content/about/`.
 3. **`scripts/build-pages.ts`** turns every document into page data in `public/pages/`. Routes come from the same configuration's URL patterns, so every search result links to a page.
 4. **`scripts/render-diagrams.ts`** draws the Mermaid diagrams into SVG images in `public/diagrams/` (see Diagrams below).
 5. **`vite build`** builds the site into `dist/`, with `public/` copied in.
-6. **Route shells:** `dist/<route>/index.html` for every page, so deep links work on a static host without rewrite rules.
+6. **Route shells:** `dist/<route>/index.html` for every page, so deep links work on a static host without rewrite rules, and `dist/404.html` for every other path.
 
-The site is served at `/`. A base path, and deployment to a host, are M5.
+### A base path, and GitHub Pages
+
+Without settings, the site is built for `/`. The environment variable `DOCS_BASE` names a folder to serve it below, without slashes. `DOCS_BASE=yoursearch` builds it for `https://<host>/yoursearch/`, into `dist-pages/yoursearch/`; with the same variable, `scripts/serve.ts` serves it at that path.
+
+- **Routes, page data, and the index never contain the base** (`src/base.ts`). It is added where the browser gets a URL: links, requests, and images. So one index works at any address.
+- **The strict Content-Security-Policy is in every built page,** as a `<meta>` element (`vite.config.ts`), because GitHub Pages sends no headers of the site's own. It cannot contain `frame-ancestors`.
+- **`.github/workflows/pages.yml`** builds and deploys the site. It is started by hand, from `main`.
 
 ## Rendering: no HTML strings
 
@@ -104,8 +108,8 @@ The repository's documents contain Mermaid diagrams (flowcharts, state diagrams,
   - content preparation (DOC-1);
   - page data on the real content (DOC-2): every indexed document has a page, its title, and every stored heading anchor;
   - the renderer's negative fixtures in `test/fixtures/` (DOC-2N), with expected markup, warnings, and anchors compared with the CLI;
-  - the static server and route shells.
-- **`e2e/`** (Playwright, part of `pnpm test:e2e`), in Chromium, Firefox, and WebKit:
+  - the static server, route shells, and the base path.
+- **`e2e/`** (Playwright, part of `pnpm test:e2e`), in Chromium, Firefox, and WebKit. It runs twice: on the build for `/`, and on the build for `/yoursearch/` (`playwright.pages.config.ts`):
   - `site.spec.ts`: every page opened directly; deep links to headings (DOC-9); the router's navigation and focus; the strict CSP.
   - `diagrams.spec.ts`: every diagram of the architecture document as an image of the current scheme, with its source; zoom and fit; full screen by keyboard and by click, with focus returned; the strict CSP.
   - `search.spec.ts`:

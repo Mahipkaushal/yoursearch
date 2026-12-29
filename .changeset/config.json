@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [
+    [
+      "yoursearch",
+      "@yoursearch/core",
+      "@yoursearch/config",
+      "@yoursearch/adapters",
+      "@yoursearch/indexing",
+      "@yoursearch/runtime-browser",
+      "@yoursearch/ui"
+    ]
+  ],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "privatePackages": { "version": false, "tag": false },
+  "ignore": []
+}

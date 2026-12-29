@@ -1,8 +1,24 @@
 {
   "name": "@yoursearch/ui",
   "version": "0.0.0",
-  "private": true,
   "description": "Search UI for YourSearch: a framework-free controller over the browser runtime's SearchClient, with React bindings.",
+  "keywords": [
+    "search",
+    "search-ui",
+    "react",
+    "combobox",
+    "accessibility",
+    "static-search"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/ui#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/ui"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": [
@@ -23,8 +39,15 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
+    "!dist/bundle-size-report.json",
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"

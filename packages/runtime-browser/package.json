@@ -1,8 +1,24 @@
 {
   "name": "@yoursearch/runtime-browser",
   "version": "0.0.0",
-  "private": true,
   "description": "Browser runtime for YourSearch: loads static index artifacts, verifies them, and searches in a Web Worker with main-thread fallback.",
+  "keywords": [
+    "search",
+    "static-search",
+    "full-text-search",
+    "browser",
+    "web-worker",
+    "client-side-search"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/runtime-browser#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/runtime-browser"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": [
@@ -19,10 +35,18 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
+    "!dist/bundle-size-report.json",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "build": "node ../../scripts/generate-runtime-version.ts && tsc -b tsconfig.build.json && node ../../scripts/build-runtime-browser.ts",
+    "build": "node ../../scripts/generate-versions.ts && tsc -b tsconfig.build.json && node ../../scripts/build-runtime-browser.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

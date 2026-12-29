@@ -1,0 +1,265 @@
+name: Release
+
+# Validates a release and stages it on npm (docs/reviews/M5_S3_RELEASE_READINESS_PLAN.md section 6,
+# RELEASING.md). Nothing goes live here: a staged version becomes public only when the
+# maintainer approves it on npmjs.com, after scripts/verify-staged.ts passed for all seven.
+#
+# - dry-run (default): verify, node-lanes, and a rehearsal of the staging job without its
+#   identity permission. Publishes and stages nothing.
+# - stage: on a v* tag only. The publish job waits for the npm-publish environment.
+#
+# Release jobs use no caches. Only the publish job can request an identity token, and it runs
+# no repository code: it checks out nothing, installs nothing, and stages the exact tarballs
+# that verify built, checked, and recorded.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run validates and stages nothing; stage needs a v* tag and approval
+        type: choice
+        options: [dry-run, stage]
+        default: dry-run
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # full CI evidence and the environment's protection rules
+    outputs:
+      digests: ${{ steps.record.outputs.digests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the preflight compares with origin/main
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Release preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: node scripts/release-preflight.ts --mode "$MODE"
+
+      - name: Licences
+        run: pnpm check-licenses
+
+      # Fails on a registry error too: re-run the job. An exception needs the maintainer's
+      # explicit approval and an entry in TECHNICAL_DECISIONS TD-31.
+      - name: Known vulnerabilities in production dependencies
+        run: pnpm audit --prod --audit-level high
+
+      - name: Publishing build
+        run: pnpm build:publish
+
+      - name: Pack, check, and install the packages
+        run: node scripts/check-packages.ts --out release-tarballs
+
+      # The digests leave this job as an output, and in its log and summary, because the
+      # artifact alone could not show that it was replaced.
+      - name: Record the digests
+        id: record
+        run: |
+          echo "digests=$(node -p 'JSON.stringify(require("./release-tarballs/integrity.json"))')" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Digests of the checked tarballs'
+            echo
+            echo 'Save this as `digests.json` for `scripts/verify-staged.ts`.'
+            echo
+            echo '```json'
+            cat release-tarballs/integrity.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat release-tarballs/integrity.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+          if-no-files-found: error
+          retention-days: 30
+
+  # The supported minimum and the newest Node.js line (TD-31 D-13): the CLI, installed from the
+  # same tarballs.
+  node-lanes:
+    name: CLI (Node ${{ matrix.node }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.18.0', '26']
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+
+      - name: Install and run the CLI
+        env:
+          RELEASE_DIGESTS: ${{ needs.verify.outputs.digests }}
+        run: node scripts/check-packages.ts --from release-tarballs --cli-only
+
+  # The publish job without its environment and identity permission. It shows that the artifact
+  # arrives without repository permissions and that npm accepts every tarball. A dry run stops
+  # before provenance and upload, so those are first exercised by a real stage run.
+  rehearsal:
+    name: rehearsal
+    needs: [verify, node-lanes]
+    if: inputs.mode == 'dry-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+
+      - name: Check the tarballs
+        shell: bash
+        env:
+          DIGESTS: ${{ needs.verify.outputs.digests }}
+        run: &check-tarballs |
+          node - > "$RUNNER_TEMP/tarballs.txt" <<'CHECK'
+          // Exactly the seven packages, in dependency order, with the digests verify recorded.
+          const { createHash } = require('node:crypto');
+          const { readdirSync, readFileSync } = require('node:fs');
+          const { execSync } = require('node:child_process');
+          const names = [
+            '@yoursearch/core',
+            '@yoursearch/config',
+            '@yoursearch/adapters',
+            '@yoursearch/indexing',
+            '@yoursearch/runtime-browser',
+            '@yoursearch/ui',
+            'yoursearch',
+          ];
+          const fail = (message) => {
+            console.error(`::error::${message}`);
+            process.exit(1);
+          };
+          const [major, minor] = execSync('npm --version', { encoding: 'utf8' }).split('.').map(Number);
+          if (major < 11 || (major === 11 && minor < 15)) fail('npm stage needs npm 11.15.0 or later');
+          const { version, packages } = JSON.parse(process.env.DIGESTS);
+          if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`unexpected version ${version}`);
+          if (JSON.stringify(packages.map((item) => item.name)) !== JSON.stringify(names)) {
+            fail('the recorded digests are not for exactly the seven packages');
+          }
+          const files = packages.map(({ name }) => `${name.replace('@', '').replace('/', '-')}-${version}.tgz`);
+          const found = readdirSync('release-tarballs').sort();
+          const wanted = [...files, 'SHA256SUMS', 'integrity.json'].sort();
+          if (JSON.stringify(found) !== JSON.stringify(wanted)) fail(`unexpected files: ${found}`);
+          packages.forEach(({ name, integrity }, index) => {
+            const bytes = readFileSync(`release-tarballs/${files[index]}`);
+            const actual = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+            if (actual !== integrity) fail(`${files[index]} differs from its recorded digest`);
+            console.log(`${name} ${files[index]} ${version}`);
+          });
+          CHECK
+
+      - name: Rehearse staging
+        shell: bash
+        run: |
+          while read -r name file version; do
+            npm stage publish --dry-run --access public --tag latest "./release-tarballs/$file" < /dev/null
+          done < "$RUNNER_TEMP/tarballs.txt"
+
+  publish:
+    name: publish
+    needs: [verify, node-lanes]
+    if: inputs.mode == 'stage' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Required reviewer, v* tags only, no administrator bypass (RELEASING.md). GitHub creates a
+    # missing environment without protection, so the preflight in verify requires these rules.
+    environment: npm-publish
+    permissions:
+      id-token: write # npm trusted publishing and provenance; nothing else
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+
+      - name: Check the tarballs
+        shell: bash
+        env:
+          DIGESTS: ${{ needs.verify.outputs.digests }}
+        run: *check-tarballs
+
+      # --provenance makes a missing attestation an error instead of a silent omission. The
+      # record written at the end, also after a failure, is what scripts/verify-staged.ts needs.
+      - name: Stage the packages
+        shell: bash
+        run: |
+          staged=()
+          release=
+          write_record() {
+            {
+              echo '### Stage record'
+              echo
+              echo 'Staged, not published. Save this as `stage-record.json` and run `scripts/verify-staged.ts`.'
+              echo 'Approve nothing unless it passes for all seven packages.'
+              echo
+              echo '```json'
+              (IFS=,; echo "{\"version\":\"$release\",\"runId\":$GITHUB_RUN_ID,\"runAttempt\":$GITHUB_RUN_ATTEMPT,\"packages\":[${staged[*]}]}")
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          trap write_record EXIT
+          while read -r name file version; do
+            release=$version
+            if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+              echo "::error::$GITHUB_REF is not the tag of version $version"
+              exit 1
+            fi
+            npm stage publish --provenance --access public --tag latest "./release-tarballs/$file" < /dev/null 2>&1 | tee "$RUNNER_TEMP/staging.txt"
+            id=$(grep -oE 'staged with id [0-9a-f-]{36}' "$RUNNER_TEMP/staging.txt" | cut -d ' ' -f 4)
+            log=$(grep -oE 'logIndex=[0-9]+' "$RUNNER_TEMP/staging.txt" | cut -d = -f 2)
+            staged+=("{\"name\":\"$name\",\"stageId\":\"$id\",\"logIndex\":$log}")
+          done < "$RUNNER_TEMP/tarballs.txt"

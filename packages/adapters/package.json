@@ -1,8 +1,25 @@
 {
   "name": "@yoursearch/adapters",
   "version": "0.0.0",
-  "private": true,
   "description": "Built-in YourSearch content adapters: markdown, mdx, and json.",
+  "keywords": [
+    "search",
+    "static-search",
+    "markdown",
+    "mdx",
+    "json",
+    "unified",
+    "remark"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/adapters#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/adapters"
+  },
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -30,14 +47,22 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
+    "README.md",
+    "CHANGELOG.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@yoursearch/core": "workspace:*",
+    "acorn": "8.19.0",
+    "acorn-jsx": "5.3.2",
     "github-slugger": "2.0.0",
     "rehype-parse": "9.0.1",
     "remark-frontmatter": "5.0.0",

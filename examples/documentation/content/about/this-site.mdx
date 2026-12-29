@@ -1,0 +1,30 @@
+---
+description: How this documentation site is built, and how its own search works.
+---
+
+# How this site works
+
+This site is an example of YourSearch. Its pages are the user guide, the design documents, and the package READMEs of the repository, and its search is the one the guide describes.
+
+## Building
+
+One script copies the documents, runs `yoursearch build`, turns each document into a page, and builds a React site with Vite. The result is a folder of static files on GitHub Pages.
+
+<Callout title="One configuration, two uses">
+  The page build reads its URL patterns from the same `yoursearch.config.json` that the index is
+  built from. So every search result links to a page that exists.
+</Callout>
+
+## Content
+
+There are five sources of three kinds:
+
+- **Markdown:** the [user guide](/guide/overview), the [design documents](/docs/architecture), and the package READMEs.
+- **MDX:** this page. The note above is a component; its title is indexed through `jsx.indexAttributes`.
+- **JSON:** the [error codes](/reference/errors), one document for each record.
+
+## Searching
+
+The search opens from the header or with Ctrl+K (Cmd+K on macOS). The index loads when you open it, and a Web Worker searches it. The line at the bottom of every page says where the search runs.
+
+A result opens without loading the page again, and the focus moves to the heading that matched. The source code is in [examples/documentation](https://github.com/Mahipkaushal/yoursearch/tree/main/examples/documentation).

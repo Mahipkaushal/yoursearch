@@ -18,8 +18,8 @@ import { STRICT_CSP } from '../scripts/serve.ts';
 import { expect, markDocument, pages, sameDocument, test, where } from './fixtures.ts';
 
 test.describe('every page, opened directly, shows its title as the first heading', () => {
-  test('the site lists 33 pages', () => {
-    expect(pages).toHaveLength(33);
+  test('the site lists 42 pages', () => {
+    expect(pages).toHaveLength(42);
   });
   for (const entry of pages) {
     test(entry.route, async ({ page, site }) => {
@@ -53,9 +53,9 @@ test.describe('the router', () => {
     await markDocument(page);
     const nav = page.getByRole('navigation', { name: 'Pages' });
     await nav.getByRole('link', { name: 'Configuration' }).click();
-    await expect.poll(() => where(page)).toBe('/guides/configuration');
+    await expect.poll(() => where(page)).toBe('/guide/configuration');
     const title = page.locator('main h1').first();
-    await expect(title).toHaveText('Configuration');
+    await expect(title).toHaveText('Configuration reference');
     await expect(title).toBeFocused();
     await expect(nav.getByRole('link', { name: 'Configuration' })).toHaveAttribute(
       'aria-current',
@@ -66,7 +66,7 @@ test.describe('the router', () => {
   });
 
   test('a link in the content opens another page', async ({ page, site }) => {
-    await page.goto(`${site.origin}/guides/configuration`);
+    await page.goto(`${site.origin}/guide/configuration`);
     await page.getByRole('main').getByRole('link', { name: 'content model', exact: true }).click();
     await expect.poll(() => where(page)).toBe('/docs/content-model');
     await expect(page.locator('main h1').first()).toBeFocused();
@@ -89,9 +89,24 @@ test.describe('the router', () => {
   });
 });
 
-test('a path without a page is a 404 from the server', async ({ site }) => {
-  const response = await fetch(`${site.origin}/docs/unknown`);
-  expect(response.status).toBe(404);
+test('a path without a page is a 404 that says so and leads back', async ({ page, site }) => {
+  const response = await page.goto(`${site.origin}/docs/unknown`);
+  expect(response?.status()).toBe(404);
+  await expect(page.locator('main h1')).toHaveText('Page not found');
+  await page.getByRole('link', { name: 'Go to the start page' }).click();
+  await expect.poll(() => where(page)).toBe('/');
+  await expect(page.locator('main h1')).toHaveText('YourSearch documentation');
+});
+
+test('every page carries the strict policy itself, for hosts without headers', async ({
+  page,
+  site,
+}) => {
+  await page.goto(`${site.origin}/`);
+  const policy = page.locator('head > meta[http-equiv="Content-Security-Policy"]');
+  await expect(policy).toHaveAttribute('content', STRICT_CSP);
+  // Before every script and stylesheet: it applies only to what comes after it.
+  expect(await policy.evaluate((meta) => meta.previousElementSibling === null)).toBe(true);
 });
 
 /**
@@ -170,9 +185,9 @@ test.describe('under the strict CSP', () => {
     await expect(page.locator('main h1').first()).toHaveText('YourSearch documentation');
     await page
       .getByRole('navigation', { name: 'Pages' })
-      .getByRole('link', { name: 'Theming' })
+      .getByRole('link', { name: 'Styling and theming' })
       .click();
-    await expect(page.locator('main h1').first()).toHaveText('Theming');
+    await expect(page.locator('main h1').first()).toHaveText('Styling and theming');
     await page.goto(`${site.origin}/reference/errors`);
     await expect(page.getByRole('table')).toBeVisible();
     expect(await page.evaluate(() => window.cspViolations)).toEqual([]);

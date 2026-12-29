@@ -1,8 +1,25 @@
 {
   "name": "yoursearch",
   "version": "0.0.0",
-  "private": true,
   "description": "The YourSearch command-line interface: init, build, validate, query, inspect.",
+  "keywords": [
+    "search",
+    "static-search",
+    "full-text-search",
+    "cli",
+    "markdown",
+    "mdx",
+    "documentation"
+  ],
+  "homepage": "https://github.com/Mahipkaushal/yoursearch/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/Mahipkaushal/yoursearch/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mahipkaushal/yoursearch.git",
+    "directory": "packages/cli"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -12,11 +29,17 @@
     "yoursearch": "./dist/bin.js"
   },
   "exports": {
+    "./schema.json": "./schema/yoursearch.config.schema.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "README.md"
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map",
+    "!dist/**/*.d.ts",
+    "schema",
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -b tsconfig.build.json",

@@ -7,9 +7,10 @@
  *   3. build-pages.ts       the page data, into public/pages/
  *   4. render-diagrams.ts   the Mermaid diagrams as SVG images, into public/diagrams/
  *                           (headless Chromium; without it, diagrams stay code)
- *   5. vite build           the site, into dist/ (public/ is copied in)
+ *   5. vite build           the site, into dist/ (public/ is copied in), or for a base path
+ *                           into dist-pages/<name>/ (DOCS_BASE, scripts/site-base.ts)
  *   6. route shells         dist/<route>/index.html for every page, so deep links work
- *                           without rewrite rules
+ *                           without rewrite rules, and dist/404.html for every other path
  *
  * Needs the workspace packages built first (`pnpm build` at the repository root).
  */
@@ -24,9 +25,10 @@ import { build as viteBuild } from 'vite';
 import { buildSite, writeSite, type BuiltSite } from './build-pages.ts';
 import { prepareContent } from './prepare-content.ts';
 import { attachDiagrams, mermaidSources, renderDiagrams } from './render-diagrams.ts';
+import { siteBase } from './site-base.ts';
 
 const exampleDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const DIST_DIR = join(exampleDir, 'dist');
+const { distDir: DIST_DIR } = siteBase();
 const require = createRequire(import.meta.url);
 
 function cliPath(): string {
@@ -37,9 +39,13 @@ function cliPath(): string {
   return cli;
 }
 
-/** Write dist/<route>/index.html for every page (dist/index.html serves `/`). */
+/**
+ * Write dist/<route>/index.html for every page (dist/index.html serves `/`), and dist/404.html,
+ * which GitHub Pages sends for every other path: the site then shows its own "Page not found".
+ */
 export function writeRouteShells(routes: readonly string[], dist: string = DIST_DIR): void {
   const shell = join(dist, 'index.html');
+  copyFileSync(shell, join(dist, '404.html'));
   for (const route of routes) {
     const target = join(dist, ...route.split('/').filter((part) => part !== ''), 'index.html');
     mkdirSync(dirname(target), { recursive: true });

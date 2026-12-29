@@ -9,19 +9,21 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { ClientState } from '@yoursearch/runtime-browser';
 import { useSearchClient } from '@yoursearch/ui/react';
 
+import { withBase } from './base.ts';
 import { DocPage } from './DocPage.tsx';
 import { PAGE_INDEX_PATH, SECTION_TITLES, type PageIndexEntry, type Section } from './page-data.ts';
 import { interceptLinks, useSiteLocation } from './router.ts';
 import { createSiteClient, SiteSearch, useClientState } from './search.tsx';
 import { ThemeSelect } from './theme.tsx';
 
-const SECTION_ORDER: readonly Section[] = ['guides', 'docs', 'packages', 'reference'];
+const SECTION_ORDER: readonly Section[] = ['guide', 'docs', 'packages', 'reference', 'about'];
 
 const SECTION_SUMMARIES: Readonly<Record<Section, string>> = {
-  guides: 'Install, configure, and style search on your own site.',
+  guide: 'Install, configure, style, and host search on your own site.',
   docs: 'How YourSearch is designed: architecture, content model, and decisions.',
   packages: 'The README of every package in the repository.',
   reference: 'The error codes of the browser client and the core.',
+  about: 'How this site is built, and how its own search works.',
 };
 
 type SiteIndex = readonly PageIndexEntry[] | 'loading' | 'error';
@@ -53,7 +55,7 @@ function PageList({
             return (
               <li key={page.route}>
                 <a
-                  href={page.route}
+                  href={withBase(page.route)}
                   className={
                     isCurrent
                       ? 'block rounded-md bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent'
@@ -122,7 +124,7 @@ function Home({ pages }: { readonly pages: readonly PageIndexEntry[] }): ReactNo
                 {inSection.map((page) => (
                   <li key={page.route}>
                     <a
-                      href={page.route}
+                      href={withBase(page.route)}
                       className="text-sm font-medium text-accent underline-offset-4 hover:underline"
                     >
                       {page.title}
@@ -148,7 +150,7 @@ function NotFound(): ReactNode {
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-fg">Page not found</h1>
       <p className="mt-4 text-muted">
         There is no page at this address.{' '}
-        <a href="/" className="font-medium text-accent underline underline-offset-4">
+        <a href={withBase('/')} className="font-medium text-accent underline underline-offset-4">
           Go to the start page
         </a>
         .
@@ -199,7 +201,7 @@ export function App(): ReactNode {
   const [index, setIndex] = useState<SiteIndex>('loading');
 
   useEffect(() => {
-    fetch(PAGE_INDEX_PATH)
+    fetch(withBase(PAGE_INDEX_PATH))
       .then(async (response) => {
         if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
         setIndex((await response.json()) as PageIndexEntry[]);
@@ -237,7 +239,7 @@ export function App(): ReactNode {
       </a>
       <header className="site-header sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-3 px-4 sm:gap-4 sm:px-6">
-          <a className="site-title flex items-center gap-2.5 text-fg" href="/">
+          <a className="site-title flex items-center gap-2.5 text-fg" href={withBase('/')}>
             <Logo />
             {/* Very narrow screens (WCAG 1.4.10 reflow at 320 CSS px): the logo alone; the
                 name stays the link's accessible name. */}

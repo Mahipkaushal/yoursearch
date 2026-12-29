@@ -118,6 +118,7 @@ describe('build: adversarial inputs (SECURITY_AND_PERFORMANCE 2.4, 3.1)', () => 
     expect(publication?.documents.map((d) => d.id).sort()).toEqual([
       'json:bom#/0',
       'json:records#/0',
+      'jsonmd:records#/0',
       'md:deep',
       'md:ok',
       'mdx:script',
@@ -131,17 +132,44 @@ describe('build: adversarial inputs (SECURITY_AND_PERFORMANCE 2.4, 3.1)', () => 
       'json data/records.json/2 INVALID',
       'json data/records.json/3 INVALID',
       'json data/syntax.json INVALID',
+      'jsonmd data-markdown/records.json/1 INVALID',
       'md content/binary.md NOT_TEXT',
       'md content/custom-tag.md INVALID',
       'md content/frontmatter-list.md INVALID',
       'md content/oversized.md FILE_TOO_LARGE',
+      'md content/too-complex.md INVALID',
       'md content/yaml-bomb.md INVALID',
+      'mdx content/expression-retries.mdx INVALID',
       'mdx content/invalid.mdx INVALID',
+      'mdx content/too-complex.mdx INVALID',
     ]);
     const codes = result.report.diagnostics.map((d) => d.code);
     expect(codes).toEqual(
-      expect.arrayContaining(['AST_DEPTH_EXCEEDED', 'MDX_SYNTAX_ERROR', 'JSON_FORBIDDEN_KEY']),
+      expect.arrayContaining([
+        'AST_DEPTH_EXCEEDED',
+        'MDX_SYNTAX_ERROR',
+        'JSON_FORBIDDEN_KEY',
+        'MARKDOWN_TOO_COMPLEX',
+      ]),
     );
+    // The parsing work budget (SECURITY_AND_PERFORMANCE 2.4): Markdown, MDX, and JSON records
+    // with `contentFormat: 'markdown'` are rejected with their line or JSON pointer (as warnings
+    // under this project's `onInvalid: 'skip'`; the next test fails the build with 'error').
+    const tooComplex = result.report.diagnostics
+      .filter((d) => d.code === 'MARKDOWN_TOO_COMPLEX')
+      .map(
+        (d) =>
+          `${d.level} ${d.location}${d.pointer ?? ''}${d.line === undefined ? '' : `:${String(d.line)}`}`,
+      )
+      .sort();
+    // expression-retries.mdx passes the pre-parse estimate; the in-parse MDX JavaScript budget
+    // rejects it at the start of its expression.
+    expect(tooComplex).toEqual([
+      'warning content/expression-retries.mdx:3',
+      'warning content/too-complex.md:5',
+      'warning content/too-complex.mdx:3',
+      'warning data-markdown/records.json/1',
+    ]);
     const mdxSyntax = result.report.diagnostics.find((d) => d.code === 'MDX_SYNTAX_ERROR');
     expect(mdxSyntax?.line).toEqual(expect.any(Number));
 
@@ -172,7 +200,12 @@ describe('build: adversarial inputs (SECURITY_AND_PERFORMANCE 2.4, 3.1)', () => 
     expect(second.ok).toBe(false);
     expect(second.status).toBe('failed');
     expect(second.report.diagnostics.filter((d) => d.level === 'error').map((d) => d.code)).toEqual(
-      expect.arrayContaining(['MDX_SYNTAX_ERROR', 'FRONTMATTER_INVALID', 'JSON_SYNTAX_ERROR']),
+      expect.arrayContaining([
+        'MDX_SYNTAX_ERROR',
+        'FRONTMATTER_INVALID',
+        'JSON_SYNTAX_ERROR',
+        'MARKDOWN_TOO_COMPLEX',
+      ]),
     );
     expect(snapshotDir(join(root, 'public', 'search'))).toEqual(before);
     expect((await readBuildReport(root))?.status).toBe('failed');
