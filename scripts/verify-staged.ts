@@ -13,6 +13,10 @@
  * from the summary of its `publish` job. Needs an npm login for `npm stage list` and
  * `npm stage download`, and the release tag in the clone.
  *
+ * The release workflow in that commit must be the one that was reviewed with this verifier. Only
+ * this script checks that, because every approval follows it, and the commit cannot change later.
+ * The checks after an approval may run with a newer verifier, whose workflow may be another one.
+ *
  * Every package must have exactly one pending staged version, the recorded one, whose tarball
  * is byte for byte the checked tarball and has complete, valid provenance for this release
  * (scripts/provenance/verify.ts). One failure blocks all seven. A successful stage run or a
@@ -32,6 +36,7 @@ import { readFileSync } from 'node:fs';
 import { isMain } from './main-module.ts';
 import { tarballProblems } from './package-manifest.ts';
 import {
+  assertReviewedWorkflow,
   assertVerifierCheckout,
   parseStageRecord,
   recordsFolder,
@@ -156,6 +161,7 @@ async function main(): Promise<void> {
   // this computer's clock and proves nothing about how fresh the answers are.
   const verifiedAt = new Date().toISOString();
   assertReleaseCommit(record.version, commit);
+  assertReviewedWorkflow(commit);
   const runProblems = await releaseRunProblems(record.runId, record.version, commit);
   if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
   await assertTrustedRootCurrent();

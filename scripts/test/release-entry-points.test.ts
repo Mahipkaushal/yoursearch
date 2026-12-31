@@ -443,6 +443,8 @@ beforeAll(() => {
   });
   writeFileSync(join(verifier, 'scripts', 'provenance', 'trusted-root.json'), trusted);
   writeFileSync(join(verifier, 'scripts', 'provenance', 'tuf-root.json'), tuf.root);
+  mkdirSync(join(verifier, dirname(RELEASE_WORKFLOW)), { recursive: true });
+  cpSync(join(root, RELEASE_WORKFLOW), join(verifier, RELEASE_WORKFLOW));
   writeFileSync(join(verifier, 'package.json'), '{"type":"module"}\n');
   writeFileSync(join(verifier, '.gitignore'), 'node_modules\n');
   writeFileSync(at('gitconfig'), '');
@@ -643,6 +645,39 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     expectBlocked(bytes, /the staged tarball is not the checked tarball/);
     expectBlocked(staging, /2 pending staged versions, expected exactly one/);
     expectBlocked(attempt, /identity: run is .*expected ".*attempts\/2"/);
+  });
+
+  it('refuses a release whose workflow is not the one reviewed with the verifier', async () => {
+    /** A clone at a verifier commit of its own, which differs in the release workflow. */
+    const differing = (name: string, change: (workflow: string) => void) => {
+      git(base, 'clone', '--quiet', at('github.git'), name);
+      git(at(name), 'switch', '--quiet', '--detach', reviewed);
+      change(at(name, RELEASE_WORKFLOW));
+      git(at(name), 'commit', '--quiet', '--all', '-m', 'another workflow');
+      return { clone: at(name), options: { verifier: git(at(name), 'rev-parse', 'HEAD') } };
+    };
+    const changed = differing('changed-workflow', (workflow) => {
+      writeFileSync(workflow, '# one more line\n', { flag: 'a' });
+    });
+    const without = differing('no-workflow', (workflow) => {
+      rmSync(workflow);
+    });
+    const [refused, missing, published] = await Promise.all([
+      verify('verify-staged', changed),
+      verify('verify-staged', without),
+      // After the approval, a newer verifier may come with a newer workflow.
+      verify('verify-published', {
+        ...changed,
+        options: { ...changed.options, 'approved-by': reviewed },
+      }),
+    ]);
+    expectRefused(
+      refused,
+      /release\.yml of the release is not the one that was reviewed with this verifier/,
+    );
+    expectRefused(missing, /this verifier has no \.github\/workflows\/release\.yml/);
+    expect(published.output).toMatch(/All seven published packages/);
+    expect(published.status).toBe(0);
   });
 
   it('writes the approval record only into an existing folder outside the clone', async () => {

@@ -458,9 +458,16 @@ describe('verify-published', () => {
       ['optionalDependencies', { 'left-pad': '1.3.0' }],
       ['peerDependencies', { react: '*' }],
       ['peerDependenciesMeta', { react: { optional: true } }],
+      ['dependenciesMeta', { '@yoursearch/core': { optional: true } }],
+      ['acceptDependencies', { '@yoursearch/core': '*' }],
       ['bundleDependencies', ['left-pad']],
       ['bin', { yoursearch: 'other.js' }],
+      ['directories', { bin: './other' }],
       ['engines', {}],
+      ['os', ['!win32']],
+      ['os', 'linux'],
+      ['cpu', ['x64']],
+      ['libc', ['glibc']],
       ['scripts', { postinstall: 'node other.js' }],
       ['name', '@yoursearch/core'],
       ['version', '0.1.1'],
@@ -472,10 +479,44 @@ describe('verify-published', () => {
     expect(await problems(6, { manifest: { ...genuine, hasInstallScript: true } })).toMatch(
       /install script/,
     );
+    expect(await problems(6, { manifest: { ...genuine, _hasShrinkwrap: true } })).toBe(
+      'the registry announces a shrinkwrap file that the tarball does not hold',
+    );
     // npm writes "./dist/bin.js" as "dist/bin.js", and the order of keys means nothing.
     const bytes = tarball({ 'package.json': '{"bin":{"a":"./a.js","b":"b.js"}}' });
     expect(registryManifestProblems({ bin: { b: 'b.js', a: 'a.js' } }, bytes)).toEqual([]);
     expect(registryManifestProblems(undefined, bytes)).toEqual([other('bin')]);
+  });
+
+  it('compares both ways: a restriction that the registry leaves out is another one too', () => {
+    const other = (field: string): string =>
+      `the registry serves another "${field}" than the tarball holds`;
+    const limits = { os: ['linux', '!win32'], cpu: ['x64'], libc: ['musl'] };
+    const bytes = tarball({ 'package.json': JSON.stringify(limits) });
+    expect(registryManifestProblems(limits, bytes)).toEqual([]);
+    expect(registryManifestProblems({}, bytes)).toEqual(['os', 'cpu', 'libc'].map(other));
+    expect(registryManifestProblems({ ...limits, os: ['linux'] }, bytes)).toEqual([other('os')]);
+  });
+
+  it('knows both spellings of the bundled dependencies, and what the registry adds itself', () => {
+    const problem = 'the registry serves another "bundleDependencies" than the tarball holds';
+    const plain = tarball({ 'package.json': '{}' });
+    const bundling = tarball({ 'package.json': '{"bundledDependencies":["b","a"]}' });
+    expect(registryManifestProblems({ bundleDependencies: ['a', 'b'] }, bundling)).toEqual([]);
+    expect(registryManifestProblems({ bundleDependencies: ['a'] }, bundling)).toEqual([problem]);
+    for (const served of [
+      { bundledDependencies: ['a'] },
+      // An empty first spelling must not hide the second one.
+      { bundleDependencies: [], bundledDependencies: ['a'] },
+      { bundleDependencies: true },
+    ]) {
+      expect(registryManifestProblems(served, plain)).toEqual([problem]);
+    }
+    // What the registry writes into every manifest, or into some, without a meaning.
+    const added = { _hasShrinkwrap: false, directories: {}, bundleDependencies: false };
+    expect(registryManifestProblems(added, plain)).toEqual([]);
+    const locked = tarball({ 'package.json': '{}', 'npm-shrinkwrap.json': '{}' });
+    expect(registryManifestProblems({ _hasShrinkwrap: true }, locked)).toEqual([]);
   });
 
   it('rejects anything that is still staged, and an answer that is no list', () => {

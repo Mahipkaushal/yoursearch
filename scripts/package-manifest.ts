@@ -244,10 +244,41 @@ export function tarballProblems(name: string, version: string, tarball: Uint8Arr
   );
 }
 
-/** The value with sorted keys. npm removes a leading "./" from the paths in `bin`. */
-function comparable(field: string, value: unknown): string {
-  const entries = Object.entries((value ?? {}) as Record<string, unknown>)
-    .map(([key, item]) =>
+/**
+ * The fields that npm, pnpm, or Yarn read from the registry's manifest, before they have the
+ * tarball, to decide what to install and whether to install it at all.
+ */
+const INSTALL_FIELDS = [
+  'dependencies',
+  'optionalDependencies',
+  'peerDependencies',
+  'peerDependenciesMeta',
+  'dependenciesMeta',
+  'acceptDependencies',
+  'bundleDependencies',
+  'bin',
+  'directories',
+  'engines',
+  'os',
+  'cpu',
+  'libc',
+  'scripts',
+] as const;
+
+/** The value with sorted keys. A field that is missing and an empty one mean the same. */
+function comparable(field: string, manifest: Record<string, unknown>): string {
+  let value = manifest[field] ?? {};
+  // Two spellings of one field. npm reads the first, and other clients also the second.
+  if (field === 'bundleDependencies') {
+    value = [manifest.bundleDependencies, manifest.bundledDependencies]
+      .flat()
+      .filter((item) => item !== undefined && item !== null && item !== false);
+    value = [...new Set(value as unknown[])].sort();
+  }
+  if (typeof value !== 'object') return JSON.stringify(value);
+  const entries = Object.entries(value)
+    // npm removes a leading "./" from the paths in `bin`.
+    .map(([key, item]: [string, unknown]) =>
       field === 'bin' && typeof item === 'string' ? [key, item.replace(/^\.\//, '')] : [key, item],
     )
     .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
@@ -256,28 +287,22 @@ function comparable(field: string, value: unknown): string {
 
 /**
  * Differences between the manifest that the registry serves for a version and the one in its
- * tarball. The publisher sends both, and npm installs dependencies by the registry's, so the
- * right bytes alone do not make a correct publication.
+ * tarball. The publisher sends both, and clients choose what to install by the registry's, so
+ * the right bytes alone do not make a correct publication.
  */
 export function registryManifestProblems(served: unknown, tarball: Uint8Array): string[] {
-  const text = readTarball(tarball).get('package.json')?.toString('utf8') ?? '{}';
+  const files = readTarball(tarball);
+  const text = files.get('package.json')?.toString('utf8') ?? '{}';
   const packed = JSON.parse(text) as Record<string, unknown>;
   const registry = (served ?? {}) as Record<string, unknown>;
-  const problems = ['name', 'version']
-    .filter((field) => registry[field] !== packed[field])
-    .concat(
-      [
-        'dependencies',
-        'optionalDependencies',
-        'peerDependencies',
-        'peerDependenciesMeta',
-        'bundleDependencies',
-        'bin',
-        'engines',
-        'scripts',
-      ].filter((field) => comparable(field, registry[field]) !== comparable(field, packed[field])),
-    )
-    .map((field) => `the registry serves another "${field}" than the tarball holds`);
+  const problems = [
+    ...['name', 'version'].filter((field) => registry[field] !== packed[field]),
+    ...INSTALL_FIELDS.filter((field) => comparable(field, registry) !== comparable(field, packed)),
+  ].map((field) => `the registry serves another "${field}" than the tarball holds`);
+  // The registry adds these two itself.
   if (registry.hasInstallScript === true) problems.push('the registry announces an install script');
+  if (Boolean(registry._hasShrinkwrap) && !files.has('npm-shrinkwrap.json')) {
+    problems.push('the registry announces a shrinkwrap file that the tarball does not hold');
+  }
   return problems;
 }

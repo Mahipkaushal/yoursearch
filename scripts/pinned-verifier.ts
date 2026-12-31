@@ -38,6 +38,7 @@ import {
   option,
   REGISTRY_OPTIONS,
   RELEASE_ORDER,
+  RELEASE_WORKFLOW,
   releaseRunProblems,
 } from './release-common.ts';
 
@@ -57,6 +58,27 @@ export function assertVerifierCheckout(verifier: string, release: string): void 
   if (head !== verifier) throw new Error(`this verifier is at ${head}, expected ${verifier}`);
   const changes = git('status', '--porcelain', '--untracked-files=normal');
   if (changes !== '') throw new Error(`this verifier has local changes:\n${changes}`);
+}
+
+/**
+ * Require that the release workflow in the release commit is, byte for byte, the one at the
+ * verifier's own commit, which was reviewed with it. The provenance names the commit from which
+ * the workflow ran, but not what the workflow does there. A changed one needs a review first,
+ * and then a verifier commit that contains it (RELEASING.md, "The verifier clone").
+ *
+ * This covers that one file. It says nothing about the scripts and sources of the release that
+ * the workflow builds and runs: somebody has to read those changes.
+ */
+export function assertReviewedWorkflow(release: string): void {
+  const [reviewed, released] = ['HEAD', release].map((commit) =>
+    git('ls-tree', '--full-tree', commit, '--', RELEASE_WORKFLOW),
+  );
+  if (reviewed === '') throw new Error(`this verifier has no ${RELEASE_WORKFLOW}`);
+  if (released !== reviewed) {
+    throw new Error(
+      `${RELEASE_WORKFLOW} of the release is not the one that was reviewed with this verifier. See RELEASING.md, "The verifier clone".`,
+    );
+  }
 }
 
 /**
