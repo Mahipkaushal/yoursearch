@@ -662,22 +662,44 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     const without = differing('no-workflow', (workflow) => {
       rmSync(workflow);
     });
-    const [refused, missing, published] = await Promise.all([
-      verify('verify-staged', changed),
-      verify('verify-staged', without),
-      // After the approval, a newer verifier may come with a newer workflow.
+    // The pinned verifier, in a clone that also holds the commit with the other workflow.
+    git(base, 'clone', '--quiet', changed.clone, 'changed-workflow-seen');
+    git(at('changed-workflow-seen'), 'switch', '--quiet', '--detach', reviewed);
+    git(at('changed-workflow-seen'), 'update-ref', 'refs/remotes/origin/main', release);
+    /** A record that names that verifier, although it cannot have passed there. */
+    const recorded = ({ clone, options }: ReturnType<typeof differing>): Scenario => ({
+      clone,
+      options,
+      approval: (approval) => Object.assign(approval, { verifier: options.verifier }),
+    });
+    await expectAllRefuse(
+      recorded(changed),
+      /release\.yml of the release is not the one that was reviewed with the verifier [0-9a-f]{40}/,
+    );
+    await expectAllRefuse(
+      recorded(without),
+      /the verifier [0-9a-f]{40} has no \.github\/workflows\/release\.yml/,
+    );
+
+    // After the approval, a newer verifier may come with a newer workflow. What counts is the one
+    // that was reviewed with the verifier of the record, whichever of the two runs.
+    const [newer, older] = await Promise.all([
       verify('verify-published', {
         ...changed,
         options: { ...changed.options, 'approved-by': reviewed },
       }),
+      verify('verify-published', {
+        clone: at('changed-workflow-seen'),
+        approval: (approval) => Object.assign(approval, { verifier: changed.options.verifier }),
+        options: { 'approved-by': changed.options.verifier },
+      }),
     ]);
+    expect(newer.output).toMatch(/All seven published packages/);
+    expect(newer.status).toBe(0);
     expectRefused(
-      refused,
-      /release\.yml of the release is not the one that was reviewed with this verifier/,
+      older,
+      new RegExp(`is not the one that was reviewed with the verifier ${changed.options.verifier}`),
     );
-    expectRefused(missing, /this verifier has no \.github\/workflows\/release\.yml/);
-    expect(published.output).toMatch(/All seven published packages/);
-    expect(published.status).toBe(0);
   });
 
   it('writes the approval record only into an existing folder outside the clone', async () => {
@@ -976,13 +998,25 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
   });
 
   it('accepts a record by another verifier only when the maintainer names it', async () => {
-    const other = 'd'.repeat(40);
-    const { status, output } = await verify('verify-published', {
-      approval: (approval) => Object.assign(approval, { verifier: other }),
-      options: { 'approved-by': other },
-    });
-    expect(output).toMatch(new RegExp(`^Record .* by commit ${other}$`, 'm'));
-    expect(status).toBe(0);
+    git(base, 'clone', '--quiet', at('github.git'), 'newer-verifier');
+    const clone = at('newer-verifier');
+    git(clone, 'switch', '--quiet', '--detach', reviewed);
+    git(clone, 'commit', '--quiet', '--allow-empty', '-m', 'newer verifier');
+    const options = { verifier: git(clone, 'rev-parse', 'HEAD') };
+    const unknown = 'd'.repeat(40);
+    const [unnamed, named, missing] = await Promise.all([
+      verify('verify-published', { clone, options }),
+      verify('verify-published', { clone, options: { ...options, 'approved-by': reviewed } }),
+      // One that the clone does not hold: nobody can say which workflow was reviewed with it.
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { verifier: unknown }),
+        options: { 'approved-by': unknown },
+      }),
+    ]);
+    expectRefused(unnamed, new RegExp(`by verifier ${reviewed}, expected ${options.verifier}`));
+    expect(named.output).toMatch(new RegExp(`^Record .* by commit ${reviewed}$`, 'm'));
+    expect(named.status).toBe(0);
+    expectRefused(missing, /git .*ls-tree .*d{40}/);
   });
 });
 

@@ -62,21 +62,25 @@ export function assertVerifierCheckout(verifier: string, release: string): void 
 
 /**
  * Require that the release workflow in the release commit is, byte for byte, the one at the
- * verifier's own commit, which was reviewed with it. The provenance names the commit from which
+ * commit of `verifier`, which was reviewed with it. The provenance names the commit from which
  * the workflow ran, but not what the workflow does there. A changed one needs a review first,
  * and then a verifier commit that contains it (RELEASING.md, "The verifier clone").
+ *
+ * Every check requires this itself. An approval record is a plain file, so it is no proof that
+ * verify-staged.ts ran. `verifier` is the one that checked the stagings, and not always the one
+ * that runs now: a newer one may come with a newer workflow.
  *
  * This covers that one file. It says nothing about the scripts and sources of the release that
  * the workflow builds and runs: somebody has to read those changes.
  */
-export function assertReviewedWorkflow(release: string): void {
-  const [reviewed, released] = ['HEAD', release].map((commit) =>
+export function assertReviewedWorkflow(release: string, verifier: string): void {
+  const [reviewed, released] = [verifier, release].map((commit) =>
     git('ls-tree', '--full-tree', commit, '--', RELEASE_WORKFLOW),
   );
-  if (reviewed === '') throw new Error(`this verifier has no ${RELEASE_WORKFLOW}`);
+  if (reviewed === '') throw new Error(`the verifier ${verifier} has no ${RELEASE_WORKFLOW}`);
   if (released !== reviewed) {
     throw new Error(
-      `${RELEASE_WORKFLOW} of the release is not the one that was reviewed with this verifier. See RELEASING.md, "The verifier clone".`,
+      `${RELEASE_WORKFLOW} of the release is not the one that was reviewed with the verifier ${verifier}. See RELEASING.md, "The verifier clone".`,
     );
   }
 }
@@ -237,8 +241,9 @@ export interface RecordedRelease {
 
 /**
  * What must hold before a package is compared with the approval record: the pinned checkout, a
- * complete record for `--commit`, the tag, the release run, and a current trusted root. The
- * record must be by the verifier `writtenBy`, which is this one unless the caller names another.
+ * complete record for `--commit`, the tag, the reviewed release workflow, the release run, and a
+ * current trusted root. The record must be by the verifier `writtenBy`, which is this one unless
+ * the caller names another. That one's commit must be in the clone.
  */
 export async function recordedRelease(writtenBy?: string): Promise<RecordedRelease> {
   const commit = commitId(option('commit'), '--commit');
@@ -257,6 +262,7 @@ export async function recordedRelease(writtenBy?: string): Promise<RecordedRelea
     throw new Error(`the approval record is by verifier ${approval.verifier}, expected ${author}`);
   }
   assertReleaseCommit(version, commit);
+  assertReviewedWorkflow(commit, approval.verifier);
   const runProblems = await releaseRunProblems(runId, version, commit);
   if (runProblems.length > 0) throw new Error(runProblems.join('\n'));
   await assertTrustedRootCurrent();

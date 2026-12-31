@@ -440,11 +440,17 @@ describe('verify-published', () => {
     expect(found).toMatch(/the published tarball is not the recorded tarball$/);
   });
 
-  it('rejects a newer version, but not older ones or prereleases', async () => {
-    for (const other of ['0.1.1', '0.2.0', '1.0.0', '0.10.0']) {
+  it('rejects a newer version, a prerelease included, but not older ones', async () => {
+    const newer = ['0.1.1', '0.2.0', '1.0.0', '0.10.0'];
+    const prereleases = ['0.1.1-beta.0', '0.1.1-rc.1', '0.2.0-beta.1', '1.0.0-0', '0.1.1-x-y.1'];
+    // Not a version that npm accepts, so nothing shows that it is older.
+    const others = ['0.1', '0.1.0.1', 'v0.0.9', '0.0.9+build', '', '0.1.9007199254740993'];
+    for (const other of [...newer, ...prereleases, ...others]) {
       expect(await problems(0, { others: [other] })).toBe(`there is a newer version: ${other}`);
     }
-    expect(await problems(0, { others: ['0.0.9', '0.0.10', '0.2.0-beta.1'] })).toBe('');
+    const older = ['0.0.9', '0.0.10', '0.0.0-stage', '0.0.0-bootstrap.0', '0.0.9-rc.1'];
+    // A prerelease of a version comes before that version.
+    expect(await problems(0, { others: [...older, '0.1.0-beta.1'] })).toBe('');
   });
 
   it('rejects a registry manifest that is not the one in the tarball', async () => {
