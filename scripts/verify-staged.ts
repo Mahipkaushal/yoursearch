@@ -16,11 +16,12 @@
  * The release workflow in that commit must be the one that was reviewed with this verifier. The
  * checks after an approval require that too, for the verifier that wrote the record.
  *
- * Every package must have exactly one pending staged version, the recorded one, whose tarball
- * is byte for byte the checked tarball and has complete, valid provenance for this release
+ * npm must list exactly one staging of every package, the recorded one, whose tarball is byte
+ * for byte the checked tarball and has complete, valid provenance for this release
  * (scripts/provenance/verify.ts). One failure blocks all seven. A successful stage run or a
  * visible attestation is not enough. The result holds for the printed stage ids only, at the
- * printed time.
+ * printed time. npm's own word for the state of a staging is printed but not interpreted, because
+ * its values are not documented: a pass does not say that npm is ready for the approval.
  *
  * Every pass writes a new approval record into the folder `--save-to`, named by version and
  * time. It never replaces an older one: that one may be what an authorization was based on.
@@ -71,6 +72,8 @@ import {
 export interface StagedCheck {
   readonly name: string;
   readonly stageId: string;
+  /** What npm calls the state of the staging, when it lists one. */
+  readonly npmStatus: string | null;
   /** Of the downloaded tarball, when it could be downloaded. */
   readonly integrity: string | undefined;
   readonly logIndex: number;
@@ -93,15 +96,17 @@ export async function checkStaging(
   fetcher: typeof fetch = fetch,
 ): Promise<StagedCheck> {
   const problems: string[] = [];
+  let npmStatus: string | null = null;
   let integrity: string | undefined;
   let signedAt: Date | undefined;
   try {
     const items = staged.list(name);
-    const pending = Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
-    if (pending.length !== 1) {
-      problems.push(`${String(pending.length)} pending staged versions, expected exactly one`);
+    const listed = Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
+    if (listed.length !== 1) {
+      problems.push(`npm lists ${String(listed.length)} stagings, expected exactly one`);
     }
-    const [item] = pending;
+    const [item] = listed;
+    if (typeof item?.status === 'string') npmStatus = item.status;
     const staging = { id: stageId, packageName: name, version, tag: 'latest' };
     for (const [key, value] of Object.entries(staging)) {
       if (item !== undefined && item[key] !== value) {
@@ -121,7 +126,7 @@ export async function checkStaging(
   } catch (error) {
     problems.push((error as Error).message);
   }
-  return { name, stageId, integrity, logIndex, signedAt, problems };
+  return { name, stageId, npmStatus, integrity, logIndex, signedAt, problems };
 }
 
 export async function verifyStaged(
@@ -172,12 +177,13 @@ async function main(): Promise<void> {
   console.log(`Verifier  commit ${verifier}`);
   console.log(`Time      ${verifiedAt}, by the clock of this computer`);
   const checks = await verifyStaged(digests, record, commit, stagedOnNpm, loadTrustedRoot());
-  for (const { name, stageId, integrity, logIndex, signedAt, problems } of checks) {
+  for (const { name, stageId, npmStatus, integrity, logIndex, signedAt, problems } of checks) {
     console.log(`\n${name}: ${problems.length === 0 ? 'verified' : 'REJECTED'}`);
     for (const problem of problems) console.log(`  ${problem}`);
     console.log(`  stage id   ${stageId}`);
     console.log(`  integrity  ${integrity ?? 'unknown'}`);
     console.log(`  log index  ${String(logIndex)}, signed ${signedAt?.toISOString() ?? 'unknown'}`);
+    console.log(`  on npm     ${npmStatus === null ? 'no status' : JSON.stringify(npmStatus)}`);
   }
   if (checks.some((check) => check.problems.length > 0)) {
     console.log('\nBLOCKED: approve none of the seven packages. See RELEASING.md, "Recovery".');
