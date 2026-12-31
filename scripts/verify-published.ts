@@ -16,7 +16,9 @@
  * `latest`, with the manifest that its tarball holds, and with the provenance attestation that
  * was logged for the recorded staging. That attestation passes the same complete verification as
  * before the approval (scripts/provenance/verify.ts). Nothing of the package may be left in
- * staging, and no newer version may exist. Anything that cannot be established is a failure.
+ * staging, and no newer version may exist, not even a prerelease. Anything that cannot be
+ * established is a failure. The release workflow must be the one that was reviewed with the
+ * verifier that wrote the record: that record is a plain file, and proves no earlier check.
  *
  * It installs nothing and runs nothing of the release. That the packages install and work is
  * tested separately (check-published-install.ts), and says nothing about where they come from.
@@ -52,11 +54,16 @@ export async function get(url: string, fetcher: typeof fetch): Promise<Response>
   return response;
 }
 
-/** Whether `version` is a release version after `than`. */
+/**
+ * Whether `version` comes after the release version `than`. A prerelease counts too, because this
+ * project publishes none. (One of `than` itself, such as 0.1.0-beta.1 for 0.1.0, comes before it.)
+ * A version of another form counts as newer: nothing shows that it is older.
+ */
 export function isNewer(version: string, than: string): boolean {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const release = /^(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?$/.exec(version)?.[1];
+  if (release === undefined) return true;
   const parts = (text: string): number[] => text.split('.').map(Number);
-  const [a, b] = [parts(version), parts(than)];
+  const [a, b] = [parts(release), parts(than)];
   const index = a.findIndex((part, i) => part !== b[i]);
   return index !== -1 && (a[index] ?? 0) > (b[index] ?? 0);
 }

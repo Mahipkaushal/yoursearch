@@ -2,6 +2,8 @@
 
 *Record for M5 S3, 2026-12-31. The findings were checked by Claude Code, which wrote the scripts, for the maintainer. The complete report is at the end.*
 
+*Updated on the same day: a [second review](./M5_S3_AI_REVIEW_2.md) of the changed commit is done. It corrects one statement in section 3, and the maintainer has decided on finding 1.*
+
 | | |
 | --- | --- |
 | Reviewer | OpenAI ChatGPT, GPT-6, by its own statement. It is no person, and no person has reviewed the verifier |
@@ -15,7 +17,7 @@
 
 | # | Finding | Severity in the report | Our check | Outcome |
 | --- | --- | --- | --- | --- |
-| 1 | No TUF rollback protection between runs | Medium, known | Right, and as documented | **Open: the maintainer's decision** (U-15, decision 3). Nothing was changed |
+| 1 | No TUF rollback protection between runs | Medium, known | Right, and as documented | Nothing was changed. **Accepted by the maintainer** as a risk of the first release, after this record was written (U-15, decision 3) |
 | 2 | No script can force the authorization and the assessment before an approval | High, known | Right. The approval happens on npm, where no script of ours takes part | No change. The gates of the runbook stay procedural, and are described so |
 | 3 | npm's answers to an approval can be ambiguous | High, known | Right, and as documented in the [evidence note](./M5_S3_NPM_STAGE_EVIDENCE.md) | No change. The strict quarantine stays |
 | 4 | `os`, `cpu`, and `libc` of the published manifest are not compared | Medium, new | **Confirmed by running it** | **Fixed** (section 2) |
@@ -45,7 +47,7 @@ Package managers choose what to install by the registry's copy of the manifest, 
 **What was changed:**
 
 - `verify-staged.ts` stops if `release.yml` in the release commit is not byte for byte the file at the pinned verifier commit. It stops before it asks npm anything, and writes no record. So the workflow is part of what a review of the verifier covers.
-- The checks after an approval do not repeat this. They need the record that `verify-staged.ts` wrote for the same commit. A newer verifier may have to check an older release, and may then contain a newer workflow.
+- The checks after an approval do not repeat this. *Changed after the second review: they do now, for the verifier that the record names.* They need the record that `verify-staged.ts` wrote for the same commit. A newer verifier may have to check an older release, and may then contain a newer workflow.
 - `RELEASING.md` includes `.github/workflows` in the comparison, and asks for it before the release is merged.
 
 **What it costs:** every change of `release.yml`, also an update of an action by Dependabot, needs a review and a new pin before the next release.
