@@ -11,6 +11,8 @@
 
 *Updated 2026-12-30: the state of npm, instructions for an AI tool (section 4), and a cross-check that was done since (section 5). The commit is the same.*
 
+*Updated 2026-12-31: a review by this brief is done, and it led to changes ([record](./M5_S3_AI_REVIEW.md)). This brief stays as it was used. It does not cover the changed scripts.*
+
 Please review exactly this commit and name its full id in your report. The commit that the last review covered was never recorded, so that review cannot be counted for any commit. Please treat nothing as already reviewed.
 
 **Who wrote this.** The code, its tests, the documents, and this brief were written by Claude Code for the maintainer. The project's records say that both earlier reviews were also done by instances of Claude Code. No audit by anyone else is recorded.
