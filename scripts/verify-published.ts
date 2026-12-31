@@ -48,8 +48,9 @@ export interface ExpectedPackage {
   readonly logIndex: number | undefined;
 }
 
+/** GET an address of the registry. A redirect is an error: it could lead to any other address. */
 export async function get(url: string, fetcher: typeof fetch): Promise<Response> {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(60_000) });
+  const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`${url}: HTTP ${String(response.status)}`);
   return response;
 }

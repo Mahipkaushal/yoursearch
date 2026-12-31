@@ -261,6 +261,31 @@ describe('check-packages: tarballs and closures', () => {
     expect(entries.get(long.replace('package/', ''))?.toString()).toBe('export {};');
   });
 
+  it('rejects a damaged archive, and always comes to an end', () => {
+    const entry = (size: string, body = ''): Buffer => {
+      const block = Buffer.alloc(512);
+      block.write('package/a.js', 0);
+      block.write(size, 124);
+      block.write('0', 156);
+      return gzipSync(Buffer.concat([block, Buffer.from(body)]));
+    };
+    const block = 'x'.repeat(512);
+    for (const size of ['00000000003', '3', '     3 ', '000000003 \0']) {
+      expect(readTarball(entry(size, block)).get('a.js')?.toString(), size).toBe('xxx');
+    }
+    // The first one led back to the same entry, again and again.
+    for (const size of ['-1001', '-1', '', '8', '0x10', '1e1', '1 1', '\u0080\0\0\u0001']) {
+      expect(() => readTarball(entry(size, block)), size).toThrow(/without a valid size/);
+    }
+    expect(() => readTarball(entry('1001', block))).toThrow(/ends within an entry/);
+    expect(() => readTarball(entry('77777777777', block))).toThrow(/ends within an entry/);
+    expect(() => readTarball(entry('3', 'xxx'))).toThrow(/ends within an entry/);
+    // 65 MiB of zeros are a few kilobytes on the way.
+    const bomb = gzipSync(Buffer.alloc(65 * 1024 * 1024));
+    expect(bomb.length).toBeLessThan(100_000);
+    expect(() => readTarball(bomb)).toThrow(/larger than/);
+  });
+
   it('installs each package with its internal dependencies and peers only', () => {
     const manifests = new Map([
       ['@yoursearch/core', {}],

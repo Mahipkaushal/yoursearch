@@ -99,9 +99,15 @@ export const PUBLISHED: readonly PublishedPackage[] = [
   },
 ];
 
-/** Entries of a gzipped tar archive (ustar, with pax extended headers), path -> bytes. */
+/** The most that a tarball may unpack to. The packages are far smaller. */
+const MAX_UNPACKED = 64 * 1024 * 1024;
+
+/**
+ * Entries of a gzipped tar archive (ustar, with pax extended headers), path -> bytes. A damaged
+ * one is an error. The registry may send anything, and it must not keep this from ending.
+ */
 export function readTarball(gzipped: Uint8Array): Map<string, Buffer> {
-  const data = gunzipSync(gzipped);
+  const data = gunzipSync(gzipped, { maxOutputLength: MAX_UNPACKED });
   const entries = new Map<string, Buffer>();
   const text = (start: number, length: number): string => {
     const raw = data.subarray(start, start + length);
@@ -113,11 +119,14 @@ export function readTarball(gzipped: Uint8Array): Map<string, Buffer> {
   while (offset + 512 <= data.length) {
     if (data.subarray(offset, offset + 512).every((byte) => byte === 0)) break;
     const name = text(offset, 100);
-    const size = Number.parseInt(text(offset + 124, 12).trim() || '0', 8);
+    const digits = /^ *([0-7]+) *$/.exec(text(offset + 124, 12))?.[1];
+    if (digits === undefined) throw new Error('the tarball has an entry without a valid size');
+    const size = Number.parseInt(digits, 8);
     const type = text(offset + 156, 1);
     const prefix = text(offset + 345, 155);
     const body = data.subarray(offset + 512, offset + 512 + size);
     offset += 512 + Math.ceil(size / 512) * 512;
+    if (offset > data.length) throw new Error('the tarball ends within an entry');
     if (type === 'x') {
       const match = /\d+ path=([^\n]*)\n/.exec(body.toString('utf8'));
       paxPath = match?.[1];

@@ -1,4 +1,7 @@
 /** The checks before (verify-staged) and after (verify-published) the npm approval. */
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { describe, expect, it } from 'vitest';
 
 import { installedProblems, installOptions } from '../check-published-install.ts';
@@ -23,7 +26,7 @@ import {
   tarballName,
   type ReleaseDigests,
 } from '../release-common.ts';
-import { leftoverProblems, publishedProblems } from '../verify-published.ts';
+import { get, leftoverProblems, publishedProblems } from '../verify-published.ts';
 import { verifyStaged } from '../verify-staged.ts';
 import { manifest as manifestOf, tarball } from './helpers/release.ts';
 import { SIGNED_AT, TestSigstore, type Evidence, type Forgery } from './helpers/sigstore.ts';
@@ -120,6 +123,7 @@ describe('verify-staged', () => {
       RELEASE_ORDER.map((name, index) => ({
         name,
         stageId: stageId(index),
+        npmStatus: null,
         integrity: integrityOf(at(tarballs, index)),
         logIndex: FIRST_LOG_INDEX + index,
         signedAt: SIGNED_AT,
@@ -133,7 +137,7 @@ describe('verify-staged', () => {
     expect(other.yoursearch?.join()).toMatch(/^identity: run is .*attempts\/2"$/);
   });
 
-  it('rejects another tarball, a missing staging, and an extra pending version', async () => {
+  it('rejects another tarball, a missing staging, and an extra one', async () => {
     const other = staged({
       download: (id) => (id.endsWith('2') ? Buffer.from('x') : at(tarballs, Number(id.at(-1)))),
     });
@@ -142,7 +146,9 @@ describe('verify-staged', () => {
     expect(swapped).toMatch(/not the checked tarball/);
     expect(swapped).toMatch(/statement: /);
 
-    expect((await problems(staged({ list: () => [] }))).yoursearch?.join()).toMatch(/^0 pending/);
+    expect((await problems(staged({ list: () => [] }))).yoursearch?.join()).toMatch(
+      /^npm lists 0 stagings, expected exactly one/,
+    );
     const extra = staged({ list: (name) => [...(staged().list(name) as unknown[]), item(0)] });
     expect(Object.keys(await problems(extra))).toHaveLength(7);
   });
@@ -443,7 +449,8 @@ describe('verify-published', () => {
   it('rejects a newer version, a prerelease included, but not older ones', async () => {
     const newer = ['0.1.1', '0.2.0', '1.0.0', '0.10.0'];
     const prereleases = ['0.1.1-beta.0', '0.1.1-rc.1', '0.2.0-beta.1', '1.0.0-0', '0.1.1-x-y.1'];
-    // Not a version that npm accepts, so nothing shows that it is older.
+    // Nothing that npm stores: it accepts no such version, or publishes it without the "v" or the
+    // build metadata. So nothing shows what it is, and that includes that it is older.
     const others = ['0.1', '0.1.0.1', 'v0.0.9', '0.0.9+build', '', '0.1.9007199254740993'];
     for (const other of [...newer, ...prereleases, ...others]) {
       expect(await problems(0, { others: [other] })).toBe(`there is a newer version: ${other}`);
@@ -451,6 +458,33 @@ describe('verify-published', () => {
     const older = ['0.0.9', '0.0.10', '0.0.0-stage', '0.0.0-bootstrap.0', '0.0.9-rc.1'];
     // A prerelease of a version comes before that version.
     expect(await problems(0, { others: [...older, '0.1.0-beta.1'] })).toBe('');
+  });
+
+  it('follows no redirect, which could lead to any address', async () => {
+    const asked: string[] = [];
+    const serve = async (answer: RequestListener) => {
+      const server = createServer((request, response) => {
+        asked.push(request.url ?? '');
+        answer(request, response);
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      return { server, url: `http://127.0.0.1:${String(port)}` };
+    };
+    const inside = await serve((_, response) => response.end('{}'));
+    const registry = await serve((_, response) => {
+      response.writeHead(302, { location: `${inside.url}/inside` }).end();
+    });
+    try {
+      expect(await (await get(`${inside.url}/direct`, fetch)).text()).toBe('{}');
+      await expect(get(`${registry.url}/package`, fetch)).rejects.toThrow(/fetch failed/);
+      expect(asked).toEqual(['/direct', '/package']);
+    } finally {
+      for (const { server } of [inside, registry]) {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    }
   });
 
   it('rejects a registry manifest that is not the one in the tarball', async () => {

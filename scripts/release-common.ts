@@ -138,6 +138,7 @@ export async function githubApi(path: string, fetcher: typeof fetch = fetch): Pr
       accept: 'application/vnd.github+json',
       ...(token === undefined || token === '' ? {} : { authorization: `Bearer ${token}` }),
     },
+    redirect: 'error',
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`GitHub API ${path}: HTTP ${String(response.status)}`);

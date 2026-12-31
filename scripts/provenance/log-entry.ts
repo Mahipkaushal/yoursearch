@@ -129,6 +129,7 @@ export async function fetchLogEntry(
   try {
     const response = await fetcher(`${LOG_API}?logIndex=${String(logIndex)}`, {
       headers: { accept: 'application/json' },
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);

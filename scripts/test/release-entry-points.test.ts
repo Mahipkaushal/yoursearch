@@ -86,15 +86,16 @@ let digests: ReleaseDigests = { version: VERSION, packages: [] };
 let tuf = new TestRepository(Buffer.alloc(0));
 
 /**
- * In the place of fetch: only recorded answers, and an error for any other address. And a clock
- * that moves on by a second with each request, and otherwise stands still.
+ * In the place of fetch: only recorded answers, and an error for any other address, and for a
+ * request that would follow a redirect. And a clock that moves on by a second with each request, and otherwise stands still.
  */
 const NETWORK = `
 import { appendFileSync, readFileSync } from 'node:fs';
 const answers = JSON.parse(readFileSync(process.env.TEST_ANSWERS, 'utf8'));
 let now = Number(process.env.TEST_NOW);
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, options) => {
   now += 1000;
+  if (options?.redirect !== 'error') throw new Error('a redirect would be followed from ' + url);
   const answer = answers[url];
   if (answer === undefined) throw new Error('no answer recorded for ' + url);
   if (answer.base64 !== undefined) return new Response(Buffer.from(answer.base64, 'base64'));
@@ -528,12 +529,13 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
       const block = output
         .slice(output.indexOf(`\n${name}: verified\n`))
         .split('\n')
-        .slice(1, 5);
+        .slice(1, 6);
       expect(block).toEqual([
         `${name}: verified`,
         `  stage id   ${stageId(index)}`,
         `  integrity  ${integrity}`,
         `  log index  ${String(FIRST_LOG_INDEX + index)}, signed ${SIGNED_AT}`,
+        '  on npm     no status',
       ]);
     }
     // What was printed is also what the check after the approval will require.
@@ -572,8 +574,8 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
     const { status, output, approved, recordFile } = await verify('verify-staged');
     const { verifiedAt } = JSON.parse(approved ?? '') as ApprovalRecord;
     // All of it, so that nothing can be added that sounds like a permission.
-    const last = `  log index  ${String(FIRST_LOG_INDEX + 6)}, signed ${SIGNED_AT}\n`;
-    expect(output.slice(output.indexOf(last) + last.length)).toBe(
+    const last = '  on npm     no status\n';
+    expect(output.slice(output.lastIndexOf(last) + last.length)).toBe(
       [
         '',
         'All seven staged packages of 0.1.0 passed every check.',
@@ -588,6 +590,26 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
       ].join('\n'),
     );
     expect(status).toBe(0);
+  });
+
+  it('shows what npm calls the state of a staging, and reads nothing into it', async () => {
+    const result = await verify('verify-staged', {
+      npm: (state) => {
+        for (const [index, status] of ['validating', 'approved', 'a\nb', 7].entries()) {
+          Object.assign(state.staged[RELEASE_ORDER[index] ?? '']?.[0] ?? {}, { status });
+        }
+      },
+    });
+    expect(result.output.match(/^ {2}on npm .*$/gm)).toEqual([
+      '  on npm     "validating"',
+      '  on npm     "approved"',
+      '  on npm     "a\\nb"',
+      ...Array<string>(4).fill('  on npm     no status'),
+    ]);
+    expect(result.output).toMatch(/All seven staged packages of 0\.1\.0 passed every check\./);
+    expect(result.status).toBe(0);
+    // It may change between two checks, whose records must be equal except for the time.
+    expect(result.approved).not.toMatch(/validating|npmStatus/);
   });
 
   it('keeps every record: a later pass adds one, and none is ever replaced', async () => {
@@ -643,7 +665,7 @@ describe.concurrent('verify-staged.ts, as a program', { timeout: TIMEOUT }, () =
       verify('verify-staged', { runAttempt: 2 }),
     ]);
     expectBlocked(bytes, /the staged tarball is not the checked tarball/);
-    expectBlocked(staging, /2 pending staged versions, expected exactly one/);
+    expectBlocked(staging, /npm lists 2 stagings, expected exactly one/);
     expectBlocked(attempt, /identity: run is .*expected ".*attempts\/2"/);
   });
 
@@ -1004,19 +1026,28 @@ describe.concurrent('verify-published.ts, as a program', { timeout: TIMEOUT }, (
     git(clone, 'commit', '--quiet', '--allow-empty', '-m', 'newer verifier');
     const options = { verifier: git(clone, 'rev-parse', 'HEAD') };
     const unknown = 'd'.repeat(40);
-    const [unnamed, named, missing] = await Promise.all([
+    // The files of the release, with its own workflow, but no commit that anyone could review.
+    const tree = git(verifier, 'rev-parse', `${release}^{tree}`);
+    const tag = git(verifier, 'rev-parse', `refs/tags/v${VERSION}`);
+    const byRecord = (id: string) =>
+      verify('verify-published', {
+        approval: (approval) => Object.assign(approval, { verifier: id }),
+        options: { 'approved-by': id },
+      });
+    const [unnamed, named, missing, bareTree, tagObject] = await Promise.all([
       verify('verify-published', { clone, options }),
       verify('verify-published', { clone, options: { ...options, 'approved-by': reviewed } }),
       // One that the clone does not hold: nobody can say which workflow was reviewed with it.
-      verify('verify-published', {
-        approval: (approval) => Object.assign(approval, { verifier: unknown }),
-        options: { 'approved-by': unknown },
-      }),
+      byRecord(unknown),
+      byRecord(tree),
+      byRecord(tag),
     ]);
     expectRefused(unnamed, new RegExp(`by verifier ${reviewed}, expected ${options.verifier}`));
     expect(named.output).toMatch(new RegExp(`^Record .* by commit ${reviewed}$`, 'm'));
     expect(named.status).toBe(0);
-    expectRefused(missing, /git .*ls-tree .*d{40}/);
+    expectRefused(missing, /git .*cat-file .*d{40}/);
+    expectRefused(bareTree, new RegExp(`the verifier ${tree} is a tree, not a commit`));
+    expectRefused(tagObject, new RegExp(`the verifier ${tag} is a tag, not a commit`));
   });
 });
 
@@ -1313,7 +1344,7 @@ describe.concurrent('a partly approved release', { timeout: TIMEOUT }, () => {
     expectStopped(bytes, name, 'staged', /the staged tarball is not the checked tarball/);
     expectStopped(provenance, name, 'staged', /the attestation signature is invalid/);
     expectStopped(another, name, 'staged', /staged id is .*0009, expected .*0006/);
-    expectStopped(second, name, 'staged', /2 pending staged versions, expected exactly one/);
+    expectStopped(second, name, 'staged', /npm lists 2 stagings, expected exactly one/);
     expectStopped(newer, name, 'staged', /there is a newer version: 0\.2\.0/);
   });
 

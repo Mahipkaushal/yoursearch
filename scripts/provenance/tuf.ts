@@ -122,6 +122,7 @@ export async function currentTargetDigest(
   /** The text of a file, or undefined when the repository does not have it. */
   const read = async (file: string): Promise<string | undefined> => {
     const response = await fetcher(`${REPOSITORY}/${file}`, {
+      redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     if (response.status === 404) return undefined;

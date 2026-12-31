@@ -68,12 +68,16 @@ export function assertVerifierCheckout(verifier: string, release: string): void 
  *
  * Every check requires this itself. An approval record is a plain file, so it is no proof that
  * verify-staged.ts ran. `verifier` is the one that checked the stagings, and not always the one
- * that runs now: a newer one may come with a newer workflow.
+ * that runs now: a newer one may come with a newer workflow. It must be a commit, because Git
+ * would also list the files of a bare tree, which nobody checks out or reviews. But any commit
+ * with the same workflow passes. That it is the reviewed one, only the maintainer's note shows.
  *
  * This covers that one file. It says nothing about the scripts and sources of the release that
  * the workflow builds and runs: somebody has to read those changes.
  */
 export function assertReviewedWorkflow(release: string, verifier: string): void {
+  const type = git('cat-file', '-t', verifier);
+  if (type !== 'commit') throw new Error(`the verifier ${verifier} is a ${type}, not a commit`);
   const [reviewed, released] = [verifier, release].map((commit) =>
     git('ls-tree', '--full-tree', commit, '--', RELEASE_WORKFLOW),
   );

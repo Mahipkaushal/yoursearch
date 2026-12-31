@@ -293,6 +293,8 @@ describe('provenance: signatures', () => {
       ],
       [(b) => (b.verificationMaterial.certificate.rawBytes = ''), different],
       [(b) => b.dsseEnvelope.signatures.push({ sig: 'AAAA' }), incomplete],
+      [(b) => (b.dsseEnvelope.signatures = []), incomplete],
+      [(b) => (b.dsseEnvelope.payload = undefined as never), incomplete],
       [(b) => (b.verificationMaterial.tlogEntries = []), incomplete],
       [
         (b) => b.verificationMaterial.tlogEntries.push(...b.verificationMaterial.tlogEntries),
@@ -418,6 +420,13 @@ describe('provenance: the transparency log', () => {
     expectForged({ entry: (e) => (e.apiVersion = '0.0.2') }, kind);
     expectForged({ entry: (e) => (e.spec.payloadHash.algorithm = 'sha512') }, kind);
     expectForged({ entry: (e) => (e.spec.signatures = []) }, kind);
+    expectForged({ entry: (e) => (e.spec.payloadHash.value = undefined as never) }, kind);
+    for (const field of ['signature', 'verifier'] as const) {
+      const entry: Forgery['entry'] = (e) => {
+        e.spec.signatures.forEach((s) => (s[field] = undefined as never));
+      };
+      expectForged({ entry }, kind);
+    }
     expectForged({ entry: (e) => e.spec.signatures.push(...e.spec.signatures) }, kind);
     // Two certificates, of which a reader could pick either.
     const twice = (pem: string): string => {
