@@ -11,7 +11,7 @@
 
 *Updated 2026-12-30: the state of npm, instructions for an AI tool (section 4), and a cross-check that was done since (section 5). The commit is the same.*
 
-*Updated 2026-12-31: a review by this brief is done, and it led to changes ([record](./M5_S3_AI_REVIEW.md)). This brief stays as it was used. It does not cover the changed scripts. A [second review](./M5_S3_AI_REVIEW_2.md) of the changed commit had a request of its own.*
+*Updated 2026-12-31: a review by this brief is done, and it led to changes ([record](./M5_S3_AI_REVIEW.md)). This brief stays as it was used. It does not cover the changed scripts. A [second review](./M5_S3_AI_REVIEW_2.md) and a [third review](./M5_S3_AI_REVIEW_3.md) of the changed commits had requests of their own.*
 
 Please review exactly this commit and name its full id in your report. The commit that the last review covered was never recorded, so that review cannot be counted for any commit. Please treat nothing as already reviewed.
 

@@ -2,6 +2,8 @@
 
 *Record for M5 S3, 2026-12-31. The findings were checked by Claude Code, which wrote the scripts, for the maintainer. The complete report is at the end. The [first review](./M5_S3_AI_REVIEW.md) was of an earlier commit.*
 
+*Updated on the same day: a [third review](./M5_S3_AI_REVIEW_3.md) of the changed commit is done. It covers `provenance/verify.ts` in full.*
+
 | | |
 | --- | --- |
 | Reviewer | OpenAI ChatGPT, GPT-6, by its own statement. It is no person, and no person has reviewed the verifier |
