@@ -932,6 +932,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **Rule for further findings, by the maintainer:** these changes get one more short review. After that, only a finding that lets a wrong release pass blocks the first release. Every other one is recorded and dealt with after it. A changed verifier still needs a review of the change.
 - **What stays open:** the other four decisions of U-15, U-14, and U-16. No person has reviewed the verifier. Nothing here authorizes a tag, a staging, an approval, or a publication.
 
+**Fourth review by an AI tool of another company, and two rules in the runbook (2027-01-01).** The maintainer had ChatGPT (GPT-6) review the changes since `cf8a272`, at `5d5df0994a6a35699e9f056867c4f5b510a6ce64`, the merge of the changes above (PR #11). The full CI tier passed on it (run [53034238049](https://github.com/Mahipkaushal/yoursearch/actions/runs/53034238049), attempt 1). Record: [fourth AI review](./reviews/M5_S3_AI_REVIEW_4.md). It links to the complete report.
+
+- **Its conclusion:** suitable after named changes. It found nothing that lets a wrong release pass, so none of its findings blocks the first release.
+- **Found while checking it:** messages about problems print npm's texts as they are. A hostile answer could make the screen show a false pass, although the script ends with exit code 1 and writes no approval record.
+- **Rule 1, in the runbook:** only exit code 0 is a pass of a verifier script. The output goes into a file, which is read in an editor.
+- **Rule 2, in the runbook:** only a status of a staging whose meaning is known, and recorded here with its source, allows an approval. So far only `validating` was seen, and it means to wait.
+- **The scripts are unchanged,** so these documents need no further review of the verifier. A limit for the size of downloads and the escaping of printed texts are on the list for after the first release; the record has the whole list.
+- **Decision 1 of U-15, by the maintainer (2027-01-01): `5d5df0994a6a35699e9f056867c4f5b510a6ce64` is the verifier commit.** The record lists the evidence for each condition. It may be used for the first staging. It may not be used for an approval until the rest of U-15 is decided. If a script of the verifier, a trust file, or `release.yml` has to change, another commit must be reviewed and confirmed.
+- **What stays open:** decisions 2, 4, and 5 of U-15 (the trust files and the pinning procedure, the first staging, the remaining limits), U-14, and U-16. No person has reviewed the verifier. Nothing here authorizes a tag, a staging, an approval, or a publication.
+
 **Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker; *enabled by the maintainer and confirmed through the GitHub API on 2026-12-27*); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1; *done 2026-12-29*).
 
 ## Dependency Admission Policy

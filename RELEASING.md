@@ -12,6 +12,7 @@ Rules that never bend:
 - **A pass of that script is evidence, not permission.** Approving needs the maintainer's explicit authorization, given after the pass. See [Approval gates](#approval-gates).
 - **No release is complete until `scripts/verify-published.ts` passed for all seven packages after the approval.** Until then: no GitHub Release, no announcement, and no "released" in any document. Nothing replaces it: not npm's page, not `npm audit signatures`, and not the **Published install check** workflow, which runs the release's own code. A pass verifies the publication on npm. It does not complete the release, because the later steps in [After the approval](#after-the-approval) remain.
 - **Run these scripts, `verify-partial.ts`, and `check-assessment.ts` only from the [verifier clone](#the-verifier-clone), never from the release's own files or from `main`.** Otherwise a tampered release could bring a verifier that approves it.
+- **Only exit code 0 is a pass of one of these scripts.** What the screen shows is no proof, because npm's own texts are part of it. See [Running a check and reading its result](#running-a-check-and-reading-its-result).
 - **Once authorized, approve only the stage ids it printed, and only within one [approval session](#one-approval-session).** The result says nothing about any other staging. After an interruption, approve nothing more in that release; see [Interrupted or partial approval](#interrupted-or-partial-approval).
 - **Never delete, change, or overwrite a record** that one of the scripts wrote, the [session evidence](#the-session-evidence), or an [assessment](#open-requests-of-other-versions). An authorization may rest on it.
 - **An approval request without a clear answer is `UNKNOWN`: not staged, not rejected, and not published.** Stop, never send it again, and approve no other package of that release until it is resolved. This strict quarantine of the affected release is the default, and no script has an option to leave it. What it means for other versions is not decided; see [What the quarantine covers](#what-the-quarantine-covers).
@@ -54,9 +55,9 @@ The open questions U-14, U-15, and U-16 of the release plan belong to them. U-14
 - [ ] The other jobs of that run: licenses, known vulnerabilities, the packed files, their installation, and the staging.
 - [ ] `verify-staged.ts` passed for **all seven packages** in one run, at the accepted verifier commit (U-14). It also checks the release run, the tag, that the release workflow is the one that was reviewed with the verifier, and that the pinned trusted root is current.
 
-**3. The five decisions that close U-15.** They are the same five, in the same order, in TD-31 and in the release plan, section 19.8. On 2026-12-31 the third is decided, and **the other four are pending**.
+**3. The five decisions that close U-15.** They are the same five, in the same order, in TD-31 and in the release plan, section 19.8. On 2027-01-01 the first and the third are decided, and **the other three are pending**.
 
-- [ ] **1. Verifier commit.** The exact commit is confirmed, and an independent review covers it: the review names that commit, or names another one and every difference between the two was reviewed. _For the first release_ (maintainer, 2026-12-30): a review by an AI tool of another company, together with the [cross-check with Sigstore's library](docs/reviews/M5_S3_SIGSTORE_CROSS_CHECK.md), takes the place of a review by a person. TD-31, "Review of the verifier", has the conditions. The [first](docs/reviews/M5_S3_AI_REVIEW.md), the [second](docs/reviews/M5_S3_AI_REVIEW_2.md), and the [third](docs/reviews/M5_S3_AI_REVIEW_3.md) such review (all 2026-12-31) asked for changes. They are made, and the commit with the last ones needs a review. After that one, only a finding that lets a wrong release pass blocks the first release (maintainer, 2026-12-31); TD-31, "Third review".
+- [ ] **1. Verifier commit.** The exact commit is confirmed, and an independent review covers it: the review names that commit, or names another one and every difference between the two was reviewed. _For the first release_ (maintainer, 2026-12-30): a review by an AI tool of another company, together with the [cross-check with Sigstore's library](docs/reviews/M5_S3_SIGSTORE_CROSS_CHECK.md), takes the place of a review by a person. TD-31, "Review of the verifier", has the conditions. The [first](docs/reviews/M5_S3_AI_REVIEW.md), the [second](docs/reviews/M5_S3_AI_REVIEW_2.md), and the [third](docs/reviews/M5_S3_AI_REVIEW_3.md) such review (all 2026-12-31) asked for changes, which are made. The [fourth](docs/reviews/M5_S3_AI_REVIEW_4.md) (2027-01-01) covers the last ones, and found nothing that lets a wrong release pass. Only such a finding still blocks the first release (maintainer, 2026-12-31; TD-31, "Third review"). **The maintainer confirmed `5d5df0994a6a35699e9f056867c4f5b510a6ce64` on 2027-01-01** (TD-31, "Fourth review").
 - [ ] **2. Trust files and pinning.** The two trust files were compared with Sigstore's copies, and they and the pinning procedure are accepted ([The verifier clone](#the-verifier-clone)).
 - [ ] **3. TUF rollback protection.** The missing protection (P2) is settled in one of two ways: the maintainer accepts it explicitly as a risk of the initial release, or it is implemented first. The second changes the verifier, so it needs a new candidate and a new review. _For the first release_ the maintainer accepted the risk on 2026-12-31 (TD-31, "Second review").
 - [ ] **4. The first staging.** npm's staging was tried in practice in the [first staging](#first-staging-verification-only), and the maintainer regards every difference from the expected as settled.
@@ -148,7 +149,7 @@ Check the file in the [verifier clone](#the-verifier-clone). `--approval` is the
 node scripts/check-assessment.ts --verifier <verifier commit from your note> --commit <release commit from your note> --approval <path>/<authorized record> --assessment <path>/<assessment>
 ```
 
-It prints the outcome and the SHA-256 value of the file, and ends with an error for C and for a file that is incomplete, contradictory, or for another release. **It asks npm nothing, and enforces nothing.** It cannot know a request that the file does not name, or whether a statement is true. No other script reads the assessment, and nothing stops an approval without one. **This part of gate B is a rule for the maintainer,** like the rest of it.
+Run it as in [Running a check and reading its result](#running-a-check-and-reading-its-result). It prints the outcome and the SHA-256 value of the file, and ends with an error for C and for a file that is incomplete, contradictory, or for another release. **It asks npm nothing, and enforces nothing.** It cannot know a request that the file does not name, or whether a statement is true. No other script reads the assessment, and nothing stops an approval without one. **This part of gate B is a rule for the maintainer,** like the rest of it.
 
 **What the assessment does not do:** it extends the [quarantine](#what-the-quarantine-covers) to no other version, authorizes no approval in any version, shows no version to be safe, and decides nothing that is pending. Outcome C blocks the authorization of this one release because of what was found for it. Whether an open request should block other versions in general is still the separate proposal.
 
@@ -162,7 +163,7 @@ An old success message is no permission. An authorization is used in **one sessi
    - The seven stage ids, each with its package, are those of `stage-record.json`.
    - It is less than 24 hours old, no session has used it, and no approval request of this release is `UNKNOWN`.
    - The [assessment](#open-requests-of-other-versions) still has the SHA-256 value that TD-31 names, `check-assessment.ts` gives A or B for it, and no request of another version has become known or changed since. Otherwise the authorization is void: make a new assessment, and then a new authorization.
-2. **Verify the two records.** The authorized record must still have the SHA-256 value that TD-31 names. Then run `verify-staged.ts` again, with the same digests, stage record, and folder. If it passes, it writes a new approval record, the **session record**; calculate its SHA-256 value too. The session starts with that check. If a server could not be reached, no record is written and no session has started: run it again. If it rejects anything for another reason, the authorization is void; see [Recovery](#recovery).
+2. **Verify the two records.** The authorized record must still have the SHA-256 value that TD-31 names. Then run `verify-staged.ts` again, with the same digests, stage record, and folder. If it passes, it writes a new approval record, the **session record**; calculate its SHA-256 value too. The session starts with that check. If a server could not be reached, no record is written and no session has started: run it again. If it rejects anything for another reason, the authorization is void; see [Recovery](#recovery). Each package must also show a status that allows an approval (step 5 of [Staging and verifying](#staging-and-verifying)). If one does not, go on as if the records did not match: step 4, then step 8, and no approval.
 3. **Compare the two records,** as below. Keep the complete output, the exit code, and the result for the next step.
 4. **Create the [session evidence](#the-session-evidence) file,** with its complete head: the session start, the time limit, both records with their SHA-256 values, the fields compared, and the exact result. Create it also when the records do not match. Then go to step 8 and approve no package of this release.
 5. **Write `SENT`, and only then start the approval command** for that one package, as in step 7 of [Staging and verifying](#staging-and-verifying).
@@ -291,7 +292,7 @@ The exact settings are in the release plan, section 9 (M-0 to M-9).
 
 The checks before and after the approval are worth something only if the release cannot change them. So both run from a separate clone, at a commit that was reviewed on its own before the release.
 
-1. Before the first staging, confirm which reviewed commit is the verifier, and write down its full id **outside GitHub** (in a password manager, for example). This note is the pin. Git guarantees that a commit id always means the same files. There is no candidate at the moment; the release plan, section 19.10, says what a commit needs to become one. Until U-15 is closed, the pin is only a candidate: it may be used for the [first staging](#first-staging-verification-only), but not for an approval. If the verifier changes after that, review and pin the new commit, and repeat the check of the staged packages with it.
+1. Before the first staging, confirm which reviewed commit is the verifier, and write down its full id **outside GitHub** (in a password manager, for example). This note is the pin. Git guarantees that a commit id always means the same files. The confirmed one is in [gate A](#gate-a-before-the-approval); use your own note, and not that text. The release plan, section 19.10, says what a commit needs to be confirmed. Until U-15 is closed, the pin is only a candidate: it may be used for the [first staging](#first-staging-verification-only), but not for an approval. If the verifier changes after that, review and pin the new commit, and repeat the check of the staged packages with it.
 2. Make the clone, outside any other checkout:
 
    ```sh
@@ -317,6 +318,27 @@ The checks before and after the approval are worth something only if the release
 5. Move the pin only after reading every change: `git diff <old commit> <new commit> -- .github/workflows scripts package.json .gitattributes`. A release that also changes the verifier's scripts is still checked with the old ones.
 
 The scripts refuse to run at another commit, at the release commit, or with local changes. That catches mistakes, not attacks: a tampered script would leave those checks out. What protects you is that you check out the id from your own note.
+
+#### Running a check and reading its result
+
+The scripts print texts that come from npm, GitHub, and Sigstore. Such a text can contain control characters that make the terminal hide an error, or show a "passed" that the script never printed. **So send the output to a file, and let only the exit code say whether the check passed.** This applies to `verify-staged.ts`, `verify-partial.ts`, `verify-published.ts`, and `check-assessment.ts`. The commands in this runbook leave the ending out. Add it each time, with a new file name, outside the repository and the verifier clone.
+
+In Git Bash, and on macOS and Linux:
+
+```sh
+node scripts/<script> <options> > <path>/<new output file> 2>&1; echo "exit code: $?"
+```
+
+In Windows PowerShell:
+
+```powershell
+node scripts/<script> <options> > <path>/<new output file> 2>&1; "exit code: $LASTEXITCODE"
+```
+
+1. **`exit code: 0` is a pass. Anything else is none,** whatever the file says. A pass still authorizes nothing.
+2. Then read the file in an editor that shows control characters, such as VS Code. Do not use `cat`, `type`, or `Get-Content`, which send them to the terminal again. PowerShell may add lines with `NativeCommandError` around a warning; they say nothing about the result.
+3. **If the file contains control characters, stop,** also with exit code 0. The scripts print none themselves. Treat it as an attack until you know better.
+4. Keep the file with the records.
 
 ### Bootstrap, phase A: create the packages
 
@@ -381,7 +403,7 @@ The first real staging tests the process. **It is not an authorization to publis
    | Can all seven packages be staged as expected?                   | The `publish` job passed, the stage record names all seven, and `npm stage list <package>` shows each of them                                                                                                                                                                       |
    | Do the stage ids and digests match the verifier's records?      | Compare the approval record with `stage-record.json` and `digests.json`                                                                                                                                                                                                             |
    | Is the provenance evidence there, and does it stay there?       | `verify-staged.ts` passed for all seven, and passes again some hours later, which adds a second record                                                                                                                                                                              |
-   | Does npm's list of stagings behave as the scripts assume?       | The rejected placeholders disappeared from it, and each package then shows exactly one staging. Note every word that npm shows as `status`, and when                                                                                                                                |
+   | Does npm's list of stagings behave as the scripts assume?       | The rejected placeholders disappeared from it, and each package then shows exactly one staging. Note every word that npm shows as `status`, when, and what it means, as step 5 of [Staging and verifying](#staging-and-verifying) asks                                              |
    | Does the verifier reject inputs that do not match the stagings? | Run it with a copy of `digests.json` in which the `integrity` values of two packages are exchanged, then with a copy of `stage-record.json` in which two `stageId` values are exchanged. Each run must end with `BLOCKED` and write no approval record. This changes nothing on npm |
 
    Keep two other kinds of statements apart from these, and never record them as observed:
@@ -407,16 +429,21 @@ All seven packages are staged and verified as a complete set, because both check
    node scripts/verify-staged.ts --verifier <verifier commit from your note> --commit <release commit from your note> --digests <path>/digests.json --record <path>/stage-record.json --save-to <path>
    ```
 
-   Take both ids from your own notes, not from GitHub. The tag must be on the release commit, here and on GitHub, and the commit must be on `main`. Its `release.yml` must be the one at the verifier commit. For every package the script then requires that npm lists exactly one staging, the recorded one, with the checked bytes and complete provenance: the transparency log's inclusion proof and signed timestamp, the certificate chain, the issuer, the signature, and this repository (name and id), workflow, tag, commit, run, and the `npm-publish` environment. The manifest in each tarball must be right too.
+   Run it as in [Running a check and reading its result](#running-a-check-and-reading-its-result). Take both ids from your own notes, not from GitHub. The tag must be on the release commit, here and on GitHub, and the commit must be on `main`. Its `release.yml` must be the one at the verifier commit. For every package the script then requires that npm lists exactly one staging, the recorded one, with the checked bytes and complete provenance: the transparency log's inclusion proof and signed timestamp, the certificate chain, the issuer, the signature, and this repository (name and id), workflow, tag, commit, run, and the `npm-publish` environment. The manifest in each tarball must be right too.
 
    Only if all seven pass, the script writes an **approval record** into the folder `--save-to`: `approval-<version>-<time>.json`, with the time in UTC. It holds the version, the release commit, the verifier commit, the run, the time of the check (`verifiedAt`), and for each package the stage id, the digest, the log entry, and its signing time. Despite its name it approves nothing: it is evidence of what passed.
 
    **Keep every record,** also when a later run adds another one. The script never replaces a file: if the name exists already, it stops with an error. The check after the approval needs the record, and nothing else can replace it once the packages are live.
 
 4. **If anything is rejected, approve none of the seven** and go to [Recovery](#recovery). Compare the commit and the run it printed with your notes and with the run you approved.
-5. Read the complete output and the approval record. All seven packages must be there and `verified`, each with the right name and version, the stage id from `stage-record.json`, the digest (`integrity`) from `digests.json`, and a log index with its signing time, which is the provenance evidence.
+5. If the exit code is 0, read the complete output and the approval record. All seven packages must be there and `verified`, each with the right name and version, the stage id from `stage-record.json`, the digest (`integrity`) from `digests.json`, and a log index with its signing time, which is the provenance evidence.
 
-   The line `on npm` shows npm's own word for the state of the staging. The script does not interpret it. npm checks a new staging itself first, and showed `validating` for the placeholders right after they were staged. **Do not go on to an approval while any package says `validating`.** Wait, and run the check again.
+   The line `on npm` shows npm's own word for the state of the staging. The script does not interpret it. npm checks a new staging itself first, and showed `validating` for the placeholders right after they were staged. **Only a word whose meaning is known allows an approval:**
+
+   - **`validating`:** wait, and run the check again.
+   - **Any other word, or `no status`:** stop, until you know from npm that a staging in this state can be approved: from its documentation, its support, or its website, which offers no approval while a version is validating. Record the word, what it means, and the source in TD-31. After that it is known, for later releases too.
+
+   This must hold for all seven packages before every approval, also when a session starts and after an interruption. The script does not enforce it.
 
 6. **First release: stop here** and go back to [First staging](#first-staging-verification-only). Passing for all seven is the main condition of U-14. Record the result in TD-31.
 7. Approve only in an [approval session](#one-approval-session): [gate A](#gate-a-before-the-approval) has passed, the maintainer has then authorized this publication ([gate B](#gate-b-the-controlled-approval)), and the check was repeated and compared. Approve each package by its authorized **stage id**. Write `SENT` into the [session evidence](#the-session-evidence) before each command, and the result after it. npm asks for two-factor authentication each time:
@@ -436,7 +463,7 @@ Stay logged in: the check after the approval needs it.
 This applies when at least one package was approved, or may have been, and the session ended before npm confirmed all seven. **Approve nothing more in this release.** The earlier pass and its authorization no longer count. Nothing here continues by itself, and nothing is retried automatically.
 
 1. **Close the session,** with steps 7 to 10 of [One approval session](#one-approval-session): the result of every request that was sent, npm's last answer, the reason for the stop, `END`, and the SHA-256 value in TD-31. Keep every record; the session record is the evidence that all seven passed together. Do not reject, stage, or deprecate anything yet. **If any request is `UNKNOWN`, continue with [Requests without a clear answer](#requests-without-a-clear-answer).**
-2. **Check all seven together,** from the same verifier clone at the same commit, and save the complete output:
+2. **Check all seven together,** from the same verifier clone at the same commit, as in [Running a check and reading its result](#running-a-check-and-reading-its-result):
 
    ```sh
    node scripts/verify-partial.ts --verifier <verifier commit from your note> --commit <release commit from your note> --approval <path>/<session record> --save-to <path>
@@ -567,6 +594,8 @@ When npm has confirmed all seven approvals and no request of this release is `UN
    git switch --detach <verifier commit from your note>
    node scripts/verify-published.ts --verifier <verifier commit from your note> --commit <release commit from your note> --approval <path>/<session record>
    ```
+
+   Run it as in [Running a check and reading its result](#running-a-check-and-reading-its-result). This matters most here: the script writes no record, so nothing but the exit code shows a pass.
 
    Every one of the seven must be on the registry with exactly the recorded bytes, as `latest`, with the manifest that its tarball holds, and with valid provenance from the very log entry that was recorded. Nothing may be left in staging, and no newer version may exist, not even a prerelease. The `release.yml` of the release must be the one at the verifier commit that the record names. The script installs nothing and runs nothing of the release. A new version can take a few minutes to appear; then run it again.
 
