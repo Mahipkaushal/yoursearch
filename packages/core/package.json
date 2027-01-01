@@ -1,6 +1,6 @@
 {
   "name": "@yoursearch/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Framework-independent search core for YourSearch: analyzer, index build/open, query pipeline, snippets.",
   "keywords": [
     "search",

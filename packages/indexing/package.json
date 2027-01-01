@@ -1,6 +1,6 @@
 {
   "name": "@yoursearch/indexing",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The YourSearch build pipeline: document lifecycle, artifact writer, and atomic publication.",
   "keywords": [
     "search",

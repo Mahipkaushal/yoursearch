@@ -1,5 +1,5 @@
 # Publication report
-buildId 8b1edcc0123e63ae3575cf6562415bf826b88f83228a49f904d448c14c9847c6. Everything below can be downloaded by anyone who can reach the site.
+buildId 2d3e5855a20f6c5a79068a9afe3b26de6c0b000d64ecbd10f16e0d0bf9f929b0. Everything below can be downloaded by anyone who can reach the site.
 
 ## Included documents (10)
 | id | url | source | type | stored bytes | metadata | indexed fields | truncated |

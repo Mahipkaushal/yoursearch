@@ -1,6 +1,6 @@
 {
   "name": "@yoursearch/runtime-browser",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Browser runtime for YourSearch: loads static index artifacts, verifies them, and searches in a Web Worker with main-thread fallback.",
   "keywords": [
     "search",
