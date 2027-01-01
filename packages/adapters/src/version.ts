@@ -2,4 +2,4 @@
 // Do not edit by hand.
 
 /** Version of the built-in adapters, recorded in the manifest. */
-export const VERSION = '0.0.0';
+export const VERSION = '0.1.0';

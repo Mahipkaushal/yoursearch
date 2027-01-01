@@ -1,6 +1,6 @@
 {
   "name": "@yoursearch/config",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Configuration schema, defineConfig, and the config loader for YourSearch.",
   "keywords": [
     "search",

@@ -2,4 +2,4 @@
 // Do not edit by hand.
 
 /** The runtime build reported in the Worker `hello` and checked by the client. */
-export const RUNTIME = '@yoursearch/runtime-browser@0.0.0';
+export const RUNTIME = '@yoursearch/runtime-browser@0.1.0';

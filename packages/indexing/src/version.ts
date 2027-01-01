@@ -2,4 +2,4 @@
 // Do not edit by hand.
 
 /** YourSearch version recorded as `generator.version` in manifests (part of `buildId`). */
-export const VERSION = '0.0.0';
+export const VERSION = '0.1.0';

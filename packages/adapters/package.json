@@ -1,6 +1,6 @@
 {
   "name": "@yoursearch/adapters",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Built-in YourSearch content adapters: markdown, mdx, and json.",
   "keywords": [
     "search",

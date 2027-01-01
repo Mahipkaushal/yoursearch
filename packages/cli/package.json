@@ -1,6 +1,6 @@
 {
   "name": "yoursearch",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The YourSearch command-line interface: init, build, validate, query, inspect.",
   "keywords": [
     "search",

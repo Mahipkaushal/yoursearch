@@ -1,6 +1,6 @@
 # YourSearch: Technical Decisions
 
-> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29); M4 is accepted (2026-12-23) and merged to `main` by PR #6 (merge commit `166270d`, 2026-12-23). Release priorities changed on 2026-12-22 (TD-30): the product comes first; manual screen-reader testing and documentation-site presentation are not release prerequisites. The v0.1.0 release decisions of M5 planning were made on 2026-12-24 (TD-31); M5 implementation has not started. Sections marked *As implemented* record deviations.
+> Status: Accepted (Task 0, revision 2), maintained with the implementation. M0-M3 are implemented and accepted (M2: 2026-12-10; M3: 2026-12-12, merged to `main` by PR #4). M4 decisions approved in planning on 2026-12-12 (TD-29); M4 is accepted (2026-12-23) and merged to `main` by PR #6 (merge commit `166270d`, 2026-12-23). Release priorities changed on 2026-12-22 (TD-30): the product comes first; manual screen-reader testing and documentation-site presentation are not release prerequisites. The v0.1.0 release decisions of M5 planning were made on 2026-12-24 (TD-31). The M5 steps S0 to S6 are accepted and merged to `main`. Version 0.1.0 is prepared (2027-01-01), not released. Sections marked *As implemented* record deviations.
 > Related: [ARCHITECTURE.md](./ARCHITECTURE.md), [CONTENT_MODEL.md](./CONTENT_MODEL.md), [SECURITY_AND_PERFORMANCE.md](./SECURITY_AND_PERFORMANCE.md)
 
 Each decision follows a short ADR format: context, decision, rationale, trade-offs, and alternatives. Status values are **Adopted** (as proposed), **Adopted with changes**, **Replaced**, **Added** (not in the original proposal), and **Open** (needs a maintainer decision; see the list at the end).
@@ -33,7 +33,7 @@ Exact dependency versions were pinned when the repository was scaffolded (M0) an
 | CLI | - | `node:util` `parseArgs`. No CLI framework. | Added (TD-16) |
 | File discovery | - | In-house matcher and walker, no dependency (TD-26 #6) | Added (TD-17), changed at M2 |
 | Lint/format | - | ESLint (flat config) + typescript-eslint + Prettier | Adopted (TD-18, Q10 decided) |
-| Release | - | Changesets, lockstep versions before 1.0, npm provenance | Adopted (TD-19, decided in TD-31; not implemented yet) |
+| Release | - | Changesets, lockstep versions before 1.0, npm provenance | Adopted (TD-19, decided in TD-31; implemented in M5 S3, no release yet) |
 | Hashing | - | `node:crypto` at build time, `crypto.subtle` in browsers | Added (TD-20) |
 | Reproducibility and build identity | - | Explicit reproducibility contract. `buildId` derived from output, `inputFingerprint` from inputs. | **Changed** (TD-21) |
 | Artifact publication | Temp directory + rename | Content-addressed files plus a single atomic manifest replacement | **Changed** (TD-22) |
@@ -253,7 +253,7 @@ Query-side tests: `useEffect` matches the compound, `use effect` matches through
 ## TD-19 Versioning and Release (Decided in TD-31)
 
 - **Recommendation:** Changesets. Packages move in **lockstep** (fixed versioning) before 1.0, because `formatVersion` and the analyzer couple `core`, `runtime-*`, and `indexing` closely. Publish with npm provenance from CI only. Pre-1.0, minor versions may break the format, and every break is called out in the changelog.
-- **Decided (2026-12-24, TD-31):** Changesets with a fixed group of the seven published packages, adopted for v0.1.0; publication with npm provenance from CI; npm trusted publishing preferred from the first release if it is technically supported. *Implemented (M5 S3, 2026-12-25):* the Changesets configuration, the release workflows, and the verification scripts exist (`RELEASING.md`). Nothing is published, and the npm side is not set up.
+- **Decided (2026-12-24, TD-31):** Changesets with a fixed group of the seven published packages, adopted for v0.1.0; publication with npm provenance from CI; npm trusted publishing preferred from the first release if it is technically supported. *Implemented (M5 S3, 2026-12-25):* the Changesets configuration, the release workflows, and the verification scripts exist (`RELEASING.md`). Nothing is published, and the npm side is not set up. *Updated 2027-01-01:* the npm names are reserved, and version 0.1.0 is prepared. The trusted publishers are not set up, and no release is published.
 - **Open question Q11:** whether the `@yoursearch` npm scope and the `yoursearch` package name are available. *Partly decided (TD-31):* the names are retained; namespace ownership is verified separately before any publication.
 
 ## TD-20 Hashing
@@ -941,6 +941,16 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **The scripts are unchanged,** so these documents need no further review of the verifier. A limit for the size of downloads and the escaping of printed texts are on the list for after the first release; the record has the whole list.
 - **Decision 1 of U-15, by the maintainer (2027-01-01): `5d5df0994a6a35699e9f056867c4f5b510a6ce64` is the verifier commit.** The record lists the evidence for each condition. It may be used for the first staging. It may not be used for an approval until the rest of U-15 is decided. If a script of the verifier, a trust file, or `release.yml` has to change, another commit must be reviewed and confirmed.
 - **What stays open:** decisions 2, 4, and 5 of U-15 (the trust files and the pinning procedure, the first staging, the remaining limits), U-14, and U-16. No person has reviewed the verifier. Nothing here authorizes a tag, a staging, an approval, or a publication.
+
+**M5 S7, part 1: version 0.1.0 is prepared (2027-01-01; authorized by the maintainer, local work only).** Done on branch `release/v0.1.0`, made from `main` at `ce3a8e15086d0a17f4cdcb123aad0693bca7fdc8`.
+
+- **Prepared, not released.** All seven packages have the version `0.1.0` and a changelog. There is no tag, and nothing was staged or published.
+- **Release notes:** one changeset for each package, so that each changelog has only the notes of its own package. They say what the package offers and name its known limits. The version step removed the changesets, as it should.
+- **One recorded test result was updated:** the `buildId` in `packages/cli/test/__snapshots__/publication-report.md`. The version is part of this hash. With `0.0.0` put back into the new manifest, the old value comes out again, so nothing else changed.
+- **No release candidate yet.** That is the merged commit of the version pull request, after the full CI tier and a `dry-run` of `release.yml` passed on exactly that commit. Local checks do not replace them.
+- **The verifier is unchanged,** and so is `release.yml`. The comparison with the verifier commit `5d5df0994a6a35699e9f056867c4f5b510a6ce64` has to be repeated on the branch before the merge (`RELEASING.md`, "Preparing a release", step 6).
+- **After the merge of the version pull request, nothing else is merged to `main` until the tag is pushed.** So the open decisions are better made before it.
+- **What stays open:** decisions 2, 4, and 5 of U-15, U-14, U-16, the rules of the gates, and the place of M-4, M-6, M-7, and M-9. Nothing here authorizes a merge, a tag, a staging, an approval, or a publication.
 
 **Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker; *enabled by the maintainer and confirmed through the GitHub API on 2026-12-27*); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1; *done 2026-12-29*).
 
