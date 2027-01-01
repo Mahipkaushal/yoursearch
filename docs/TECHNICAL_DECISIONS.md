@@ -813,7 +813,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
   - **Other versions, a corrective release included: decision pending.** A proposal to block their approvals too, while the request is open, is not accepted and is no rule. They are not cleared by that: the open request may still take effect.
   - **Gate B needs an assessment of open requests of other versions (2026-12-27, on the maintainer's instruction).** Before the authorization, the maintainer names what was checked, and for each known request the version, the package and stage id, the status, the evidence, the possible impact, the assessment with a disposition, and the time. If none is known, that is recorded in the same way. The outcomes: **A,** no known request could affect the release; **B,** each one that could is resolved and has no identified impact; **C,** anything else, and gate B stays blocked. A request that could affect the release and is still `UNKNOWN` is always C. **No exception exists or is authorized;** an emergency override is none. `scripts/check-assessment.ts` checks the file and derives the outcome. It enforces nothing, and cannot know what the file leaves out, so this is a rule for the maintainer. It extends the quarantine to no other version, authorizes nothing, shows no version to be safe, and leaves the proposal above pending.
   - **An emergency override is a separate decision of the maintainer, never a script option.** It is about the affected release, and clears no other. It needs an entry here with the explicit authorization, the exact package and stage id, the reason for going on, an assessment of a delayed publication, an assessment of conflicts between versions and dist-tags, and the recorded acceptance of the residual risk. It resolves nothing, and the request is still never sent again. npm guarantees no safe way to recover from this state, so none is claimed. **No override has been given.**
-  - **Still pending:** the acceptance of the rules of the gates as a whole (gate A), which includes the daily interval of the monitoring; and the proposal for other versions. Setting the default policy accepts neither.
+  - **Still pending:** the acceptance of the rules of the gates as a whole (gate A), which includes the daily interval of the monitoring; and the proposal for other versions. Setting the default policy accepts neither. *Updated 2027-01-01:* both are decided, "Release candidate and decisions before the tag" below.
   - **Gate C, after the approval:** U-16. The published bytes are the staged ones, npm serves the expected provenance, no staging is left, and `verify-published.ts` passes for all seven. Only npm's real answers count, never tests or simulated ones. It blocks the completion of the release.
   - **Every staging needs its own authorization, and every corrective release passes gates A and B like any other.** Nothing is staged, approved, or retried automatically.
 - **Status of the release gates (2026-12-26; S3 plan sections 19.8 to 19.10).** U-14, U-15, and U-16 are open. Nothing here authorizes a merge, a tag, a staging, an approval, a publication, or a GitHub Release.
@@ -893,7 +893,7 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 | Dependency graph (M-9) | On | The maintainer |
 
 - **U-12 is answered: yes.** The full run above took place with the new Actions settings, and GitHub accepted this project's own reusable workflow.
-- **Still unknown:** whether the bypass of the tag ruleset works as intended (U-7), and whether the release run can read the rules of the environment (U-13). The first tag and the first dry run will show it.
+- **Still unknown:** whether the bypass of the tag ruleset works as intended (U-7), and whether the release run can read the rules of the environment (U-13). The first tag and the first dry run will show it. *Updated 2027-01-01:* **U-13 is answered: yes.** The preflight of the dry run reported no problem with the environment.
 - **This closes no gate.** The place of M-4, M-6, M-7, and M-9 is still to be decided, and no trusted publisher exists.
 
 **Review of the verifier (maintainer, 2026-12-30).** U-15 asks for an independent review of the verifier, and the maintainer has nobody to ask for one.
@@ -951,6 +951,33 @@ Choices made while implementing `@yoursearch/config`, `@yoursearch/adapters`, `@
 - **The verifier is unchanged,** and so is `release.yml`. The comparison with the verifier commit `5d5df0994a6a35699e9f056867c4f5b510a6ce64` has to be repeated on the branch before the merge (`RELEASING.md`, "Preparing a release", step 6).
 - **After the merge of the version pull request, nothing else is merged to `main` until the tag is pushed.** So the open decisions are better made before it.
 - **What stays open:** decisions 2, 4, and 5 of U-15, U-14, U-16, the rules of the gates, and the place of M-4, M-6, M-7, and M-9. Nothing here authorizes a merge, a tag, a staging, an approval, or a publication.
+
+**Release candidate and decisions before the tag (2027-01-01).** Written on branch `docs/m5-release-decisions`, which is merged only after the tag is pushed.
+
+- **The release candidate is `69d336553a2769162a2233d839b820cebf633ec3`,** the merge of the version pull request (PR #13). The full CI tier passed on it (run [53115496225](https://github.com/Mahipkaushal/yoursearch/actions/runs/53115496225), attempt 1), and so did the dry run of the release workflow (run [53117223187](https://github.com/Mahipkaushal/yoursearch/actions/runs/53117223187), attempt 1). Its only warning is that the ref is not the tag. An earlier dry run started before full CI had finished, so it counts as a pipeline check only.
+- **Nothing changed since the verifier commit** in `.github/workflows`, `scripts`, `package.json`, and `.gitattributes`.
+- **Decision 2 of U-15, by the maintainer: the two trust files and the pinning procedure are accepted.** The maintainer made the verifier clone at `5d5df0994a6a35699e9f056867c4f5b510a6ce64`, downloaded both files from Sigstore's repository `sigstore/root-signing`, and compared the SHA-256 values:
+
+  | File | SHA-256, the same in both places |
+  | --- | --- |
+  | `tuf-root.json` (metadata root 16) | `27aea7e372aa7864065174f0661784fcf8b0e28b1dbfebeada31a0f1fb19167f` |
+  | `trusted-root.json` | `6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66` |
+
+- **Decision 5 of U-15, by the maintainer: the remaining limits of the verifier are accepted for the first release.** No known one lets a release pass that the expected workflow did not sign. They are:
+  - no person has reviewed the verifier;
+  - genuine provenance shows where a package was built, not that the build was clean;
+  - whoever controls the maintainer's computer can defeat the checks, and no script enforces the rules of the process or notices an approval request without an answer;
+  - the size of a download is not limited, and texts from npm are printed as they are. The rules of the runbook cover the second until it is fixed;
+  - two fields of the certificate are not compared, and Sigstore's newer log is not supported, so a genuine release that uses it would be rejected.
+
+  The maintainer also knows that npm's behavior after an approval is unknown. That is no acceptance that it is right: U-16 has to show it.
+- **The rules of the gates are accepted by the maintainer,** as `RELEASING.md` describes them. This replaces every "decision pending" and "waiting for acceptance" about them above:
+  - the order of the gates, and one approval session with its two limits, 24 hours and 30 minutes;
+  - **going on after a partial approval is allowed,** only if no request is `UNKNOWN`, `verify-partial.ts` passes twice, and the maintainer gives a new explicit authorization for that case. Otherwise the version is given up;
+  - the strict quarantine after a request without a clear answer, with a check at least once a day;
+  - **an open request does not block other versions in general.** Each release needs its own assessment of open requests, and outcome C blocks it.
+- **The place of four settings, by the maintainer:** the tag ruleset (M-6) is part of gate A, so it must be active before any approval. The Actions settings (M-4), the ruleset for `main` (M-7), and the dependency graph (M-9) are recommended and block nothing. On this day GitHub's API shows both rulesets as active. M-4, M-9, and the bypass list of M-6 cannot be read without a login; the maintainer confirmed them on 2026-12-30.
+- **What stays open:** decision 4 of U-15 (the first staging), U-14, and U-16. Nothing here authorizes a tag, a staging, an approval, or a publication.
 
 **Maintainer actions outside the repository** (not done in S0): enable GitHub private vulnerability reporting, which `SECURITY.md` already names but which was disabled on 2026-12-23 (review C-2, a release blocker; *enabled by the maintainer and confirmed through the GitHub API on 2026-12-27*); enable GitHub Pages and create the protected publish environment when their steps need them; verify the npm namespace (open item 1; *done 2026-12-29*).
 

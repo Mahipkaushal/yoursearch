@@ -15,7 +15,7 @@ Rules that never bend:
 - **Only exit code 0 is a pass of one of these scripts.** What the screen shows is no proof, because npm's own texts are part of it. See [Running a check and reading its result](#running-a-check-and-reading-its-result).
 - **Once authorized, approve only the stage ids it printed, and only within one [approval session](#one-approval-session).** The result says nothing about any other staging. After an interruption, approve nothing more in that release; see [Interrupted or partial approval](#interrupted-or-partial-approval).
 - **Never delete, change, or overwrite a record** that one of the scripts wrote, the [session evidence](#the-session-evidence), or an [assessment](#open-requests-of-other-versions). An authorization may rest on it.
-- **An approval request without a clear answer is `UNKNOWN`: not staged, not rejected, and not published.** Stop, never send it again, and approve no other package of that release until it is resolved. This strict quarantine of the affected release is the default, and no script has an option to leave it. What it means for other versions is not decided; see [What the quarantine covers](#what-the-quarantine-covers).
+- **An approval request without a clear answer is `UNKNOWN`: not staged, not rejected, and not published.** Stop, never send it again, and approve no other package of that release until it is resolved. This strict quarantine of the affected release is the default, and no script has an option to leave it. It does not extend to other versions, which are assessed one by one; see [What the quarantine covers](#what-the-quarantine-covers).
 - **The seven packages are one release.** All seven must pass `verify-staged.ts` before any single one may be approved. The approvals themselves are separate operations on npm, one result per package, and never atomic. If only some packages are approved or live, `@yoursearch/core` for example, that is neither a completed nor a verified YourSearch release.
 - **The first staging is for verification only.** It ends before any approval; see [First staging](#first-staging-verification-only).
 - Never run `changeset publish`, `changeset git-tag`, `npm publish`, or `pnpm publish`. Direct publishing is not pre-authorized, not even as a fallback.
@@ -55,31 +55,31 @@ The open questions U-14, U-15, and U-16 of the release plan belong to them. U-14
 - [ ] The other jobs of that run: licenses, known vulnerabilities, the packed files, their installation, and the staging.
 - [ ] `verify-staged.ts` passed for **all seven packages** in one run, at the accepted verifier commit (U-14). It also checks the release run, the tag, that the release workflow is the one that was reviewed with the verifier, and that the pinned trusted root is current.
 
-**3. The five decisions that close U-15.** They are the same five, in the same order, in TD-31 and in the release plan, section 19.8. On 2027-01-01 the first and the third are decided, and **the other three are pending**.
+**3. The five decisions that close U-15.** They are the same five, in the same order, in TD-31 and in the release plan, section 19.8. On 2027-01-01 all but the fourth are decided, and **the fourth, the first staging, is pending**.
 
 - [ ] **1. Verifier commit.** The exact commit is confirmed, and an independent review covers it: the review names that commit, or names another one and every difference between the two was reviewed. _For the first release_ (maintainer, 2026-12-30): a review by an AI tool of another company, together with the [cross-check with Sigstore's library](docs/reviews/M5_S3_SIGSTORE_CROSS_CHECK.md), takes the place of a review by a person. TD-31, "Review of the verifier", has the conditions. The [first](docs/reviews/M5_S3_AI_REVIEW.md), the [second](docs/reviews/M5_S3_AI_REVIEW_2.md), and the [third](docs/reviews/M5_S3_AI_REVIEW_3.md) such review (all 2026-12-31) asked for changes, which are made. The [fourth](docs/reviews/M5_S3_AI_REVIEW_4.md) (2027-01-01) covers the last ones, and found nothing that lets a wrong release pass. Only such a finding still blocks the first release (maintainer, 2026-12-31; TD-31, "Third review"). **The maintainer confirmed `5d5df0994a6a35699e9f056867c4f5b510a6ce64` on 2027-01-01** (TD-31, "Fourth review").
-- [ ] **2. Trust files and pinning.** The two trust files were compared with Sigstore's copies, and they and the pinning procedure are accepted ([The verifier clone](#the-verifier-clone)).
+- [ ] **2. Trust files and pinning.** The two trust files were compared with Sigstore's copies, and they and the pinning procedure are accepted ([The verifier clone](#the-verifier-clone)). **The maintainer compared and accepted them on 2027-01-01** (TD-31, "Release candidate and decisions before the tag").
 - [ ] **3. TUF rollback protection.** The missing protection (P2) is settled in one of two ways: the maintainer accepts it explicitly as a risk of the initial release, or it is implemented first. The second changes the verifier, so it needs a new candidate and a new review. _For the first release_ the maintainer accepted the risk on 2026-12-31 (TD-31, "Second review").
 - [ ] **4. The first staging.** npm's staging was tried in practice in the [first staging](#first-staging-verification-only), and the maintainer regards every difference from the expected as settled.
-- [ ] **5. Remaining limits.** The other known limits of the verifier are accepted. The maintainer has also read what is still unknown about npm (gate C). Reading that is no acceptance that npm behaves as assumed.
+- [ ] **5. Remaining limits.** The other known limits of the verifier are accepted. The maintainer has also read what is still unknown about npm (gate C). Reading that is no acceptance that npm behaves as assumed. _For the first release_ the maintainer accepted the limits on 2027-01-01 (TD-31, "Release candidate and decisions before the tag").
 
-**4. Other decisions of the maintainer.** They are not part of U-15, but gate A needs them too. Both are pending.
+**4. Other decisions of the maintainer.** They are not part of U-15, but gate A needs them too. Both are decided (2027-01-01).
 
-- [ ] The rules of these gates are accepted: their order, the [approval session](#one-approval-session) with its two limits, whether and how to go on after a [partial approval](#interrupted-or-partial-approval), and the rules for [requests without a clear answer](#requests-without-a-clear-answer).
-- [ ] It is decided which of the settings below belong to gate A.
+- [ ] The rules of these gates are accepted: their order, the [approval session](#one-approval-session) with its two limits, whether and how to go on after a [partial approval](#interrupted-or-partial-approval), and the rules for [requests without a clear answer](#requests-without-a-clear-answer). **The maintainer accepted them on 2027-01-01** (TD-31, "Release candidate and decisions before the tag").
+- [ ] It is decided which of the settings below belong to gate A. **The maintainer decided on 2027-01-01:** only the tag ruleset (M-6) does (TD-31, "Release candidate and decisions before the tag").
 
 U-14 closes in TD-31 with the items above that name it, and U-15 with the five decisions of group 3 and nothing else. If the verifier changes, or if something is staged again, the items that depend on it are open again.
 
-**Settings whose place is not decided yet.** The release plan intends all four before the first release (S3-D19), but names only private vulnerability reporting as a blocker. The proposal:
+**Four settings and their place.** The release plan intends all four before the first release (S3-D19), but names only private vulnerability reporting as a blocker. The maintainer's decision of 2027-01-01:
 
-| Setting                 | Proposal             | Reason                                                                                                                                                                                                       |
+| Setting                 | Place                | Reason                                                                                                                                                                                                       |
 | ----------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | M-6, tag ruleset        | Part of gate A       | Only a `v*` tag can reach the `npm-publish` environment, and this ruleset decides who can create one. No script checks it                                                                                    |
 | M-4, Actions settings   | Recommended, no gate | The workflows already pin every action and limit their own permissions, and a test checks both. The part that enforces pinning works with this project's own reusable workflow (U-12, answered 2026-12-29)   |
 | M-7, ruleset for `main` | Recommended, no gate | It protects against mistakes on `main`. What is released is one commit, which the maintainer reviewed and noted outside GitHub, with full CI on exactly that commit. The preflight and the verifier check it |
 | M-9, dependency graph   | Recommended, no gate | It serves Dependabot. The release run has its own check for known vulnerabilities                                                                                                                            |
 
-"Recommended" means: do it before the first release, and record in TD-31 whether it is done. If one is open, that alone does not block an approval. **The maintainer's decision on all four is pending,** and can make any of them a blocker. M-8 (release immutability) is no part of gate A. It is a prerequisite of the GitHub Release, see [After the approval](#after-the-approval).
+"Recommended" means: do it before the first release, and record in TD-31 whether it is done. If one is open, that alone does not block an approval. M-8 (release immutability) is no part of gate A. It is a prerequisite of the GitHub Release, see [After the approval](#after-the-approval).
 
 ### Gate B: the controlled approval
 
@@ -151,7 +151,7 @@ node scripts/check-assessment.ts --verifier <verifier commit from your note> --c
 
 Run it as in [Running a check and reading its result](#running-a-check-and-reading-its-result). It prints the outcome and the SHA-256 value of the file, and ends with an error for C and for a file that is incomplete, contradictory, or for another release. **It asks npm nothing, and enforces nothing.** It cannot know a request that the file does not name, or whether a statement is true. No other script reads the assessment, and nothing stops an approval without one. **This part of gate B is a rule for the maintainer,** like the rest of it.
 
-**What the assessment does not do:** it extends the [quarantine](#what-the-quarantine-covers) to no other version, authorizes no approval in any version, shows no version to be safe, and decides nothing that is pending. Outcome C blocks the authorization of this one release because of what was found for it. Whether an open request should block other versions in general is still the separate proposal.
+**What the assessment does not do:** it extends the [quarantine](#what-the-quarantine-covers) to no other version, authorizes no approval in any version, shows no version to be safe, and decides nothing that is pending. Outcome C blocks the authorization of this one release because of what was found for it. An open request does not block other versions in general (maintainer, 2027-01-01).
 
 #### One approval session
 
@@ -281,14 +281,14 @@ Only the maintainer can do these. Nothing in this repository does them, and the 
 4. **Bootstrap, phase A** (below), also before that merge.
 5. **Environment** `npm-publish`: required reviewer is the maintainer, "Prevent self-review" off, deployments limited to the tag rule `v*`, administrator bypass off, no secrets. Create it **before** any trusted publisher, because GitHub creates a missing environment without protection.
 6. **Tag ruleset** for `v*`: restrict creations, updates, and deletions; bypass for the owner only.
-7. Recommended before the first release; whether any of it blocks an approval is [not decided yet](#gate-a-before-the-approval): Actions settings and dependency graph (M-4, M-9). After the merge to `main`: require actions to be pinned to a full commit SHA, and the `main` branch ruleset (M-7).
+7. Recommended before the first release, but [no condition of an approval](#gate-a-before-the-approval): Actions settings and dependency graph (M-4, M-9). After the merge to `main`: require actions to be pinned to a full commit SHA, and the `main` branch ruleset (M-7).
 8. Before the first GitHub Release, and not needed for an approval on npm: enable release immutability (M-8).
 
 The exact settings are in the release plan, section 9 (M-0 to M-9).
 
 ### The verifier clone
 
-**This procedure is a documented candidate.** The maintainer's acceptance of it is pending, and so is the independent comparison of the two trust files (step 3). Both belong to U-15, in [gate A](#gate-a-before-the-approval).
+The maintainer accepted this procedure on 2027-01-01, after comparing the two trust files (step 3). Both belong to U-15, in [gate A](#gate-a-before-the-approval).
 
 The checks before and after the approval are worth something only if the release cannot change them. So both run from a separate clone, at a commit that was reviewed on its own before the release.
 
@@ -502,7 +502,7 @@ This applies when at least one package was approved, or may have been, and the s
 
 6. When all seven are live, continue with [After the approval](#after-the-approval), with the session record of the first session. Only `verify-published.ts`, for all seven, closes gate C. A pass of `verify-partial.ts` never does.
 
-This is the only case in which a package may be approved although `verify-staged.ts` cannot pass any more. All seven did pass together before the first approval, U-14 and U-15 are closed, `verify-partial.ts` has passed twice, and the maintainer has decided again. **Whether to allow this at all is a decision that is pending** (gate A). Until it is accepted, a partial approval always means giving up the version.
+This is the only case in which a package may be approved although `verify-staged.ts` cannot pass any more. All seven did pass together before the first approval, U-14 and U-15 are closed, `verify-partial.ts` has passed twice, and the maintainer has decided again. **The maintainer decided on 2027-01-01 that this is allowed,** under exactly these conditions (TD-31, "Release candidate and decisions before the tag"). Each case still needs its own new authorization.
 
 #### Requests without a clear answer
 
@@ -523,12 +523,12 @@ The rest of this section says how to follow these rules. The only way around rul
 
 ##### What the quarantine covers
 
-| Scope                                                                | State                                                                                                                                                                              |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **The affected release:** the version that contains the open request | **Strict quarantine.** Nothing more is approved in it while the request is `UNKNOWN` (rule 1)                                                                                      |
-| **Other versions,** a corrective release included                    | **Not decided.** A proposal to block their approvals as well is pending with the maintainer. It is no rule. But that rule 1 does not cover them does not make them safe to approve |
+| Scope                                                                | State                                                                                                                                                |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **The affected release:** the version that contains the open request | **Strict quarantine.** Nothing more is approved in it while the request is `UNKNOWN` (rule 1)                                                        |
+| **Other versions,** a corrective release included                    | **No general block** (maintainer, 2027-01-01). Each one needs its own assessment. That rule 1 does not cover them does not make them safe to approve |
 
-**Another version is assessed for itself, under its own authorization and evidence.** The open request may still take effect, during the approvals of the other version or after them. What npm then does with a dist-tag such as `latest` has never been observed. So [gate B](#open-requests-of-other-versions) of the other version needs an assessment of the open request, and stays blocked when the request could affect that version. That is a finding about one release. It is no quarantine of other versions, and does not decide the proposal.
+**Another version is assessed for itself, under its own authorization and evidence.** The open request may still take effect, during the approvals of the other version or after them. What npm then does with a dist-tag such as `latest` has never been observed. So [gate B](#open-requests-of-other-versions) of the other version needs an assessment of the open request, and stays blocked when the request could affect that version. That is a finding about one release. It is no quarantine of other versions.
 
 > **No script can detect this.** npm gives no reliable sign of an approval request without an answer. The scripts see only what npm shows for the one version that they check, and a package with such a request can look exactly like one for which none was sent. `verify-staged.ts` and `verify-partial.ts` can both pass then. They also do not know whether a request of another version is open. `verify-staged.ts` and `verify-partial.ts` print this limit in every completed run, and `verify-published.ts` when it fails. **So the stop is a rule for the maintainer, and nothing enforces it.**
 
@@ -564,7 +564,7 @@ The rest of this section says how to follow these rules. The only way around rul
 2. Create `resolution-<version>-<time>.txt` in the same folder, with the rules of the [session evidence](#the-session-evidence). Its head names the package, version, stage id, and session file. Write every later observation into it, with the time and the source.
 3. Run `verify-partial.ts` as in step 2 above. It only reads, so it can be repeated at any time.
 4. **If that does not resolve it, escalate.** Record the open request in TD-31, and contact npm's support: ask for the final state of this stage id. Save the answer next to the records.
-5. **Keep monitoring as long as the request is not resolved,** at least once a day (the interval is a proposal, pending with the other rules of these gates). Look at `npm view <package> versions --json --registry=https://registry.npmjs.org` and `npm stage list <package>`. If the version appears, run the check of step 3 again. If the version was given up, deprecate the package too.
+5. **Keep monitoring as long as the request is not resolved,** at least once a day. Look at `npm view <package> versions --json --registry=https://registry.npmjs.org` and `npm stage list <package>`. If the version appears, run the check of step 3 again. If the version was given up, deprecate the package too.
 6. When one of the two rows above holds, write the result into the file and close it with `END`. Record its SHA-256 value in TD-31. Then go on with step 2 of [Interrupted or partial approval](#interrupted-or-partial-approval).
 
 **If the state cannot be established, it stays `UNKNOWN`.** The maintainer can still give up the version. That is a decision about the release and not about the request: **the package may still go live later,** so the monitoring goes on, and nothing else of this release is approved. A corrective release can be prepared. Whether it can be authorized while the request is open depends on its own [assessment](#open-requests-of-other-versions). The quarantine of the affected release has no time limit. npm documents no way to cancel an approval request, or to make sure that it will not take effect, so this runbook offers none. Do not end the quarantine by treating the request as failed.
